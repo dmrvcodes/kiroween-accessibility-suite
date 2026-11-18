@@ -1,0 +1,26 @@
+{
+  "name": "@accessibility/captions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "prepare": "wxt prepare",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@accessibility/browser": "workspace:*",
+    "@accessibility/core": "workspace:*",
+    "@accessibility/ui": "workspace:*",
+    "dexie": "^4.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "wxt": "0.21.5"
+  }
+}
