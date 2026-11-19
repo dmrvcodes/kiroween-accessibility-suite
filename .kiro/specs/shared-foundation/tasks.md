@@ -23,7 +23,7 @@
   - Add Unicode, empty-query and ordering tests.
   - _Requirements: SF-5_
 
-- [ ] 5. Implement portable transfer bundles
+- [x] 5. Implement portable transfer bundles
   - Add allowlisted export serialization and full import validation.
   - Support an optional resume target only when it references an included block.
   - Reject unsupported versions, duplicate block IDs, invalid bookmark references and invalid resume targets.
@@ -52,3 +52,10 @@
 ## Implementation notes
 
 Add dated notes here when evidence changes the design or task order.
+
+### 2026-11-19 — Task 5 complete
+
+- `@accessibility/core` now provides strict Zod schemas and allowlisted export/import functions for schema-v1 bundles. The exporter reconstructs every serializable object rather than spreading domain records, so browser-only metadata, raw audio, credentials and unknown fields cannot enter an export accidentally.
+- Import validates JSON, schema versions, duplicate block IDs, finite ordered media ranges, bookmark references and `resumeTarget.blockId` before it exposes a bundle to any persistence adapter. Errors are safe, typed domain values with a field path; unsupported schema versions have a distinct error type.
+- A `resumeTarget` is intentionally portable: it contains only an included block ID. Reader can derive the optional media range from that document block after a valid import. Reader UI behavior and the future atomic IndexedDB write remain Tasks 6 and Reader 8.
+- Evidence: `pnpm typecheck`, `pnpm test` (core: 4 tests including 100 property-based round trips; Captions: 51 tests), `pnpm build`, and `git diff --check` passed. No import write occurs in this pure core slice, so Task 6 still owns transaction/rollback verification.
