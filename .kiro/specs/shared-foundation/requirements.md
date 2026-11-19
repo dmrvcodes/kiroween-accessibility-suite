@@ -9,6 +9,7 @@ Provide the lean, application-independent foundation used by Reader and Captions
 - As a learner, I want saved materials to keep their structure and source so I can understand where each passage came from.
 - As a learner, I want my accessibility preferences to persist so I do not configure each application repeatedly.
 - As a learner, I want to move a transcript from Captions to Reader so I can consume it in the mode that works for me.
+- As a learner, I want an exported transcript to retain the segment I was reviewing so I can continue from that position in Reader.
 - As a developer, I want deterministic domain behavior so both applications behave consistently.
 
 ## Requirements
@@ -76,6 +77,12 @@ THE SYSTEM SHALL validate it before any local write and commit all accepted valu
 WHEN an exported payload is imported without modification
 THE SYSTEM SHALL preserve document content, block identifiers, source references and timestamps.
 
+WHEN an application exports a document with a selected block
+THE SYSTEM SHALL include an optional portable resume target containing that block identifier.
+
+WHEN an application imports a valid payload with a resolvable resume target
+THE SYSTEM SHALL expose the referenced block as the initial reading position without changing the document content.
+
 IF the payload uses an unsupported future schema version
 THEN THE SYSTEM SHALL reject it without changing local data.
 
@@ -102,9 +109,18 @@ THE SYSTEM SHALL NOT include secrets, access grants, raw audio or hidden page da
 
 THE SYSTEM SHALL NOT emit full document or transcript content to diagnostic logs.
 
+### SF-10: Cross-application continuity
+
+WHEN Captions explicitly exports a selected finalized transcript block
+THE SYSTEM SHALL make its block identifier available to Reader through the portable bundle.
+
+WHEN Reader opens an imported bundle with a valid resume target
+THE SYSTEM SHALL provide an explicit action to move to that block and expose its source time range when present.
+
 ## Acceptance properties
 
 - Export followed by import is a lossless round trip for all valid schema-v1 documents.
 - Applying the same accepted persisted value twice produces the same readable state.
 - Invalid imports never create partial documents, bookmarks or preferences.
 - Bookmark resolution remains stable when unrelated blocks are inserted or removed.
+- A valid portable resume target resolves to the same block after export and import.

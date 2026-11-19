@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { INITIAL_SESSION_STATE, reduceSession, type SessionState } from "../src/session/session-state";
+
+const userStop = { kind: "user_stop" } as const;
+
+function streaming(sessionId = "a", tabId = 7): SessionState {
+  let state = reduceSession(INITIAL_SESSION_STATE, { type: "start_requested", sessionId, tabId });
+  state = reduceSession(state, { type: "stream_id_obtained", sessionId });
+  return reduceSession(state, { type: "streaming_started", sessionId });
+}
+
+describe("reduceSession (C-1, C-2)", () => {
+  it("walks stopped -> requesting -> connecting -> streaming -> stopping -> stopped", () => {
+    const phases: string[] = [];
+    let state = INITIAL_SESSION_STATE;
+    const step = (event: Parameters<typeof reduceSession>[1]): void => {
+      state = reduceSession(state, event);
+      phases.push(state.phase);
+    };
+    step({ type: "start_requested", sessionId: "a", tabId: 7 });
+    step({ type: "stream_id_obtained", sessionId: "a" });
+    step({ type: "streaming_started", sessionId: "a" });
+    step({ type: "stop_requested", sessionId: "a", reason: userStop });
+    step({ type: "cleanup_completed", sessionId: "a", cleanupFailure: null });
+    expect(phases).toEqual(["requesting", "connecting", "streaming", "stopping", "stopped"]);
+    expect(state).toEqual({ phase: "stopped", reason: userStop });
+  });
+
+  it("ignores Start while a session is active (no implicit restart)", () => {
+    const state = streaming();
+    expect(reduceSession(state, { type: "start_requested", sessionId: "b", tabId: 9 })).toBe(state);
+  });
+
+  it("can stop from requesting and connecting, not only streaming", () => {
+    const requesting = reduceSession(INITIAL_SESSION_STATE, { type: "start_requested", sessionId: "a", tabId: 1 });
+    expect(reduceSession(requesting, { type: "stop_requested", sessionId: "a", reason: userStop }).phase).toBe("stopping");
+    const connecting = reduceSession(requesting, { type: "stream_id_obtained", sessionId: "a" });
+    expect(reduceSession(connecting, { type: "stop_requested", sessionId: "a", reason: userStop }).phase).toBe("stopping");
+  });
+
+  it("makes Stop idempotent and keeps the first terminal reason", () => {
+    const stopping = reduceSession(streaming(), { type: "stop_requested", sessionId: "a", reason: { kind: "tab_closed" } });
+    expect(reduceSession(stopping, { type: "stop_requested", sessionId: "a", reason: userStop })).toBe(stopping);
+    const stopped = reduceSession(stopping, { type: "cleanup_completed", sessionId: "a", cleanupFailure: null });
+    expect(stopped).toEqual({ phase: "stopped", reason: { kind: "tab_closed" } });
+    expect(reduceSession(stopped, { type: "stop_requested", sessionId: "a", reason: userStop })).toBe(stopped);
+  });
+
+  it("ignores every event carrying a stale session ID", () => {
+    const state = streaming("b");
+    const stale = [
+      { type: "stream_id_obtained", sessionId: "a" },
+      { type: "streaming_started", sessionId: "a" },
+      { type: "stop_requested", sessionId: "a", reason: userStop },
+      { type: "cleanup_completed", sessionId: "a", cleanupFailure: null },
+    ] as const;
+    for (const event of stale) expect(reduceSession(state, event)).toBe(state);
+  });
+
+  it("reports a cleanup failure as the terminal error unless an error was already recorded", () => {
+    const failure = { code: "cleanup_failed", diagnostic: "x" } as const;
+    const stopping = reduceSession(streaming(), { type: "stop_requested", sessionId: "a", reason: userStop });
+    expect(reduceSession(stopping, { type: "cleanup_completed", sessionId: "a", cleanupFailure: failure })).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure },
+    });
+
+    const socket = { kind: "error", failure: { code: "socket_failed", diagnostic: "y" } } as const;
+    const failing = reduceSession(streaming(), { type: "stop_requested", sessionId: "a", reason: socket });
+    expect(reduceSession(failing, { type: "cleanup_completed", sessionId: "a", cleanupFailure: failure })).toEqual({
+      phase: "stopped",
+      reason: socket,
+    });
+  });
+});

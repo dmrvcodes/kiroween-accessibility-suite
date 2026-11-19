@@ -51,9 +51,10 @@
 - [ ] 8. Implement Captions bundle import
   - Add size-limited JSON file selection and shared bundle validation.
   - Persist accepted content atomically and render caption blocks chronologically.
+  - Offer the portable resume target as the initial reading position without moving focus unexpectedly.
   - Keep source time ranges discoverable to keyboard and screen-reader users.
   - Verify invalid imports do not alter existing data.
-  - _Requirements: R-8, R-9_
+  - _Requirements: R-8, R-9, SF-10_
 
 - [ ] 9. Add Reader browser and accessibility checks
   - Automate the controlled demo acceptance scenario in Playwright.

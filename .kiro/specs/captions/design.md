@@ -149,6 +149,14 @@ Use exponential backoff with jitter, a small maximum attempt count and a total r
 
 The side panel contains a descriptive heading, capture controls, text status, current caption, preferences and transcript/search views. Use a polite live region for session status. The current caption itself is not an assertive live region by default because rapid revisions can overwhelm screen readers.
 
+## Missed-moment recovery
+
+The side panel provides a `Recover missed moment` action during an active session. At activation, it snapshots an end boundary and shows the preceding 45 seconds of finalized blocks and explicit gaps. It does not include provisional text because it can change.
+
+New finalized blocks continue through the normal reducer while recovery is open. The recovery view keeps its scroll position and focus. It exposes a count such as `3 newer caption blocks are available`; `Return to live captions` is the only action that changes the view to the current position.
+
+The recovery view may navigate to the first mapped finalized block only when the media-time mapping is eligible. It displays a disabled explanation for unmapped ranges. Exporting from recovery passes the user's selected finalized block as the optional portable resume target; Reader uses it as an initial position after explicit import.
+
 ## Testing
 
 - Pure reducer tests and property-based event-order tests.

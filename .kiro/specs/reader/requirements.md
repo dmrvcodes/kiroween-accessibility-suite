@@ -98,6 +98,9 @@ THE SYSTEM SHALL navigate to its block or report that the source block is unavai
 WHEN the user imports a valid Captions transfer bundle
 THE SYSTEM SHALL display caption blocks in chronological order with their time ranges available as source information.
 
+WHEN the imported bundle contains a valid resume target
+THE SYSTEM SHALL offer to open the corresponding caption block as the initial reading position and preserve its source time range.
+
 WHEN the user selects a caption block for speech
 THE SYSTEM SHALL read its finalized text using the same speech controls as article blocks.
 

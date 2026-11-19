@@ -1,0 +1,44 @@
+import { StrictMode, useEffect, useMemo, useState, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { CaptionsApp } from "../../src/captions/captions-app";
+import { getSelectedTabId, PanelConnection } from "../../src/captions/panel-connection";
+import { mergeSnapshot } from "../../src/captions/session-view";
+import type { SessionSnapshot } from "../../src/protocol/schemas";
+import "./style.css";
+
+function Root(): ReactElement {
+  const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
+  const connection = useMemo(
+    () => new PanelConnection((next) => setSnapshot((previous) => mergeSnapshot(previous, next))),
+    [],
+  );
+
+  useEffect(() => {
+    connection.open();
+    return () => connection.close();
+  }, [connection]);
+
+  const onStart = async (): Promise<void> => {
+    const tabId = await getSelectedTabId();
+    if (tabId === null) {
+      throw new Error("No tab is selected in this window. Select the tab you want captioned, then try again.");
+    }
+    connection.send({ type: "session.start", tabId });
+  };
+
+  return (
+    <CaptionsApp
+      snapshot={snapshot}
+      onStart={onStart}
+      onStop={(sessionId) => connection.send({ type: "session.stop", sessionId })}
+    />
+  );
+}
+
+const container = document.getElementById("root");
+if (container === null) throw new Error("Side panel root element is missing.");
+createRoot(container).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

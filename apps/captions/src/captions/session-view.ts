@@ -1,0 +1,86 @@
+/**
+ * Pure presentation logic for the side panel: textual session status (C-6) and actionable
+ * messages for terminal reasons (C-1). Typed failures become user-facing text only here.
+ */
+import type { SessionSnapshot } from "../protocol/schemas";
+import type { CaptionFailureCode, SessionState, TerminalReason } from "../session/session-state";
+
+export interface Notice {
+  readonly severity: "error" | "info";
+  readonly text: string;
+}
+
+export function statusText(state: SessionState): string {
+  switch (state.phase) {
+    case "stopped":
+      return "Stopped. Captions is not capturing audio.";
+    case "requesting":
+      return "Starting: requesting access to this tab's audio.";
+    case "connecting":
+      return "Starting: connecting to the caption gateway.";
+    case "streaming":
+      return "Active: capturing this tab's audio and showing captions.";
+    case "stopping":
+      return "Stopping: releasing tab audio and closing the connection.";
+  }
+}
+
+const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
+  capture_denied:
+    "Chrome did not allow Captions to capture this tab. Click the Captions button in the browser toolbar while viewing the tab you want captioned, then choose Start captions again.",
+  unsupported_tab:
+    "This tab cannot be captured. Browser pages such as settings, new tab and the extension store are protected. Switch to a web page, click the Captions toolbar button, then choose Start captions.",
+  capture_unavailable:
+    "This tab's audio is not available. Another extension or capture may be using it. End the other capture, then choose Start captions again.",
+  socket_failed:
+    "Captions could not reach the caption gateway, so capture was stopped. Make sure the local gateway is running, then choose Start captions again.",
+  startup_failed: "Captions could not start, so nothing is being captured. Choose Start captions to try again.",
+  cleanup_failed:
+    "Captions stopped, but some capture resources may not have been released. Reload the extension to make sure capture has ended.",
+};
+
+export function terminalNotice(reason: TerminalReason | null): Notice | null {
+  if (reason === null) return null;
+  switch (reason.kind) {
+    case "user_stop":
+      return null;
+    case "tab_closed":
+      return { severity: "info", text: "Captions stopped because the captured tab was closed." };
+    case "capture_ended":
+      return {
+        severity: "info",
+        text: "Captions stopped because the browser ended tab capture. Choose Start captions to begin a new session.",
+      };
+    case "error":
+      return { severity: "error", text: FAILURE_TEXT[reason.failure.code] };
+  }
+}
+
+export function canStart(state: SessionState): boolean {
+  return state.phase === "stopped";
+}
+
+/** Returns the session ID Stop applies to, or null when Stop is not available. */
+export function stoppableSessionId(state: SessionState): string | null {
+  return state.phase === "requesting" || state.phase === "connecting" || state.phase === "streaming"
+    ? state.sessionId
+    : null;
+}
+
+/**
+ * Merges a new snapshot into the panel view. A fresh coordinator (after a service-worker
+ * restart) reports `stopped` with no reason; keep the last stopped view so a failure message
+ * or finished transcript does not disappear without user action.
+ */
+export function mergeSnapshot(previous: SessionSnapshot | null, next: SessionSnapshot): SessionSnapshot {
+  if (
+    previous !== null &&
+    previous.state.phase === "stopped" &&
+    next.state.phase === "stopped" &&
+    next.state.reason === null &&
+    next.transcript.sessionId === null
+  ) {
+    return previous;
+  }
+  return next;
+}

@@ -8,6 +8,7 @@ Captions is an independently installable desktop Chrome/Edge extension that capt
 
 - As a learner with hearing loss, I want speech from a web lesson to appear as captions with low delay so I can follow the lesson.
 - As a learner, I want finalized text to remain searchable so I can recover a sentence I missed.
+- As a learner, I want to review the recent finalized captions while live captions continue so I can recover what I missed without losing my place.
 - As a learner, I want to return from a transcript result to the corresponding moment in a supported video.
 - As a privacy-conscious user, I want capture and transmission to begin and end only through explicit, visible controls.
 
@@ -145,9 +146,26 @@ THE SYSTEM SHALL NOT log raw audio, full transcript content, credentials or reus
 WHEN a session ends
 THE GATEWAY SHALL close the upstream provider connection and release its reserved capacity.
 
+### C-13: Missed-moment recovery
+
+WHEN the user activates Recover missed moment during an active caption session
+THE SYSTEM SHALL show the preceding 45 seconds of finalized caption blocks and explicit gaps, ending at the activation time.
+
+WHILE the user reviews the recovery window
+THE SYSTEM SHALL continue processing live captions, SHALL avoid moving keyboard focus or scrolling the recovery content, and SHALL expose the count of newer finalized blocks.
+
+WHEN the user activates Return to live captions
+THE SYSTEM SHALL return to the current finalized-caption position through an explicit user action.
+
+IF the recovery window contains a mapped source range
+THEN THE SYSTEM SHALL expose a keyboard-operable action to navigate to the first mapped segment.
+
+WHEN the user exports from a recovery window
+THE SYSTEM SHALL use the selected finalized segment as the portable bundle resume target.
+
 ## MVP acceptance scenario
 
-Given the controlled demo video, a keyboard-only user can read the disclosure, start captions, continue hearing the video, see provisional text become final, pause and seek the video, search a finalized phrase, return to its mapped moment, bookmark it, export the transcript, stop capture and reopen the saved transcript after restarting the extension.
+Given the controlled demo video, a keyboard-only user can read the disclosure, start captions, continue hearing the video, see provisional text become final, activate Recover missed moment, inspect the preceding finalized captions without losing new results, return to live captions, pause and seek the video, search a finalized phrase, return to its mapped moment, bookmark it, export the selected transcript segment to Reader, stop capture and reopen the saved transcript after restarting the extension.
 
 ## Measured targets
 

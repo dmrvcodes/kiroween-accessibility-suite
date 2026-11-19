@@ -1,0 +1,227 @@
+/**
+ * Owns the one active capture session inside the offscreen document (C-1, C-2).
+ *
+ * Resource order on release: recorder, audio graph, tracks and AudioContext first, then the
+ * socket, so no audio is sent after capture stops. Release is idempotent.
+ *
+ * A Stop that races with Start aborts the pending gateway connection, waits for the start
+ * attempt to settle and resolves only after everything the attempt opened is released.
+ */
+import type { OffscreenEvent, OffscreenResponse } from "../protocol/schemas";
+import { CaptionsError, type CaptionFailure } from "../session/session-state";
+import type { GatewayConnection, GatewayConnectionOptions } from "./gateway-connection";
+import type { TabAudio, TabAudioHandlers } from "./tab-audio";
+
+export type GatewayOpenOptions = Pick<
+  GatewayConnectionOptions,
+  "url" | "sessionId" | "encoding" | "signal" | "onTranscript" | "onClosed"
+>;
+
+export interface OffscreenControllerDeps {
+  openTabAudio(streamId: string, handlers: TabAudioHandlers): Promise<TabAudio>;
+  openGateway(options: GatewayOpenOptions): Promise<GatewayConnection>;
+  /** Sends an event to the service worker. */
+  emit(event: OffscreenEvent): void;
+  report(error: unknown): void;
+  readonly heartbeatMs: number;
+}
+
+export interface OffscreenStartCommand {
+  readonly sessionId: string;
+  readonly streamId: string;
+  readonly gatewayUrl: string;
+}
+
+type EndOutcome = { readonly kind: "capture_ended" } | { readonly kind: "error"; readonly failure: CaptionFailure };
+
+interface Slot {
+  readonly sessionId: string;
+  readonly abort: AbortController;
+  audio: TabAudio | null;
+  gateway: GatewayConnection | null;
+  heartbeat: ReturnType<typeof setInterval> | null;
+  released: Promise<void> | null;
+  started: Promise<unknown>;
+}
+
+export class OffscreenController {
+  readonly #deps: OffscreenControllerDeps;
+  #slot: Slot | null = null;
+  /** Session IDs whose stop arrived; a later start for them is refused. Bounded to recent IDs. */
+  readonly #stopped: string[] = [];
+
+  constructor(deps: OffscreenControllerDeps) {
+    this.#deps = deps;
+  }
+
+  get activeSessionId(): string | null {
+    return this.#slot?.sessionId ?? null;
+  }
+
+  async start(command: OffscreenStartCommand): Promise<OffscreenResponse> {
+    const { sessionId } = command;
+    if (this.#stopped.includes(sessionId)) {
+      return toResponse(new CaptionsError("startup_failed", "Session was stopped before it started."));
+    }
+    const previous = this.#slot;
+    if (previous !== null) {
+      // The coordinator starts a session only after the previous one was released, so a
+      // remaining slot is stale. Release it before acquiring new resources (fail closed).
+      try {
+        await this.#stopSlot(previous);
+      } catch (error: unknown) {
+        this.#deps.report(error);
+        return toResponse(error);
+      }
+    }
+
+    const slot: Slot = {
+      sessionId,
+      abort: new AbortController(),
+      audio: null,
+      gateway: null,
+      heartbeat: null,
+      released: null,
+      started: Promise.resolve(),
+    };
+    this.#slot = slot;
+    const attempt = this.#run(slot, command);
+    slot.started = attempt;
+    return attempt;
+  }
+
+  /** Idempotent. Resolves after every resource of the session is released; rejects if release failed. */
+  async stop(sessionId: string): Promise<void> {
+    this.#rememberStopped(sessionId);
+    const slot = this.#slot;
+    if (slot === null || slot.sessionId !== sessionId) return;
+    await this.#stopSlot(slot);
+  }
+
+  // ---- internals ----------------------------------------------------------------------
+
+  async #run(slot: Slot, command: OffscreenStartCommand): Promise<OffscreenResponse> {
+    const { sessionId } = slot;
+    try {
+      const audio = await this.#deps.openTabAudio(command.streamId, {
+        onChunk: (chunk) => {
+          if (this.#isLive(slot)) slot.gateway?.sendAudio(chunk);
+        },
+        onEnded: (error) => {
+          void this.#endUnexpectedly(
+            slot,
+            error === null ? { kind: "capture_ended" } : { kind: "error", failure: error.toFailure() },
+          );
+        },
+      });
+      if (!this.#isLive(slot)) {
+        await audio.close();
+        throw stoppedDuringStartup();
+      }
+      slot.audio = audio;
+
+      const gateway = await this.#deps.openGateway({
+        url: command.gatewayUrl,
+        sessionId,
+        encoding: audio.encoding,
+        signal: slot.abort.signal,
+        onTranscript: (event) => {
+          if (this.#isLive(slot)) this.#deps.emit({ target: "background", type: "offscreen.transcript", sessionId, event });
+        },
+        onClosed: (error) => {
+          void this.#endUnexpectedly(slot, { kind: "error", failure: error.toFailure() });
+        },
+      });
+      if (!this.#isLive(slot)) {
+        gateway.close();
+        throw stoppedDuringStartup();
+      }
+      slot.gateway = gateway;
+      slot.heartbeat = setInterval(() => {
+        if (this.#isLive(slot)) this.#deps.emit({ target: "background", type: "offscreen.heartbeat", sessionId });
+      }, this.#deps.heartbeatMs);
+      return { ok: true };
+    } catch (error: unknown) {
+      this.#deps.report(error);
+      try {
+        await this.#release(slot);
+      } catch (cleanupError: unknown) {
+        this.#deps.report(cleanupError);
+        return toResponse(cleanupError);
+      }
+      return toResponse(error);
+    }
+  }
+
+  async #stopSlot(slot: Slot): Promise<void> {
+    slot.abort.abort();
+    await slot.started; // never rejects: #run converts every failure into a response
+    await this.#release(slot);
+  }
+
+  #isLive(slot: Slot): boolean {
+    return this.#slot === slot && !slot.abort.signal.aborted && slot.released === null;
+  }
+
+  #release(slot: Slot): Promise<void> {
+    slot.released ??= (async () => {
+      if (slot.heartbeat !== null) clearInterval(slot.heartbeat);
+      const errors: unknown[] = [];
+      try {
+        await slot.audio?.close();
+      } catch (error: unknown) {
+        errors.push(error);
+      }
+      try {
+        slot.gateway?.close();
+      } catch (error: unknown) {
+        errors.push(error);
+      }
+      if (this.#slot === slot) this.#slot = null;
+      if (errors.length > 0) {
+        throw new CaptionsError("cleanup_failed", "Failed to release every capture resource.", {
+          cause: new AggregateError(errors),
+        });
+      }
+    })();
+    return slot.released;
+  }
+
+  async #endUnexpectedly(slot: Slot, outcome: EndOutcome): Promise<void> {
+    if (!this.#isLive(slot)) return;
+    if (slot.gateway === null) {
+      // Still starting: abort so #run fails, releases resources and reports through its response.
+      slot.abort.abort();
+      return;
+    }
+    this.#rememberStopped(slot.sessionId);
+    let finalOutcome: EndOutcome = outcome;
+    try {
+      await this.#release(slot);
+    } catch (error: unknown) {
+      this.#deps.report(error);
+      if (outcome.kind !== "error" && error instanceof CaptionsError) {
+        finalOutcome = { kind: "error", failure: error.toFailure() };
+      }
+    }
+    this.#deps.emit({ target: "background", type: "offscreen.ended", sessionId: slot.sessionId, outcome: finalOutcome });
+  }
+
+  #rememberStopped(sessionId: string): void {
+    if (this.#stopped.includes(sessionId)) return;
+    this.#stopped.push(sessionId);
+    if (this.#stopped.length > 16) this.#stopped.shift();
+  }
+}
+
+function stoppedDuringStartup(): CaptionsError {
+  return new CaptionsError("startup_failed", "Session was stopped during startup.");
+}
+
+function toResponse(error: unknown): OffscreenResponse {
+  if (error instanceof CaptionsError) return { ok: false, failure: error.toFailure() };
+  return {
+    ok: false,
+    failure: { code: "startup_failed", diagnostic: error instanceof Error ? error.message : "Unknown error" },
+  };
+}

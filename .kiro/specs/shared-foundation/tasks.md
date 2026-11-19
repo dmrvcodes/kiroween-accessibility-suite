@@ -25,9 +25,10 @@
 
 - [ ] 5. Implement portable transfer bundles
   - Add allowlisted export serialization and full import validation.
-  - Reject unsupported versions, duplicate block IDs and invalid bookmark references.
+  - Support an optional resume target only when it references an included block.
+  - Reject unsupported versions, duplicate block IDs, invalid bookmark references and invalid resume targets.
   - Add property-based round-trip tests over generated valid documents.
-  - _Requirements: SF-2, SF-4, SF-6, SF-9_
+  - _Requirements: SF-2, SF-4, SF-6, SF-9, SF-10_
 
 - [ ] 6. Implement isolated IndexedDB repositories
   - Create a database factory that requires an application-specific database name.
@@ -46,7 +47,7 @@
   - Run type checks, unit tests and property-based tests.
   - Map passing checks to every shared-foundation requirement.
   - Record any accepted design deviation below before marking this task complete.
-  - _Requirements: SF-1, SF-2, SF-3, SF-4, SF-5, SF-6, SF-7, SF-8, SF-9_
+  - _Requirements: SF-1, SF-2, SF-3, SF-4, SF-5, SF-6, SF-7, SF-8, SF-9, SF-10_
 
 ## Implementation notes
 

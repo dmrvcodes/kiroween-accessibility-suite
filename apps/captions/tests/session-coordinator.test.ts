@@ -1,0 +1,272 @@
+import { describe, expect, it } from "vitest";
+import type { OffscreenEvent, OffscreenResponse, SessionSnapshot } from "../src/protocol/schemas";
+import { SessionCoordinator, type CoordinatorPorts, type OffscreenStartRequest } from "../src/session/session-coordinator";
+import { CaptionsError } from "../src/session/session-state";
+import type { TranscriptEvent } from "../src/transcript/live-transcript";
+
+interface Deferred<T> {
+  readonly promise: Promise<T>;
+  resolve(value: T): void;
+  reject(error: unknown): void;
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+};
+
+class FakePorts implements CoordinatorPorts {
+  readonly published: SessionSnapshot[] = [];
+  readonly starts: OffscreenStartRequest[] = [];
+  readonly stops: string[] = [];
+  readonly reported: unknown[] = [];
+  streamId: () => Promise<string> = () => Promise.resolve("stream-id");
+  startResult: () => Promise<OffscreenResponse> = () => Promise.resolve({ ok: true });
+  stopResult: () => Promise<void> = () => Promise.resolve();
+  #ids = 0;
+
+  getStreamId(): Promise<string> {
+    return this.streamId();
+  }
+  startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResponse> {
+    this.starts.push(request);
+    return this.startResult();
+  }
+  stopOffscreen(sessionId: string): Promise<void> {
+    this.stops.push(sessionId);
+    return this.stopResult();
+  }
+  publish(snapshot: SessionSnapshot): void {
+    this.published.push(snapshot);
+  }
+  newSessionId(): string {
+    this.#ids += 1;
+    return `session-${this.#ids}`;
+  }
+  report(error: unknown): void {
+    this.reported.push(error);
+  }
+}
+
+function setup(): { ports: FakePorts; coordinator: SessionCoordinator } {
+  const ports = new FakePorts();
+  return { ports, coordinator: new SessionCoordinator(ports, "ws://127.0.0.1:1/stream") };
+}
+
+const transcript = (sessionId: string, type: "interim" | "final", revision: number, text: string): OffscreenEvent => {
+  const event: TranscriptEvent = {
+    type,
+    sessionId,
+    segmentId: "seg-1",
+    revision,
+    text,
+    range: { startSeconds: 0, endSeconds: 1 },
+  };
+  return { target: "background", type: "offscreen.transcript", sessionId, event };
+};
+
+describe("SessionCoordinator lifecycle (C-1, C-2)", () => {
+  it("starts a session through requesting and connecting into streaming", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(42);
+    expect(ports.published.map((s) => s.state.phase)).toEqual(["requesting", "connecting", "streaming"]);
+    expect(ports.starts).toEqual([{ sessionId: "session-1", streamId: "stream-id", gatewayUrl: "ws://127.0.0.1:1/stream" }]);
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "streaming", sessionId: "session-1", tabId: 42 });
+  });
+
+  it("shows interim then final caption text for the current session (C-4)", async () => {
+    const { coordinator } = setup();
+    await coordinator.start(1);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "interim", 0, "Hello"));
+    expect(coordinator.getSnapshot().transcript.interim.map((s) => s.text)).toEqual(["Hello"]);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 1, "Hello there."));
+    const { interim, finals } = coordinator.getSnapshot().transcript;
+    expect(interim).toEqual([]);
+    expect(finals.map((s) => s.text)).toEqual(["Hello there."]);
+  });
+
+  it("makes repeated Stop safe: one cleanup, all callers wait for it", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(1);
+    const release = deferred<void>();
+    ports.stopResult = () => release.promise;
+
+    const first = coordinator.stop("session-1");
+    const second = coordinator.stop("session-1");
+    expect(coordinator.getSnapshot().state.phase).toBe("stopping");
+    let secondDone = false;
+    void second.then(() => {
+      secondDone = true;
+    });
+    await flush();
+    expect(secondDone).toBe(false); // the repeat waits for the real cleanup
+
+    release.resolve();
+    await Promise.all([first, second]);
+    await coordinator.stop("session-1");
+    expect(ports.stops).toEqual(["session-1"]);
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "stopped", reason: { kind: "user_stop" } });
+  });
+
+  it("does not open the offscreen document when Stop arrives while the stream ID is pending", async () => {
+    const { ports, coordinator } = setup();
+    const streamId = deferred<string>();
+    ports.streamId = () => streamId.promise;
+    const starting = coordinator.start(1);
+    await coordinator.stop("session-1");
+    streamId.resolve("late-id");
+    await starting;
+    expect(ports.starts).toEqual([]);
+    expect(coordinator.getSnapshot().state.phase).toBe("stopped");
+  });
+
+  it("does not report streaming when Stop arrives while the offscreen start is pending", async () => {
+    const { ports, coordinator } = setup();
+    const started = deferred<OffscreenResponse>();
+    ports.startResult = () => started.promise;
+    const starting = coordinator.start(1);
+    await flush();
+    await coordinator.stop("session-1");
+    started.resolve({ ok: true });
+    await starting;
+    expect(ports.published.map((s) => s.state.phase)).not.toContain("streaming");
+    expect(ports.stops).toEqual(["session-1"]);
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "stopped", reason: { kind: "user_stop" } });
+  });
+
+  it("stops with tab_closed when the captured tab closes, and ignores other tabs", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(5);
+    await coordinator.handleTabRemoved(6);
+    expect(coordinator.getSnapshot().state.phase).toBe("streaming");
+    await coordinator.handleTabRemoved(5);
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "stopped", reason: { kind: "tab_closed" } });
+    expect(ports.stops).toEqual(["session-1"]);
+  });
+
+  it("stops and informs the user when the offscreen document reports an external end", async () => {
+    const { coordinator } = setup();
+    await coordinator.start(5);
+    await coordinator.handleOffscreenEvent({
+      target: "background",
+      type: "offscreen.ended",
+      sessionId: "session-1",
+      outcome: { kind: "capture_ended" },
+    });
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "stopped", reason: { kind: "capture_ended" } });
+  });
+});
+
+describe("SessionCoordinator failures (C-1)", () => {
+  it("remains stopped with a recoverable error when capture is denied, then allows a new Start", async () => {
+    const { ports, coordinator } = setup();
+    ports.streamId = () => Promise.reject(new CaptionsError("capture_denied", "denied"));
+    await coordinator.start(1);
+    expect(coordinator.getSnapshot().state).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "capture_denied", diagnostic: "denied" } },
+    });
+    expect(ports.stops).toEqual(["session-1"]); // cleanup still runs
+
+    ports.streamId = () => Promise.resolve("ok");
+    await coordinator.start(1);
+    expect(coordinator.getSnapshot().state.phase).toBe("streaming");
+  });
+
+  it("releases resources and reports socket failure returned by the offscreen document", async () => {
+    const { ports, coordinator } = setup();
+    ports.startResult = () => Promise.resolve({ ok: false, failure: { code: "socket_failed", diagnostic: "refused" } });
+    await coordinator.start(1);
+    expect(ports.stops).toEqual(["session-1"]);
+    expect(coordinator.getSnapshot().state).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "socket_failed", diagnostic: "refused" } },
+    });
+  });
+
+  it("converts unexpected startup errors into startup_failed", async () => {
+    const { ports, coordinator } = setup();
+    ports.startResult = () => Promise.reject(new Error("document crashed"));
+    await coordinator.start(1);
+    expect(coordinator.getSnapshot().state).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "startup_failed", diagnostic: "document crashed" } },
+    });
+    expect(ports.reported).toHaveLength(1);
+  });
+
+  it("surfaces cleanup failure instead of hiding it", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(1);
+    ports.stopResult = () => Promise.reject(new CaptionsError("cleanup_failed", "track stop threw"));
+    await coordinator.stop("session-1");
+    expect(coordinator.getSnapshot().state).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "cleanup_failed", diagnostic: "track stop threw" } },
+    });
+  });
+});
+
+describe("SessionCoordinator stale-session guards (C-2, C-4)", () => {
+  async function secondSessionAfterFirstStopped(): Promise<{ ports: FakePorts; coordinator: SessionCoordinator }> {
+    const ctx = setup();
+    await ctx.coordinator.start(1);
+    await ctx.coordinator.stop("session-1");
+    await ctx.coordinator.start(2);
+    expect(ctx.coordinator.getSnapshot().state).toEqual({ phase: "streaming", sessionId: "session-2", tabId: 2 });
+    return ctx;
+  }
+
+  it("ignores transcript events from an older session", async () => {
+    const { coordinator } = await secondSessionAfterFirstStopped();
+    const before = coordinator.getSnapshot();
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 0, "old text"));
+    expect(coordinator.getSnapshot()).toEqual(before);
+    expect(coordinator.getSnapshot().transcript.sessionId).toBe("session-2");
+  });
+
+  it("does not let an older session's end event or Stop terminate the newer session", async () => {
+    const { ports, coordinator } = await secondSessionAfterFirstStopped();
+    await coordinator.handleOffscreenEvent({
+      target: "background",
+      type: "offscreen.ended",
+      sessionId: "session-1",
+      outcome: { kind: "error", failure: { code: "socket_failed", diagnostic: "late" } },
+    });
+    await coordinator.stop("session-1");
+    expect(coordinator.getSnapshot().state.phase).toBe("streaming");
+    expect(ports.stops).toEqual(["session-1"]);
+  });
+
+  it("ignores a late startup reply from an older session", async () => {
+    const { ports, coordinator } = setup();
+    const firstStart = deferred<OffscreenResponse>();
+    ports.startResult = () => firstStart.promise;
+    const starting = coordinator.start(1);
+    await flush();
+    await coordinator.stop("session-1");
+
+    ports.startResult = () => Promise.resolve({ ok: true });
+    await coordinator.start(2);
+    firstStart.resolve({ ok: false, failure: { code: "socket_failed", diagnostic: "late" } });
+    await starting;
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "streaming", sessionId: "session-2", tabId: 2 });
+  });
+
+  it("releases an orphaned offscreen session reported while the coordinator is stopped", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.handleOffscreenEvent({ target: "background", type: "offscreen.heartbeat", sessionId: "orphan" });
+    await flush();
+    expect(ports.stops).toEqual(["orphan"]);
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "stopped", reason: null });
+  });
+});
