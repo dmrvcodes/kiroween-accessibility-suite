@@ -113,7 +113,7 @@ Add dated notes here when browser spikes, provider behavior or user testing chan
 
 ### 2026-11-19 — Task 1 vertical slice
 
-**Status:** implementation and automated checks complete. **Manual browser verification: not verified** (see below).
+**Status:** implementation and automated checks complete. Manual browser verification was **partially completed on 2026-11-20** in Chrome 157 (see "2026-11-20 — Task 1 browser verification" below). Edge and screen readers are still not verified.
 
 **Environment recorded on the development machine**
 
@@ -160,7 +160,7 @@ Add dated notes here when browser spikes, provider behavior or user testing chan
 
 **Not verified (requires a person in a real browser)**
 
-Follow the checklist in `apps/captions/README.md`. Still open:
+Superseded on 2026-11-20 by the browser verification below, which lists what remains open. Original list, kept for history:
 
 1. Start from the toolbar gesture, then side panel Start, in Chrome 157 and in Edge.
 2. Tab audio remains audible while captured.
@@ -179,3 +179,69 @@ Follow the checklist in `apps/captions/README.md`. Still open:
 - Caption preferences (size, colours, reduced motion toggle) are not implemented. CSS honours `prefers-reduced-motion` only. Task 9 adds them.
 - No reconnect or gap states (task 10), no persistence (task 11), no recovery view (C-13, task 9).
 - Panel snapshots send the full in-memory transcript on each change. That is acceptable for the short scripted session and will be bounded in task 8/11.
+
+### 2026-11-20 — Task 1 browser verification (Capture Spike)
+
+**Scope:** verification of the existing spike only. No feature work. No repository code changed, because no defect needing a code fix was observed.
+
+**Environment**
+
+- macOS 26.6.2 (25G83), Apple M2 Pro (arm64), built-in speakers.
+- Google Chrome 157.0.8103.79 (`Browser.getVersion`: `Chrome/157.0.8103.79`, revision `6dc9bc3b`). Launched with a fresh temporary `--user-data-dir` (never the everyday profile) and flags `--remote-debugging-pipe --enable-unsafe-extension-debugging --no-first-run --no-default-browser-check --use-mock-keychain --disable-sync --disable-background-networking --disable-component-update --disable-domain-reliability --metrics-recording-only --disable-features=MediaRouter`.
+- Extension: `apps/captions/.output/chrome-mv3` from `pnpm --filter @accessibility/captions build`, loaded unpacked with CDP `Extensions.loadUnpacked` (ID `lbegamlcegocegeegklcaebcoobeppjc`). Branded Chrome no longer accepts `--load-extension`.
+- Fake gateway: `pnpm --filter @accessibility/captions fake-gateway` on `ws://127.0.0.1:8787/stream`.
+- Audio source: a temporary page outside the repository, served from `http://127.0.0.1:8791/`. A trusted click starts a 440 Hz Web Audio oscillator at gain 0.05. The controlled demo page is still Task 12.
+- Edge: not installed (`/Applications/Microsoft Edge.app` absent), so **not verified**.
+
+**How the browser was driven (read the results with these caveats)**
+
+- Toolbar action: CDP `Extensions.triggerAction` for the tab. This runs the extension's action for the tab, which opened the side panel and granted activeTab (`tab.url` became readable). It is **not** a physical mouse click on the toolbar icon.
+- Keys and clicks: CDP `Input.dispatchKeyEvent` / `Input.dispatchMouseEvent`. These are trusted events delivered to the side panel or page renderer. Reaching the toolbar action and moving focus into the side panel with browser shortcuts (for example F6) was **not** tested.
+- Panel close: `chrome.sidePanel.close()` evaluated in the service worker, not the panel's own close button.
+- State checks: DOM reads in the side panel; `chrome.tabCapture.getCapturedTabs()`, `chrome.tabs.query()` and `chrome.runtime.getContexts()` evaluated in the service worker; `Runtime.queryObjects` in the offscreen document; `lsof` on port 8787; `pmset -g assertions`; the fake-gateway log.
+- An attached CDP session keeps the service worker alive, so this run says nothing about the 20 s heartbeat or service-worker restart.
+
+**Results**
+
+| # | Check | Result | Observed evidence |
+|---|-------|--------|-------------------|
+| 1 | Toolbar action → side panel → disclosure → Start | Pass (action via CDP, see caveats) | Side panel target `sidepanel.html` appeared. Initial status "Stopped"; Start enabled; Stop `aria-disabled="true"`. After the consent checkbox and Start: status "Starting: connecting…" then "Active…" 43 ms later. `getCapturedTabs()` → `status: "active"`. |
+| 2 | Captured tab stays audible | Pass | **Heard by the person at the machine** while capture was active (Chrome mutes the tab's direct output during capture, so the sound came through the extension). Instrumentation: the offscreen `MediaStream` had one live, unmuted audio track. An analyser branch on the `MediaStreamAudioSourceNode` measured RMS 0.0354 with a peak near 440 Hz, which matches the oscillator. The offscreen `AudioContext` was `running` at 48 kHz on the default sink, and `currentTime` advanced. macOS showed a second Chrome "Playing audio" assertion and a "Capturing" assertion, plus coreaudiod `audio-out BuiltInSpeakerDevice`. |
+| 3 | Fake interim captions replaced by finals | Pass | Panel DOM timeline (ms after Active): +601 "Provisional: Welcome to"; +1002 "…Welcome to today's lesson"; +1403 final 1 added and the provisional text cleared; +1800 "Provisional: These captions come"; +2199 final 2 added and the provisional text cleared. No duplicate finals. |
+| 4 | Stop releases capture, socket and offscreen; second Stop harmless | Pass | Keyboard Stop: `streaming → stopping → stopped` (`user_stop`) in 6 ms. Afterwards: `getCapturedTabs()` → `stopped`; `getContexts(OFFSCREEN_DOCUMENT)` → `[]` and the offscreen target was destroyed; no ESTABLISHED socket on :8787; the extension's "Playing audio" and "Capturing" assertions were released. Gateway log: `connection closed (1000); audio frames=612 bytes=2962113`. Two more Enter presses on the disabled Stop, plus two raw `session.stop` messages for the old session ID sent on an extra port, produced no snapshot, no error and no state change. Finals stayed visible. |
+| 5 | Panel close/reopen preserves the active snapshot | Pass | After `sidePanel.close()`, capture stayed `active`, the offscreen document stayed open and the gateway socket stayed ESTABLISHED. Reopening through the action showed "Active", both finals, Start disabled and Stop enabled. The consent checkbox reopened unchecked (panel-local state). |
+| 6 | Gateway down → recoverable error | Pass | With the gateway stopped, Start went `requesting → connecting → stopping → stopped` in 25 ms with `socket_failed` ("The gateway connection failed."). The `role="alert"` region showed "Captions could not reach the caption gateway, so capture was stopped. Make sure the local gateway is running, then choose Start captions again." Capture was released and no offscreen document remained. After restarting the gateway, Enter on the still-focused Start button returned to Active with captions, and the alert cleared. |
+| 7 | Keyboard-only: disclosure, Start, Stop | Pass inside the panel (see caveats) | From `<body>`, Tab → checkbox, Space checks it, Tab → Start, Enter starts; Tab order then continues Start → Stop. Focus stayed on the activated button through every state change. `:focus-visible` matched with a 3px solid `#0b57d0` outline at 2px offset, visible in the 200% screenshot. Shift+Tab worked in reverse. |
+| 8 | 200% zoom, quick visual check | Pass | Default page zoom set to 200% in the test profile (`chrome://settings`, `settingsPrivate.setDefaultZoom(2)`), then reset to 100%. Side panel: `devicePixelRatio` 4 (2× display), viewport 180 CSS px, `scrollWidth == clientWidth`, no element past the right edge. Screenshots: status, consent, buttons (stacked), finals and the provisional caption all reflow and stay readable. Provisional text keeps its bold "Provisional:" label, italics and dashed rule. |
+
+**Additional paths exercised**
+
+- Captured tab closed while Active: info notice "Captions stopped because the captured tab was closed."; capture and offscreen document released; gateway closed with 1000; finals kept.
+- Denial path (resolves earlier unverified assumption 6): Start from the panel on a tab where the action was **not** invoked, using a trusted key event, failed with `capture_denied`. No offscreen document or gateway connection was created. A side panel gesture alone does **not** satisfy Chrome's invocation requirement. Invoking the action on that tab, then Start, worked.
+- Stop during startup (one run): Enter on Start, Tab, Enter on Stop. Result: `requesting → connecting → stopping (user_stop) → stopped` in 12 ms; the capture entry was `stopped`; the gateway logged no new connection.
+
+**Findings (recorded, not fixed in this task)**
+
+1. **`chrome://` pages were captured.** After `Extensions.triggerAction` on `chrome://version/` and on `chrome://settings/`, Start reached Active and `getCapturedTabs()` listed those tabs as `active`. The expected `unsupported_tab` error ("cannot be captured") did not appear. Cause in our code: `getStreamId` checks the scheme only when `tab.url` is defined, but activeTab never exposes `chrome://` URLs (`url` stayed `null`), so that guard cannot fire for browser pages. Chrome then issued a stream ID. Whether a physical toolbar click behaves identically is **not verified**. This is a product decision, not a one-line fix: allow browser pages, or detect and refuse them (which would need the `tabs` permission or another signal). Decide in Task 3. The README checklist item was corrected.
+2. Opening the panel leaves focus on `<body>`; the first Tab reaches the consent checkbox. Decide initial focus in Task 9 (moving focus into the panel on a toolbar click may not be wanted).
+3. The consent checkbox is panel-local and resets on reopen. No effect while Active (Start is disabled). Revisit with Task 9/11 preferences.
+4. A screenshot taken while the Chrome window was not focused showed no focus ring. This is normal Chromium behavior (`:focus` does not match in an unfocused window), not a defect.
+5. "Starting: requesting access…" is rarely rendered because `requesting` and `connecting` arrive in the same millisecond.
+
+**Still not verified**
+
+- A physical toolbar click, keyboard access to the toolbar action, and moving focus between page and side panel with browser shortcuts.
+- Chrome's tab-strip capture indicator, visually. The API status and the "Capturing" power assertion were used instead.
+- `chrome://` behavior with a physical click, and whether to refuse browser pages (finding 1).
+- VoiceOver and NVDA announcements (status polite, each final once, interim silent, alerts). No screen reader was run.
+- Edge (not installed).
+- 400% zoom and an axe-core scan.
+- Service-worker restart and orphan release (CDP kept the worker alive).
+- A long session (the fake script ends after two finals; the 20-minute soak is Task 14).
+
+**Quality gate after this verification (2026-11-20, pnpm 12.21.0, no environment overrides)**
+
+- `pnpm typecheck`: exit 0 (7 projects).
+- `pnpm test`: exit 0. Captions 8 files, 51 tests passed; core 1 file, 4 tests passed; browser has no test files.
+- `pnpm build`: exit 0. The Captions manifest is unchanged: `minimum_chrome_version` 116; permissions `activeTab`, `tabCapture`, `offscreen`, `sidePanel`.
+- `git diff --check`: exit 0.
