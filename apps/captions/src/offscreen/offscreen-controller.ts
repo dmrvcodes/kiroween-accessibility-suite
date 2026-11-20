@@ -7,7 +7,9 @@
  * A Stop that races with Start aborts the pending gateway connection, waits for the start
  * attempt to settle and resolves only after everything the attempt opened is released.
  */
-import type { OffscreenEvent, OffscreenResponse } from "../protocol/schemas";
+import { PROTOCOL_VERSION } from "../protocol/common";
+import type { OffscreenEvent, OffscreenEventBody, OffscreenResult } from "../protocol/runtime-messages";
+import { createSequenceCounter } from "../protocol/sequence-guard";
 import { CaptionsError, type CaptionFailure } from "../session/session-state";
 import type { GatewayConnection, GatewayConnectionOptions } from "./gateway-connection";
 import type { TabAudio, TabAudioHandlers } from "./tab-audio";
@@ -20,7 +22,7 @@ export type GatewayOpenOptions = Pick<
 export interface OffscreenControllerDeps {
   openTabAudio(streamId: string, handlers: TabAudioHandlers): Promise<TabAudio>;
   openGateway(options: GatewayOpenOptions): Promise<GatewayConnection>;
-  /** Sends an event to the service worker. */
+  /** Sends an event to the service worker. Events of one session carry `seq` 0, 1, 2, ... */
   emit(event: OffscreenEvent): void;
   report(error: unknown): void;
   readonly heartbeatMs: number;
@@ -42,6 +44,8 @@ interface Slot {
   heartbeat: ReturnType<typeof setInterval> | null;
   released: Promise<void> | null;
   started: Promise<unknown>;
+  /** Sequence numbers for this session's events to the service worker. */
+  readonly nextSeq: () => number;
 }
 
 export class OffscreenController {
@@ -58,7 +62,7 @@ export class OffscreenController {
     return this.#slot?.sessionId ?? null;
   }
 
-  async start(command: OffscreenStartCommand): Promise<OffscreenResponse> {
+  async start(command: OffscreenStartCommand): Promise<OffscreenResult> {
     const { sessionId } = command;
     if (this.#stopped.includes(sessionId)) {
       return toResponse(new CaptionsError("startup_failed", "Session was stopped before it started."));
@@ -83,6 +87,7 @@ export class OffscreenController {
       heartbeat: null,
       released: null,
       started: Promise.resolve(),
+      nextSeq: createSequenceCounter(),
     };
     this.#slot = slot;
     const attempt = this.#run(slot, command);
@@ -100,7 +105,7 @@ export class OffscreenController {
 
   // ---- internals ----------------------------------------------------------------------
 
-  async #run(slot: Slot, command: OffscreenStartCommand): Promise<OffscreenResponse> {
+  async #run(slot: Slot, command: OffscreenStartCommand): Promise<OffscreenResult> {
     const { sessionId } = slot;
     try {
       const audio = await this.#deps.openTabAudio(command.streamId, {
@@ -126,7 +131,7 @@ export class OffscreenController {
         encoding: audio.encoding,
         signal: slot.abort.signal,
         onTranscript: (event) => {
-          if (this.#isLive(slot)) this.#deps.emit({ target: "background", type: "offscreen.transcript", sessionId, event });
+          if (this.#isLive(slot)) this.#emit(slot, { type: "offscreen.transcript", event });
         },
         onClosed: (error) => {
           void this.#endUnexpectedly(slot, { kind: "error", failure: error.toFailure() });
@@ -138,7 +143,7 @@ export class OffscreenController {
       }
       slot.gateway = gateway;
       slot.heartbeat = setInterval(() => {
-        if (this.#isLive(slot)) this.#deps.emit({ target: "background", type: "offscreen.heartbeat", sessionId });
+        if (this.#isLive(slot)) this.#emit(slot, { type: "offscreen.heartbeat" });
       }, this.#deps.heartbeatMs);
       return { ok: true };
     } catch (error: unknown) {
@@ -204,7 +209,27 @@ export class OffscreenController {
         finalOutcome = { kind: "error", failure: error.toFailure() };
       }
     }
-    this.#deps.emit({ target: "background", type: "offscreen.ended", sessionId: slot.sessionId, outcome: finalOutcome });
+    this.#emit(slot, { type: "offscreen.ended", outcome: finalOutcome });
+  }
+
+  #emit(slot: Slot, body: OffscreenEventBody): void {
+    const envelope = {
+      target: "background",
+      protocolVersion: PROTOCOL_VERSION,
+      sessionId: slot.sessionId,
+      seq: slot.nextSeq(),
+    } as const;
+    switch (body.type) {
+      case "offscreen.transcript":
+        this.#deps.emit({ ...envelope, type: body.type, event: body.event });
+        return;
+      case "offscreen.heartbeat":
+        this.#deps.emit({ ...envelope, type: body.type });
+        return;
+      case "offscreen.ended":
+        this.#deps.emit({ ...envelope, type: body.type, outcome: body.outcome });
+        return;
+    }
   }
 
   #rememberStopped(sessionId: string): void {
@@ -218,7 +243,7 @@ function stoppedDuringStartup(): CaptionsError {
   return new CaptionsError("startup_failed", "Session was stopped during startup.");
 }
 
-function toResponse(error: unknown): OffscreenResponse {
+function toResponse(error: unknown): OffscreenResult {
   if (error instanceof CaptionsError) return { ok: false, failure: error.toFailure() };
   return {
     ok: false,

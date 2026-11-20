@@ -3,12 +3,13 @@
  * touches `tabs`, `tabCapture`, `offscreen` and offscreen messaging.
  */
 import { browser } from "wxt/browser";
+import { parseMessage, PROTOCOL_VERSION } from "../protocol/common";
 import {
   offscreenResponseSchema,
   type OffscreenCommand,
-  type OffscreenResponse,
+  type OffscreenResult,
   type SessionSnapshot,
-} from "../protocol/schemas";
+} from "../protocol/runtime-messages";
 import type { CoordinatorPorts, OffscreenStartRequest } from "../session/session-coordinator";
 import { reportError } from "../diagnostics";
 import { CaptionsError } from "../session/session-state";
@@ -79,21 +80,28 @@ async function ensureOffscreenDocument(): Promise<void> {
   return creating;
 }
 
-async function sendToOffscreen(command: OffscreenCommand): Promise<OffscreenResponse> {
+async function sendToOffscreen(command: OffscreenCommand): Promise<OffscreenResult> {
   const raw: unknown = await browser.runtime.sendMessage(command);
-  const parsed = offscreenResponseSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new CaptionsError("startup_failed", "The offscreen document returned an invalid response.", {
-      cause: parsed.error,
-    });
+  const parsed = parseMessage(offscreenResponseSchema, raw);
+  if (!parsed.ok) {
+    throw new CaptionsError(
+      "startup_failed",
+      `The offscreen document returned an invalid response (${parsed.rejection}: ${parsed.detail}).`,
+    );
   }
-  return parsed.data;
+  const response = parsed.value;
+  return response.ok ? { ok: true } : { ok: false, failure: response.failure };
 }
 
-async function startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResponse> {
+async function startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResult> {
   try {
     await ensureOffscreenDocument();
-    return await sendToOffscreen({ target: "offscreen", type: "offscreen.start", ...request });
+    return await sendToOffscreen({
+      target: "offscreen",
+      type: "offscreen.start",
+      protocolVersion: PROTOCOL_VERSION,
+      ...request,
+    });
   } catch (cause: unknown) {
     if (cause instanceof CaptionsError) throw cause;
     throw new CaptionsError("startup_failed", "Could not start the offscreen document.", { cause });
@@ -113,7 +121,12 @@ async function stopOffscreen(sessionId: string): Promise<void> {
 
   let failure: unknown = null;
   try {
-    const response = await sendToOffscreen({ target: "offscreen", type: "offscreen.stop", sessionId });
+    const response = await sendToOffscreen({
+      target: "offscreen",
+      type: "offscreen.stop",
+      protocolVersion: PROTOCOL_VERSION,
+      sessionId,
+    });
     if (!response.ok) failure = new CaptionsError(response.failure.code, response.failure.diagnostic);
   } catch (cause: unknown) {
     failure = cause;

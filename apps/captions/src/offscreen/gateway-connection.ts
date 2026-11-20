@@ -1,12 +1,22 @@
 /**
- * WebSocket client for the gateway protocol (C-4). One connection per session, no reconnect
- * (task 10), no credentials (task 6). Server messages are validated before use.
+ * WebSocket client for gateway protocol v1 (C-3, C-4). One connection per session, no reconnect
+ * (task 10), no credentials (task 6).
+ *
+ * Rejection policy: every gateway message is validated before use. A message that is not
+ * accepted (non-text, malformed JSON or shape, unsupported version, another session's ID,
+ * duplicate or out-of-order `seq`, or a message in the wrong phase) is never applied. The
+ * connection then fails closed, because one socket carries one session and a violation means
+ * the stream can no longer be trusted. A version mismatch fails with `protocol_mismatch`;
+ * every other violation with `socket_failed`.
  */
+import { parseMessage, PROTOCOL_VERSION } from "../protocol/common";
 import {
-  GATEWAY_PROTOCOL_VERSION,
   gatewayServerMessageSchema,
+  type AudioFrameHeader,
+  type GatewayEndReason,
   type StreamConfigureMessage,
-} from "../protocol/schemas";
+} from "../protocol/gateway-messages";
+import { createSequenceCounter, createSequenceGuard } from "../protocol/sequence-guard";
 import { CaptionsError } from "../session/session-state";
 import type { TranscriptEvent } from "../transcript/live-transcript";
 
@@ -40,6 +50,7 @@ export interface GatewayConnectionOptions {
 }
 
 export interface GatewayConnection {
+  /** Sends an `audio.frame` header and then the chunk as one binary message. */
   sendAudio(chunk: Blob): void;
   /** Idempotent. */
   close(): void;
@@ -50,6 +61,8 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
     let phase: "connecting" | "ready" | "closed" = "connecting";
     let timer: ReturnType<typeof setTimeout> | null = null;
     let socket: SocketLike;
+    const serverSequence = createSequenceGuard();
+    const nextAudioSeq = createSequenceCounter();
 
     if (options.signal.aborted) {
       reject(new CaptionsError("startup_failed", "Session was stopped before the gateway connected."));
@@ -86,10 +99,20 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       else reject(error);
     };
 
+    const violation = (diagnostic: string): void => fail(new CaptionsError("socket_failed", diagnostic));
+
     const connection: GatewayConnection = {
       sendAudio(chunk) {
         if (phase !== "ready") return;
+        const header: AudioFrameHeader = {
+          type: "audio.frame",
+          protocolVersion: PROTOCOL_VERSION,
+          sessionId: options.sessionId,
+          seq: nextAudioSeq(),
+          byteLength: chunk.size,
+        };
         try {
+          socket.send(JSON.stringify(header));
           socket.send(chunk);
         } catch (cause: unknown) {
           fail(new CaptionsError("socket_failed", "Sending audio to the gateway failed.", { cause }));
@@ -118,11 +141,65 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       options.timeoutMs,
     );
 
+    const handleText = (data: string): void => {
+      let json: unknown;
+      try {
+        json = JSON.parse(data);
+      } catch (cause: unknown) {
+        fail(new CaptionsError("socket_failed", "Gateway sent malformed JSON.", { cause }));
+        return;
+      }
+      const parsed = parseMessage(gatewayServerMessageSchema, json);
+      if (!parsed.ok) {
+        if (parsed.rejection === "unsupported_version") {
+          fail(new CaptionsError("protocol_mismatch", `Gateway protocol mismatch: ${parsed.detail}.`));
+        } else {
+          violation(`Gateway sent an invalid message (${parsed.detail}).`);
+        }
+        return;
+      }
+      const message = parsed.value;
+
+      // `stream.end` may have a null session ID when the gateway rejected the stream before configuration.
+      const forThisSession =
+        message.sessionId === options.sessionId || (message.type === "stream.end" && message.sessionId === null);
+      if (!forThisSession) {
+        violation("Gateway sent a message for a different session.");
+        return;
+      }
+      const rejection = serverSequence.check(message.seq);
+      if (rejection !== null) {
+        violation(`Gateway message sequence rejected (${rejection}).`);
+        return;
+      }
+      switch (message.type) {
+        case "stream.end":
+          fail(endReasonToError(message.reason));
+          return;
+        case "stream.ready":
+          if (phase !== "connecting") {
+            violation("Gateway acknowledged the stream twice.");
+            return;
+          }
+          phase = "ready";
+          clearTimer();
+          resolve(connection);
+          return;
+        case "transcript":
+          if (phase !== "ready") {
+            violation("Gateway sent a transcript before the stream was ready.");
+            return;
+          }
+          options.onTranscript(message.event);
+          return;
+      }
+    };
+
     socket.listen({
       open() {
         const configure: StreamConfigureMessage = {
           type: "stream.configure",
-          protocolVersion: GATEWAY_PROTOCOL_VERSION,
+          protocolVersion: PROTOCOL_VERSION,
           sessionId: options.sessionId,
           encoding: options.encoding,
           language: "en",
@@ -136,40 +213,10 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       message(data) {
         if (phase === "closed") return;
         if (typeof data !== "string") {
-          fail(new CaptionsError("socket_failed", "Gateway sent an unsupported frame."));
+          violation("Gateway sent an unsupported frame.");
           return;
         }
-        let json: unknown;
-        try {
-          json = JSON.parse(data);
-        } catch (cause: unknown) {
-          fail(new CaptionsError("socket_failed", "Gateway sent malformed JSON.", { cause }));
-          return;
-        }
-        const parsed = gatewayServerMessageSchema.safeParse(json);
-        if (!parsed.success) {
-          fail(new CaptionsError("socket_failed", "Gateway sent an invalid message.", { cause: parsed.error }));
-          return;
-        }
-        const message = parsed.data;
-        switch (message.type) {
-          case "stream.ready":
-            if (phase !== "connecting" || message.sessionId !== options.sessionId) {
-              fail(new CaptionsError("socket_failed", "Gateway acknowledged the wrong session."));
-              return;
-            }
-            phase = "ready";
-            clearTimer();
-            resolve(connection);
-            return;
-          case "stream.error":
-            fail(new CaptionsError("socket_failed", `Gateway rejected the stream: ${message.reason}`));
-            return;
-          case "transcript":
-            if (phase !== "ready" || message.event.sessionId !== options.sessionId) return; // stale or early
-            options.onTranscript(message.event);
-            return;
-        }
+        handleText(data);
       },
       error() {
         fail(new CaptionsError("socket_failed", "The gateway connection failed."));
@@ -179,6 +226,11 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       },
     });
   });
+}
+
+function endReasonToError(reason: GatewayEndReason): CaptionsError {
+  const diagnostic = `Gateway ended the stream: ${reason.code} (${reason.message})`;
+  return new CaptionsError(reason.code === "unsupported_version" ? "protocol_mismatch" : "socket_failed", diagnostic);
 }
 
 /** Adapts the browser WebSocket to `SocketLike`. */

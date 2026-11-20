@@ -8,7 +8,7 @@
   - Record browser versions, permissions and spike limitations in the implementation notes.
   - _Requirements: C-1, C-2, C-4, C-6_
 
-- [ ] 2. Define and validate protocols
+- [-] 2. Define and validate protocols
   - Add versioned runtime and gateway message schemas.
   - Include session IDs, segment IDs, revisions, sequence numbers and typed terminal reasons.
   - Reject malformed and stale-session messages.

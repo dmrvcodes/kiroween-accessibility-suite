@@ -4,7 +4,11 @@
  * the *view* only; it never restarts capture.
  */
 import { browser, type Browser } from "wxt/browser";
-import { PANEL_PORT_NAME, panelEventSchema, type PanelCommand, type SessionSnapshot } from "../protocol/schemas";
+import { parseMessage, PROTOCOL_VERSION } from "../protocol/common";
+import { PANEL_PORT_NAME, panelEventSchema, type PanelCommand, type SessionSnapshot } from "../protocol/runtime-messages";
+
+/** A panel intent without the protocol envelope. */
+export type PanelIntent = PanelCommand extends infer C ? (C extends PanelCommand ? Omit<C, "protocolVersion"> : never) : never;
 import { reportError } from "../diagnostics";
 
 export class PanelConnection {
@@ -21,12 +25,12 @@ export class PanelConnection {
     const port = browser.runtime.connect({ name: PANEL_PORT_NAME });
     this.#port = port;
     port.onMessage.addListener((raw: unknown) => {
-      const parsed = panelEventSchema.safeParse(raw);
-      if (!parsed.success) {
-        reportError("sidepanel", new Error("Rejected malformed session snapshot."));
+      const parsed = parseMessage(panelEventSchema, raw);
+      if (!parsed.ok) {
+        reportError("sidepanel", new Error(`Rejected session snapshot (${parsed.rejection}: ${parsed.detail}).`));
         return;
       }
-      this.#onSnapshot(parsed.data.snapshot);
+      this.#onSnapshot(parsed.value.snapshot);
     });
     port.onDisconnect.addListener(() => {
       if (this.#port === port) this.#port = null;
@@ -35,9 +39,10 @@ export class PanelConnection {
     });
   }
 
-  send(command: PanelCommand): void {
+  send(intent: PanelIntent): void {
     this.open();
     if (this.#port === null) throw new Error("Side panel is not connected to the Captions service worker.");
+    const command: PanelCommand = { ...intent, protocolVersion: PROTOCOL_VERSION };
     this.#port.postMessage(command);
   }
 

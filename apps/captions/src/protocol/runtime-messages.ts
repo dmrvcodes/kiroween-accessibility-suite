@@ -1,0 +1,156 @@
+/**
+ * Extension runtime protocol v1 (C-2, C-4).
+ *
+ * Boundaries
+ * - Side panel -> service worker (named port): `session.start`, `session.stop`.
+ * - Service worker -> side panel (same port): `session.snapshot`.
+ * - Service worker -> offscreen document (`runtime.sendMessage` with response):
+ *   `offscreen.start`, `offscreen.stop`, answered by an `OffscreenResponse`.
+ * - Offscreen document -> service worker (`runtime.sendMessage`): `offscreen.transcript`,
+ *   `offscreen.heartbeat`, `offscreen.ended`. These carry a per-session `seq` checked with
+ *   `sequence-guard.ts`, because they change session state and their order matters.
+ *
+ * Panel intents and offscreen commands carry no `seq`: they are idempotent, keyed by session
+ * ID and checked against the current session by their receiver. Snapshots carry no `seq`:
+ * each one is a complete state, a port delivers in order, and a new port is opened after a
+ * service-worker restart.
+ */
+import { z } from "zod";
+import type { CaptionFailure, SessionState } from "../session/session-state";
+import type { CaptionSegment, LiveTranscript } from "../transcript/live-transcript";
+import {
+  failureSchema,
+  protocolVersionSchema,
+  segmentIdSchema,
+  sequenceSchema,
+  sessionIdSchema,
+  terminalReasonSchema,
+  timeRangeSchema,
+  transcriptEventSchema,
+  type ProtocolVersion,
+} from "./common";
+
+const tabIdSchema = z.number().int().nonnegative();
+
+export const sessionStateSchema = z.discriminatedUnion("phase", [
+  z.object({ phase: z.literal("stopped"), reason: terminalReasonSchema.nullable() }),
+  z.object({ phase: z.literal("requesting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
+  z.object({ phase: z.literal("connecting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
+  z.object({ phase: z.literal("streaming"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
+  z.object({
+    phase: z.literal("stopping"),
+    sessionId: sessionIdSchema,
+    tabId: tabIdSchema,
+    reason: terminalReasonSchema,
+  }),
+]) satisfies z.ZodType<SessionState>;
+
+const captionSegmentSchema = z.object({
+  segmentId: segmentIdSchema,
+  revision: z.number().int().nonnegative(),
+  text: z.string(),
+  range: timeRangeSchema,
+}) satisfies z.ZodType<CaptionSegment>;
+
+export const liveTranscriptSchema = z.object({
+  sessionId: sessionIdSchema.nullable(),
+  interim: z.array(captionSegmentSchema),
+  finals: z.array(captionSegmentSchema),
+}) satisfies z.ZodType<LiveTranscript>;
+
+// ---- Side panel <-> service worker (long-lived port) --------------------------------------
+
+export const PANEL_PORT_NAME = "captions-panel" as const;
+
+export const panelCommandSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("session.start"), protocolVersion: protocolVersionSchema, tabId: tabIdSchema }),
+  z.object({ type: z.literal("session.stop"), protocolVersion: protocolVersionSchema, sessionId: sessionIdSchema }),
+]);
+export type PanelCommand = z.infer<typeof panelCommandSchema>;
+
+export interface SessionSnapshot {
+  readonly state: SessionState;
+  readonly transcript: LiveTranscript;
+}
+
+export const snapshotSchema = z.object({
+  state: sessionStateSchema,
+  transcript: liveTranscriptSchema,
+}) satisfies z.ZodType<SessionSnapshot>;
+
+export interface PanelEvent {
+  readonly type: "session.snapshot";
+  readonly protocolVersion: ProtocolVersion;
+  readonly snapshot: SessionSnapshot;
+}
+
+export const panelEventSchema = z.object({
+  type: z.literal("session.snapshot"),
+  protocolVersion: protocolVersionSchema,
+  snapshot: snapshotSchema,
+}) satisfies z.ZodType<PanelEvent>;
+
+// ---- Service worker -> offscreen document ------------------------------------------------
+
+export const offscreenCommandSchema = z.discriminatedUnion("type", [
+  z.object({
+    target: z.literal("offscreen"),
+    type: z.literal("offscreen.start"),
+    protocolVersion: protocolVersionSchema,
+    sessionId: sessionIdSchema,
+    streamId: z.string().min(1),
+    gatewayUrl: z.string().min(1),
+  }),
+  z.object({
+    target: z.literal("offscreen"),
+    type: z.literal("offscreen.stop"),
+    protocolVersion: protocolVersionSchema,
+    sessionId: sessionIdSchema,
+  }),
+]);
+export type OffscreenCommand = z.infer<typeof offscreenCommandSchema>;
+
+/** Outcome of an offscreen command, without the wire envelope. Used by the coordinator and controller. */
+export type OffscreenResult = { readonly ok: true } | { readonly ok: false; readonly failure: CaptionFailure };
+
+export const offscreenResponseSchema = z.discriminatedUnion("ok", [
+  z.object({ protocolVersion: protocolVersionSchema, ok: z.literal(true) }),
+  z.object({ protocolVersion: protocolVersionSchema, ok: z.literal(false), failure: failureSchema }),
+]);
+export type OffscreenResponse = z.infer<typeof offscreenResponseSchema>;
+
+// ---- Offscreen document -> service worker -------------------------------------------------
+
+const offscreenEnvelope = {
+  target: z.literal("background"),
+  protocolVersion: protocolVersionSchema,
+  sessionId: sessionIdSchema,
+  seq: sequenceSchema,
+};
+
+export const offscreenEventSchema = z.discriminatedUnion("type", [
+  z
+    .object({ ...offscreenEnvelope, type: z.literal("offscreen.transcript"), event: transcriptEventSchema })
+    .refine((message) => message.event.sessionId === message.sessionId, {
+      message: "transcript event belongs to another session",
+      path: ["event", "sessionId"],
+    }),
+  // Sent periodically while a session is live. Extension messages reset the MV3 service-worker
+  // idle timer, so the coordinator is not terminated during a quiet session, and a coordinator
+  // that lost its state (restart) learns about the orphaned capture and releases it.
+  z.object({ ...offscreenEnvelope, type: z.literal("offscreen.heartbeat") }),
+  z.object({
+    ...offscreenEnvelope,
+    type: z.literal("offscreen.ended"),
+    outcome: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("capture_ended") }),
+      z.object({ kind: z.literal("error"), failure: failureSchema }),
+    ]),
+  }),
+]);
+export type OffscreenEvent = z.infer<typeof offscreenEventSchema>;
+
+/** An offscreen event without the envelope fields the sender fills in. */
+export type OffscreenEventBody = DistributiveOmit<OffscreenEvent, "target" | "protocolVersion" | "sessionId" | "seq">;
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

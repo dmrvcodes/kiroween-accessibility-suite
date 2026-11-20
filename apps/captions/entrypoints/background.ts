@@ -12,13 +12,14 @@ import { defineBackground } from "wxt/utils/define-background";
 import { createChromePorts } from "../src/background/chrome-ports";
 import { FAKE_GATEWAY_URL } from "../src/config";
 import { reportError } from "../src/diagnostics";
+import { isAddressedTo, parseMessage, PROTOCOL_VERSION } from "../src/protocol/common";
 import {
   PANEL_PORT_NAME,
   offscreenEventSchema,
   panelCommandSchema,
   type PanelEvent,
   type SessionSnapshot,
-} from "../src/protocol/schemas";
+} from "../src/protocol/runtime-messages";
 import { SessionCoordinator } from "../src/session/session-coordinator";
 
 export default defineBackground(() => {
@@ -26,7 +27,7 @@ export default defineBackground(() => {
   const extensionOrigin = new URL(browser.runtime.getURL("/")).origin;
 
   const send = (port: Browser.runtime.Port, snapshot: SessionSnapshot): void => {
-    const message: PanelEvent = { type: "session.snapshot", snapshot };
+    const message: PanelEvent = { type: "session.snapshot", protocolVersion: PROTOCOL_VERSION, snapshot };
     try {
       port.postMessage(message);
     } catch (error: unknown) {
@@ -61,12 +62,12 @@ export default defineBackground(() => {
     panels.add(port);
     port.onDisconnect.addListener(() => panels.delete(port));
     port.onMessage.addListener((raw: unknown) => {
-      const parsed = panelCommandSchema.safeParse(raw);
-      if (!parsed.success) {
-        reportError("background", new Error("Rejected malformed side panel command."));
+      const parsed = parseMessage(panelCommandSchema, raw);
+      if (!parsed.ok) {
+        reportError("background", new Error(`Rejected side panel command (${parsed.rejection}: ${parsed.detail}).`));
         return;
       }
-      const command = parsed.data;
+      const command = parsed.value;
       const work = command.type === "session.start" ? coordinator.start(command.tabId) : coordinator.stop(command.sessionId);
       work.catch((error: unknown) => reportError("background", error));
     });
@@ -77,9 +78,15 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((raw: unknown, sender) => {
     if (sender.id !== browser.runtime.id || sender.url === undefined) return;
     if (new URL(sender.url).origin !== extensionOrigin) return;
-    const parsed = offscreenEventSchema.safeParse(raw);
-    if (!parsed.success) return; // not an offscreen event (e.g. a command addressed to the offscreen document)
-    coordinator.handleOffscreenEvent(parsed.data).catch((error: unknown) => reportError("background", error));
+    const parsed = parseMessage(offscreenEventSchema, raw);
+    if (!parsed.ok) {
+      // Other extension messages (e.g. commands addressed to the offscreen document) are not ours.
+      if (isAddressedTo(raw, "background")) {
+        reportError("background", new Error(`Rejected offscreen event (${parsed.rejection}: ${parsed.detail}).`));
+      }
+      return;
+    }
+    coordinator.handleOffscreenEvent(parsed.value).catch((error: unknown) => reportError("background", error));
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {

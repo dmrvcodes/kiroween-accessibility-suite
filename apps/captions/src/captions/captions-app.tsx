@@ -10,7 +10,7 @@
  * so a focused button keeps focus when the session state changes.
  */
 import { useId, useRef, useState, type FormEvent, type ReactElement } from "react";
-import type { SessionSnapshot } from "../protocol/schemas";
+import type { SessionSnapshot } from "../protocol/runtime-messages";
 import { canStart, statusText, stoppableSessionId, terminalNotice } from "./session-view";
 
 export interface CaptionsAppProps {

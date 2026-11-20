@@ -7,10 +7,13 @@
  * - The side panel is a view: it renders snapshots and sends intents.
  * - Every async continuation re-checks that its session is still current before touching
  *   state, so a late reply or event from an old session is dropped.
+ * - Offscreen events of the current session must carry an increasing `seq`; a duplicate or
+ *   out-of-order event is reported and dropped without changing state (protocol v1).
  *
  * Browser APIs are reached only through `CoordinatorPorts`, which keeps this class testable.
  */
-import type { OffscreenEvent, OffscreenResponse, SessionSnapshot } from "../protocol/schemas";
+import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../protocol/runtime-messages";
+import { acceptSequence, INITIAL_SEQUENCE, type SequenceState } from "../protocol/sequence-guard";
 import { EMPTY_TRANSCRIPT, newTranscript, reduceTranscript, type LiveTranscript } from "../transcript/live-transcript";
 import {
   CaptionsError,
@@ -33,7 +36,7 @@ export interface CoordinatorPorts {
   /** Requires the extension to have been invoked on `tabId`. Throws `CaptionsError`. */
   getStreamId(tabId: number): Promise<string>;
   /** Creates the offscreen document if needed and starts capture. Resolves after the gateway is ready. */
-  startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResponse>;
+  startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResult>;
   /** Releases every offscreen resource for the session and closes the document. Idempotent. */
   stopOffscreen(sessionId: string): Promise<void>;
   publish(snapshot: SessionSnapshot): void;
@@ -47,6 +50,8 @@ export class SessionCoordinator {
   readonly #gatewayUrl: string;
   #state: SessionState = INITIAL_SESSION_STATE;
   #transcript: LiveTranscript = EMPTY_TRANSCRIPT;
+  /** Sequence state of the current session's offscreen events. Reset on every Start. */
+  #offscreenSequence: SequenceState = INITIAL_SEQUENCE;
   /** In-flight cleanup of the current session; shared by repeated Stop calls. */
   #cleanup: { readonly sessionId: string; readonly done: Promise<void> } | null = null;
   /** In-flight release of an orphaned offscreen session; Start waits for it. */
@@ -67,6 +72,7 @@ export class SessionCoordinator {
 
     const sessionId = this.#ports.newSessionId();
     this.#transcript = newTranscript(sessionId);
+    this.#offscreenSequence = INITIAL_SEQUENCE;
     this.#dispatch({ type: "start_requested", sessionId, tabId });
 
     try {
@@ -115,6 +121,15 @@ export class SessionCoordinator {
       }
       return;
     }
+
+    const verdict = acceptSequence(this.#offscreenSequence, event.seq);
+    if (!verdict.accepted) {
+      this.#ports.report(
+        new Error(`Rejected ${verdict.rejection} offscreen event ${event.type} (seq ${event.seq}).`),
+      );
+      return;
+    }
+    this.#offscreenSequence = verdict.state;
 
     switch (event.type) {
       case "offscreen.heartbeat":

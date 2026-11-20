@@ -12,6 +12,8 @@ export type CaptionFailureCode =
   | "unsupported_tab"
   | "capture_unavailable"
   | "socket_failed"
+  /** The gateway speaks a different protocol version (or rejected ours). */
+  | "protocol_mismatch"
   | "startup_failed"
   | "cleanup_failed";
 

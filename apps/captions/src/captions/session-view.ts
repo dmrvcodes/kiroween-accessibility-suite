@@ -2,7 +2,7 @@
  * Pure presentation logic for the side panel: textual session status (C-6) and actionable
  * messages for terminal reasons (C-1). Typed failures become user-facing text only here.
  */
-import type { SessionSnapshot } from "../protocol/schemas";
+import type { SessionSnapshot } from "../protocol/runtime-messages";
 import type { CaptionFailureCode, SessionState, TerminalReason } from "../session/session-state";
 
 export interface Notice {
@@ -34,6 +34,8 @@ const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
     "This tab's audio is not available. Another extension or capture may be using it. End the other capture, then choose Start captions again.",
   socket_failed:
     "Captions could not reach the caption gateway, so capture was stopped. Make sure the local gateway is running, then choose Start captions again.",
+  protocol_mismatch:
+    "Captions and the caption gateway use different protocol versions, so capture was stopped. Update the extension and the gateway to matching versions, then choose Start captions again.",
   startup_failed: "Captions could not start, so nothing is being captured. Choose Start captions to try again.",
   cleanup_failed:
     "Captions stopped, but some capture resources may not have been released. Reload the extension to make sure capture has ended.",

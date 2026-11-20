@@ -9,7 +9,13 @@ import { browserTabAudioDeps } from "../../src/offscreen/browser-adapters";
 import { createBrowserSocket, openGatewayConnection } from "../../src/offscreen/gateway-connection";
 import { OffscreenController } from "../../src/offscreen/offscreen-controller";
 import { openTabAudio } from "../../src/offscreen/tab-audio";
-import { offscreenCommandSchema, type OffscreenEvent, type OffscreenResponse } from "../../src/protocol/schemas";
+import { isAddressedTo, parseMessage, PROTOCOL_VERSION } from "../../src/protocol/common";
+import {
+  offscreenCommandSchema,
+  type OffscreenEvent,
+  type OffscreenResponse,
+  type OffscreenResult,
+} from "../../src/protocol/runtime-messages";
 
 const report = (error: unknown): void => reportError("offscreen", error);
 
@@ -26,23 +32,34 @@ const controller = new OffscreenController({
 
 browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse: (response: OffscreenResponse) => void) => {
   if (sender.id !== browser.runtime.id) return false;
-  const parsed = offscreenCommandSchema.safeParse(raw);
-  if (!parsed.success) return false; // not addressed to this document
+  const parsed = parseMessage(offscreenCommandSchema, raw);
+  if (!parsed.ok) {
+    // Messages for other contexts are ignored silently; a rejected command addressed here is reported.
+    // No response is sent, so the service worker treats the command as failed.
+    if (isAddressedTo(raw, "offscreen")) {
+      report(new Error(`Rejected offscreen command (${parsed.rejection}: ${parsed.detail}).`));
+    }
+    return false;
+  }
 
-  const command = parsed.data;
-  const work: Promise<OffscreenResponse> =
+  const command = parsed.value;
+  const work: Promise<OffscreenResult> =
     command.type === "offscreen.start"
       ? controller.start(command)
-      : controller.stop(command.sessionId).then((): OffscreenResponse => ({ ok: true }));
-  work.then(sendResponse, (error: unknown) => {
-    report(error);
-    sendResponse({
-      ok: false,
-      failure: {
-        code: command.type === "offscreen.stop" ? "cleanup_failed" : "startup_failed",
-        diagnostic: error instanceof Error ? error.message : "Offscreen command failed.",
-      },
-    });
-  });
+      : controller.stop(command.sessionId).then((): OffscreenResult => ({ ok: true }));
+  work.then(
+    (result) => sendResponse({ protocolVersion: PROTOCOL_VERSION, ...result }),
+    (error: unknown) => {
+      report(error);
+      sendResponse({
+        protocolVersion: PROTOCOL_VERSION,
+        ok: false,
+        failure: {
+          code: command.type === "offscreen.stop" ? "cleanup_failed" : "startup_failed",
+          diagnostic: error instanceof Error ? error.message : "Offscreen command failed.",
+        },
+      });
+    },
+  );
   return true; // respond asynchronously
 });
