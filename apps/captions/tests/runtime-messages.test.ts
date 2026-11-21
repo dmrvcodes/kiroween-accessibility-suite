@@ -47,7 +47,7 @@ const valid: readonly (readonly [string, z.ZodType<unknown>, Readonly<Record<str
   [
     "gateway client message",
     gatewayClientMessageSchema,
-    { type: "audio.frame", protocolVersion: 1, sessionId: "s1", seq: 0, byteLength: 10 },
+    { type: "audio.frame", protocolVersion: 1, sessionId: "s1", seq: 0, byteLength: 10, startSample: 0, sampleCount: 5 },
   ],
   [
     "gateway server message",
@@ -113,6 +113,21 @@ describe("protocol v1 schemas at every boundary (C-2, C-3, C-4)", () => {
     const header = sample(5);
     expect(gatewayClientMessageSchema.safeParse({ ...header, byteLength: 0 }).success).toBe(false);
     expect(gatewayClientMessageSchema.safeParse({ ...header, byteLength: 1024 * 1024 + 1 }).success).toBe(false);
+    expect(gatewayClientMessageSchema.safeParse({ ...header, byteLength: 8 }).success).toBe(false);
+  });
+
+  it("validates timing-only audio gap events without carrying PCM", () => {
+    const gap = {
+      target: "background",
+      type: "offscreen.audio-gap",
+      protocolVersion: 1,
+      sessionId: "s1",
+      seq: 1,
+      gap: { reason: "buffer_overflow", startSeconds: 1, endSeconds: 2, firstSeq: 4, lastSeq: 8 },
+    };
+    expect(offscreenEventSchema.parse(gap)).toEqual(gap);
+    expect(offscreenEventSchema.safeParse({ ...gap, gap: { ...gap.gap, endSeconds: 0 } }).success).toBe(false);
+    expect(JSON.stringify(gap)).not.toContain("pcm");
   });
 });
 

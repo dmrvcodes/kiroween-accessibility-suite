@@ -70,7 +70,8 @@ export class FakeGatewaySession {
   #audioBytes = 0;
   #nextServerSeq = 0;
   #lastAudioSeq: number | null = null;
-  #pendingFrameBytes: number | null = null;
+  #pendingFrame: { readonly byteLength: number; readonly startSample: number; readonly sampleCount: number } | null = null;
+  #lastEndSample: number | null = null;
 
   get audioFrames(): number {
     return this.#audioFrames;
@@ -112,9 +113,10 @@ export class FakeGatewaySession {
   handleBinary(byteLength: number): SessionOutput[] {
     if (this.#closed) return [];
     if (this.#sessionId === null) return this.fail("not_configured", "Audio received before stream.configure.");
-    if (this.#pendingFrameBytes === null) return this.fail("bad_sequence", "Audio received without an audio.frame header.");
-    if (this.#pendingFrameBytes !== byteLength) return this.fail("bad_sequence", "Audio size does not match its header.");
-    this.#pendingFrameBytes = null;
+    if (this.#pendingFrame === null) return this.fail("bad_sequence", "Audio received without an audio.frame header.");
+    if (this.#pendingFrame.byteLength !== byteLength) return this.fail("bad_sequence", "Audio size does not match its header.");
+    this.#lastEndSample = this.#pendingFrame.startSample + this.#pendingFrame.sampleCount;
+    this.#pendingFrame = null;
     this.#audioFrames += 1;
     this.#audioBytes += byteLength;
     if (this.#scriptStarted) return [];
@@ -150,11 +152,16 @@ export class FakeGatewaySession {
     if (this.#sessionId !== null) return this.fail("invalid_configuration", "Stream is already configured.");
     const sessionId = json["sessionId"];
     const encoding = json["encoding"];
+    const sampleRateHz = json["sampleRateHz"];
     if (
       typeof sessionId !== "string" ||
       sessionId.length === 0 ||
-      typeof encoding !== "string" ||
-      encoding.length === 0 ||
+      encoding !== "pcm_s16le" ||
+      typeof sampleRateHz !== "number" ||
+      !Number.isInteger(sampleRateHz) ||
+      sampleRateHz <= 0 ||
+      sampleRateHz > 384_000 ||
+      json["channels"] !== 1 ||
       json["language"] !== "en"
     ) {
       return this.fail("invalid_configuration", "Unsupported or invalid stream.configure message.");
@@ -170,21 +177,31 @@ export class FakeGatewaySession {
     if (json["sessionId"] !== this.#sessionId) return this.fail("stale_session", "audio.frame names another session.");
     const seq = json["seq"];
     const byteLength = json["byteLength"];
+    const startSample = json["startSample"];
+    const sampleCount = json["sampleCount"];
     if (
       !isSeq(seq) ||
+      !isSeq(startSample) ||
+      typeof sampleCount !== "number" ||
+      !Number.isInteger(sampleCount) ||
+      sampleCount <= 0 ||
       typeof byteLength !== "number" ||
       !Number.isInteger(byteLength) ||
       byteLength <= 0 ||
-      byteLength > FAKE_MAX_MESSAGE_BYTES
+      byteLength > FAKE_MAX_MESSAGE_BYTES ||
+      byteLength !== sampleCount * 2
     ) {
       return this.fail("malformed_message", "Invalid audio.frame header.");
     }
-    if (this.#pendingFrameBytes !== null) return this.fail("bad_sequence", "audio.frame header without its audio.");
+    if (this.#pendingFrame !== null) return this.fail("bad_sequence", "audio.frame header without its audio.");
     if (this.#lastAudioSeq !== null && seq <= this.#lastAudioSeq) {
       return this.fail("bad_sequence", seq === this.#lastAudioSeq ? "Duplicate audio seq." : "Out-of-order audio seq.");
     }
+    if (this.#lastEndSample !== null && startSample < this.#lastEndSample) {
+      return this.fail("bad_sequence", "Audio capture timing overlaps an accepted frame.");
+    }
     this.#lastAudioSeq = seq;
-    this.#pendingFrameBytes = byteLength;
+    this.#pendingFrame = { byteLength, startSample, sampleCount };
     return [];
   }
 

@@ -22,9 +22,27 @@ afterEach(async () => {
 });
 
 const configure = (overrides: Record<string, unknown> = {}): string =>
-  JSON.stringify({ type: "stream.configure", protocolVersion: 1, sessionId: "s1", encoding: "audio/webm", language: "en", ...overrides });
+  JSON.stringify({
+    type: "stream.configure",
+    protocolVersion: 1,
+    sessionId: "s1",
+    encoding: "pcm_s16le",
+    sampleRateHz: 16_000,
+    channels: 1,
+    language: "en",
+    ...overrides,
+  });
 const frame = (seq: number, byteLength: number, overrides: Record<string, unknown> = {}): string =>
-  JSON.stringify({ type: "audio.frame", protocolVersion: 1, sessionId: "s1", seq, byteLength, ...overrides });
+  JSON.stringify({
+    type: "audio.frame",
+    protocolVersion: 1,
+    sessionId: "s1",
+    seq,
+    byteLength,
+    startSample: seq * (byteLength / 2),
+    sampleCount: byteLength / 2,
+    ...overrides,
+  });
 
 /** Every message the fake emits must satisfy the extension's schema. */
 function messages(outputs: readonly SessionOutput[]): GatewayServerMessage[] {
@@ -61,6 +79,8 @@ describe("FakeGatewaySession (protocol v1)", () => {
     expectTerminal(new FakeGatewaySession().handleText(configure({ protocolVersion: 2 })), "unsupported_version");
     expectTerminal(new FakeGatewaySession().handleText(configure({ protocolVersion: undefined })), "malformed_message");
     expectTerminal(new FakeGatewaySession().handleText(configure({ language: "fr" })), "invalid_configuration");
+    expectTerminal(new FakeGatewaySession().handleText(configure({ encoding: "audio/webm" })), "invalid_configuration");
+    expectTerminal(new FakeGatewaySession().handleText(configure({ channels: 2 })), "invalid_configuration");
     expectTerminal(new FakeGatewaySession().handleBinary(10), "not_configured");
     const end = messages(new FakeGatewaySession().handleText(configure({ protocolVersion: 2 })))[0];
     expect(end).toMatchObject({ sessionId: null, seq: 0 });
@@ -90,6 +110,19 @@ describe("FakeGatewaySession (protocol v1)", () => {
       expect(session.handleBinary(4)).toEqual([]); // closed: nothing more happens
       expect(session.audioFrames).toBe(2);
     }
+  });
+
+  it("accepts capture-time gaps but rejects overlapping capture timing", () => {
+    const acceptedGap = configured();
+    acceptedGap.handleText(frame(0, 4));
+    acceptedGap.handleBinary(4);
+    expect(acceptedGap.handleText(frame(2, 4, { startSample: 10 }))).toEqual([]);
+    expect(acceptedGap.handleBinary(4).some((output) => output.kind === "close")).toBe(false);
+
+    const overlap = configured();
+    overlap.handleText(frame(0, 4));
+    overlap.handleBinary(4);
+    expectTerminal(overlap.handleText(frame(1, 4, { startSample: 1 })), "bad_sequence");
   });
 
   it("plays the fixed script once with increasing seq after the first complete frame", () => {

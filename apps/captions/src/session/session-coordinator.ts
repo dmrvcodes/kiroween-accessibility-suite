@@ -172,6 +172,15 @@ export class SessionCoordinator {
     switch (event.type) {
       case "offscreen.heartbeat":
         return;
+      case "offscreen.audio-gap":
+        // Task 4 preserves the loss boundary as a validated event. Task 10 turns it into a
+        // visible transcript gap; until then record timing-only diagnostics, never audio.
+        this.#ports.report(
+          new Error(
+            `Audio queue overflowed from ${event.gap.startSeconds.toFixed(3)}s to ${event.gap.endSeconds.toFixed(3)}s.`,
+          ),
+        );
+        return;
       case "offscreen.transcript": {
         if (state.phase !== "connecting" && state.phase !== "streaming") return;
         const next = reduceTranscript(this.#transcript, event.event);

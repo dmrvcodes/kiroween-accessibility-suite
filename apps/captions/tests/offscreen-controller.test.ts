@@ -4,9 +4,10 @@ import { OffscreenController, type GatewayOpenOptions } from "../src/offscreen/o
 import type { TabAudio, TabAudioHandlers } from "../src/offscreen/tab-audio";
 import { offscreenEventSchema, type OffscreenEvent } from "../src/protocol/runtime-messages";
 import { CaptionsError } from "../src/session/session-state";
+import type { Pcm16AudioFrame } from "../src/audio/audio-frame";
 
 class FakeAudio implements TabAudio {
-  readonly encoding = "audio/webm;codecs=opus";
+  readonly format = { encoding: "pcm_s16le", sampleRateHz: 16_000, channels: 1 } as const;
   closeCalls = 0;
   close(): Promise<void> {
     this.closeCalls += 1;
@@ -15,10 +16,10 @@ class FakeAudio implements TabAudio {
 }
 
 class FakeGateway implements GatewayConnection {
-  readonly sent: Blob[] = [];
+  readonly sent: Pcm16AudioFrame[] = [];
   closeCalls = 0;
-  sendAudio(chunk: Blob): void {
-    this.sent.push(chunk);
+  sendAudio(frame: Pcm16AudioFrame): void {
+    this.sent.push(frame);
   }
   close(): void {
     this.closeCalls += 1;
@@ -52,6 +53,7 @@ function harness(openGateway?: (options: GatewayOpenOptions) => Promise<GatewayC
     emit: (event) => emitted.push(event),
     report: () => undefined,
     heartbeatMs: 1000,
+    audioQueueLimits: { maxBytes: 1024, maxDurationMs: 1000 },
   });
   return {
     controller,
@@ -71,6 +73,15 @@ function harness(openGateway?: (options: GatewayOpenOptions) => Promise<GatewayC
 
 const command = { sessionId: "s1", streamId: "id", gatewayUrl: "ws://127.0.0.1:1/stream" } as const;
 
+const audioFrame = (seq: number, sampleCount = 160): Pcm16AudioFrame => ({
+  type: "pcm16.frame",
+  seq,
+  startSample: seq * sampleCount,
+  sampleCount,
+  sampleRateHz: 16_000,
+  pcm: new ArrayBuffer(sampleCount * 2),
+});
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -79,7 +90,7 @@ describe("OffscreenController (C-2)", () => {
   it("starts, forwards audio, and on Stop closes audio and socket exactly once", async () => {
     const h = harness();
     expect(await h.controller.start(command)).toEqual({ ok: true });
-    h.audioHandlers().onChunk(new Blob(["x"]));
+    h.audioHandlers().onFrame(audioFrame(0));
     expect(h.gateway.sent).toHaveLength(1);
 
     await h.controller.stop("s1");
@@ -88,7 +99,7 @@ describe("OffscreenController (C-2)", () => {
     expect(h.gateway.closeCalls).toBe(1);
     expect(h.controller.activeSessionId).toBeNull();
 
-    h.audioHandlers().onChunk(new Blob(["late"]));
+    h.audioHandlers().onFrame(audioFrame(1));
     expect(h.gateway.sent).toHaveLength(1); // nothing is sent after Stop
   });
 
@@ -114,6 +125,39 @@ describe("OffscreenController (C-2)", () => {
     await h.controller.stop("s1");
     expect(h.audio.closeCalls).toBe(1);
     expect((await starting).ok).toBe(false);
+  });
+
+  it("bounds startup audio, emits a timing-only overflow gap, then flushes retained frames in order", async () => {
+    const pending: { resolve?: (gateway: GatewayConnection) => void } = {};
+    const h = harness(
+      () =>
+        new Promise<GatewayConnection>((resolve) => {
+          pending.resolve = resolve;
+        }),
+    );
+    const starting = h.controller.start(command);
+    await vi.waitFor(() => expect(h.audioHandlers()).toBeDefined());
+    const first = audioFrame(0);
+    h.audioHandlers().onFrame(first);
+    h.audioHandlers().onFrame(audioFrame(1));
+    h.audioHandlers().onFrame(audioFrame(2));
+    h.audioHandlers().onFrame(audioFrame(3)); // four * 320 bytes exceeds the 1024-byte test limit
+
+    expect(h.emitted).toContainEqual({
+      target: "background",
+      type: "offscreen.audio-gap",
+      protocolVersion: 1,
+      sessionId: "s1",
+      seq: 0,
+      gap: { reason: "buffer_overflow", startSeconds: 0, endSeconds: 0.01, firstSeq: 0, lastSeq: 0 },
+    });
+    expect([...new Uint8Array(first.pcm)]).toEqual(new Array(320).fill(0));
+
+    const resolvePendingGateway = pending.resolve;
+    if (resolvePendingGateway === undefined) throw new Error("gateway resolver was not registered");
+    resolvePendingGateway(h.gateway);
+    expect(await starting).toEqual({ ok: true });
+    expect(h.gateway.sent.map((frame) => frame.seq)).toEqual([1, 2, 3]);
   });
 
   it("refuses a start for a session that was already stopped", async () => {

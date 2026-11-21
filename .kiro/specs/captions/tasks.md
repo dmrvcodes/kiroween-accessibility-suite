@@ -21,7 +21,7 @@
   - Add fake-clock transition and cleanup tests.
   - _Requirements: C-1, C-2, C-5_
 
-- [ ] 4. Implement bounded audio processing
+- [x] 4. Implement bounded audio processing
   - Add an AudioWorklet that emits negotiated PCM16 mono frames with sequence and capture timing.
   - Preserve captured audio playback through the AudioContext destination.
   - Add a bounded in-memory queue and gap creation on overflow.
@@ -329,3 +329,29 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - Coordinator tests use a deterministic fake clock to prove a hung Stop becomes `failed`, prohibits a new Start, shares cleanup ownership, and only permits a new session after the original cleanup resolves. They also cover stale reconnect transitions.
 - After the Task 3 changes: `pnpm typecheck`, `pnpm test`, `pnpm build`, and `git diff --check` passed. Captions: 10 test files / 98 tests. Core: 1 test file / 4 tests. Browser currently has no tests.
 - No browser run was performed for Task 3. The Task 1 browser note remains reported-but-not-independently-verified evidence; Edge, physical toolbar interaction, screen readers, 400% zoom, axe-core, service-worker restart, and long-run measurement remain open.
+
+### 2026-11-22 — Task 4 bounded PCM16 audio processing
+
+**Scope:** replace the temporary `MediaRecorder`/WebM transport with a bounded, memory-only PCM16 pipeline (C-2, C-5, C-7, C-12). This closes the 22 November scope. It does not implement production gateway endpoints (Task 5), credentials/quotas (Task 6), a provider adapter (Task 7), retry/backoff/replay (Task 10), or visible/persisted transcript gaps (Tasks 8/10/11).
+
+**Audio pipeline**
+
+- The offscreen document loads a bundled `AudioWorklet` asset. It downmixes the captured tab to mono, clamps Web Audio float samples, encodes signed little-endian PCM16, and posts transferable frames of approximately 20 ms.
+- Each frame carries a monotonically increasing `seq`, integer `startSample`, `sampleCount`, the actual `AudioContext.sampleRate`, and an `ArrayBuffer`. The main thread validates shape, byte length, sample rate, exact sequence and contiguous sample timing before accepting a worklet message.
+- Playback remains a separate direct `MediaStreamAudioSourceNode -> AudioContext.destination` branch. The worklet output is silent and remains connected only to keep processing in the rendered graph, so it cannot double captured audio.
+- Gateway negotiation now requires `{ encoding: "pcm_s16le", sampleRateHz, channels: 1 }`. Each `audio.frame` header includes the original worklet sequence and sample timing, followed by exactly one PCM binary message. The fake gateway rejects invalid format, size, sequence and overlapping timing while accepting sequence/time gaps caused by bounded loss.
+
+**Bounded memory and loss semantics**
+
+- `BoundedAudioQueue` is capped independently at 512 KiB and 5,000 ms. It buffers frames while the gateway handshake is pending and drains retained frames FIFO after `stream.ready`.
+- Overflow drops the oldest complete frames, zeroes their PCM buffers, and emits a validated `offscreen.audio-gap` containing timing and sequence boundaries only. No raw samples cross the runtime-message boundary.
+- Task 4 records the gap as timing-only diagnostics. It is intentionally not yet shown or persisted as transcript content; Task 10 consumes the structured event and inserts the visible gap required by C-5/C-7.
+- Stop clears and zeroes queued PCM before closing the worklet/audio graph, tracks, `AudioContext`, and socket. No raw audio is written to IndexedDB, files, logs or diagnostics.
+
+**Automated evidence**
+
+- Tests cover float-to-PCM saturation, worklet-frame boundary validation, strict frame continuity, queue byte/time limits, FIFO drain, dropped-buffer zeroing, overflow gap timing, controller startup buffering/flush, PCM gateway negotiation, frame headers, fake-gateway timing validation, and the existing capture/lifecycle/protocol regressions.
+- `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm build`, and `git diff --check` passed. Captions: 13 test files / 109 tests. Core: 1 file / 4 tests. `test:e2e` currently has no package suites and therefore provides no browser evidence.
+- The production extension build contains `assets/pcm16-worklet-*.js`; manifest permissions remain `activeTab`, `tabCapture`, `offscreen`, `sidePanel`, with minimum Chrome 116.
+
+**Not verified:** the new AudioWorklet/PCM path has not been run in a real Chrome/Edge session. The reported Task 1 browser run exercised the superseded `MediaRecorder` path, so it is not evidence that current PCM capture, audible playback or Stop cleanup work in a browser. A current-build browser run is required before packaging.

@@ -10,13 +10,14 @@
  * every other violation with `socket_failed`.
  */
 import { parseMessage, PROTOCOL_VERSION } from "../protocol/common";
+import type { Pcm16AudioFrame, Pcm16Format } from "../audio/audio-frame";
 import {
   gatewayServerMessageSchema,
   type AudioFrameHeader,
   type GatewayEndReason,
   type StreamConfigureMessage,
 } from "../protocol/gateway-messages";
-import { createSequenceCounter, createSequenceGuard } from "../protocol/sequence-guard";
+import { createSequenceGuard } from "../protocol/sequence-guard";
 import { CaptionsError } from "../session/session-state";
 import type { TranscriptEvent } from "../transcript/live-transcript";
 
@@ -29,7 +30,7 @@ export interface SocketHandlers {
 
 /** The subset of WebSocket this module needs, so tests can supply a deterministic fake. */
 export interface SocketLike {
-  send(data: string | Blob): void;
+  send(data: string | ArrayBuffer): void;
   close(): void;
   listen(handlers: SocketHandlers): void;
 }
@@ -39,7 +40,7 @@ export type SocketFactory = (url: string) => SocketLike;
 export interface GatewayConnectionOptions {
   readonly url: string;
   readonly sessionId: string;
-  readonly encoding: string;
+  readonly format: Pcm16Format;
   readonly timeoutMs: number;
   readonly createSocket: SocketFactory;
   /** Aborting before the gateway is ready closes the socket and rejects with `startup_failed`. */
@@ -50,8 +51,8 @@ export interface GatewayConnectionOptions {
 }
 
 export interface GatewayConnection {
-  /** Sends an `audio.frame` header and then the chunk as one binary message. */
-  sendAudio(chunk: Blob): void;
+  /** Sends an `audio.frame` header and then PCM as one binary message. */
+  sendAudio(frame: Pcm16AudioFrame): void;
   /** Idempotent. */
   close(): void;
 }
@@ -62,7 +63,6 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
     let timer: ReturnType<typeof setTimeout> | null = null;
     let socket: SocketLike;
     const serverSequence = createSequenceGuard();
-    const nextAudioSeq = createSequenceCounter();
 
     if (options.signal.aborted) {
       reject(new CaptionsError("startup_failed", "Session was stopped before the gateway connected."));
@@ -102,18 +102,20 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
     const violation = (diagnostic: string): void => fail(new CaptionsError("socket_failed", diagnostic));
 
     const connection: GatewayConnection = {
-      sendAudio(chunk) {
+      sendAudio(frame) {
         if (phase !== "ready") return;
         const header: AudioFrameHeader = {
           type: "audio.frame",
           protocolVersion: PROTOCOL_VERSION,
           sessionId: options.sessionId,
-          seq: nextAudioSeq(),
-          byteLength: chunk.size,
+          seq: frame.seq,
+          byteLength: frame.pcm.byteLength,
+          startSample: frame.startSample,
+          sampleCount: frame.sampleCount,
         };
         try {
           socket.send(JSON.stringify(header));
-          socket.send(chunk);
+          socket.send(frame.pcm);
         } catch (cause: unknown) {
           fail(new CaptionsError("socket_failed", "Sending audio to the gateway failed.", { cause }));
         }
@@ -201,7 +203,9 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
           type: "stream.configure",
           protocolVersion: PROTOCOL_VERSION,
           sessionId: options.sessionId,
-          encoding: options.encoding,
+          encoding: options.format.encoding,
+          sampleRateHz: options.format.sampleRateHz,
+          channels: options.format.channels,
           language: "en",
         };
         try {

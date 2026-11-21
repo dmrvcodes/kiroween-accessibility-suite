@@ -33,7 +33,7 @@ In Chrome or Edge, open `chrome://extensions` (Edge: `edge://extensions`), enabl
 ## Runtime ownership
 
 - **Service worker** (`entrypoints/background.ts`, `src/session/session-coordinator.ts`): the only component that accepts Start/Stop, creates session IDs and holds session state.
-- **Offscreen document** (`entrypoints/offscreen/`, `src/offscreen/`): owns the media tracks, `AudioContext`, `MediaRecorder`, heartbeat timer and WebSocket for one session. It releases them in a fixed order: recorder, audio graph, tracks, context, then socket.
+- **Offscreen document** (`entrypoints/offscreen/`, `src/offscreen/`): owns the media tracks, `AudioContext`, PCM16 `AudioWorklet`, bounded in-memory audio queue, heartbeat timer and WebSocket for one session. It releases them in a fixed order: queued PCM, worklet/audio graph, tracks, context, then socket.
 - **Side panel** (`entrypoints/sidepanel/`, `src/captions/`): a view that renders snapshots and sends intents. Closing it does not affect capture.
 
 ## Manual verification checklist

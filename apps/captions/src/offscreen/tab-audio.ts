@@ -1,10 +1,10 @@
 /**
  * Owns the media resources of one capture session: MediaStream tracks, the AudioContext that
- * keeps the tab audible, and the recorder that produces chunks for the gateway (C-2).
+ * keeps the tab audible, and the AudioWorklet that produces PCM16 frames for the gateway (C-2).
  *
- * Raw audio exists only in memory as chunks handed to `onChunk`; it is never stored.
- * Task 4 replaces the recorder with an AudioWorklet that emits bounded PCM16 frames.
+ * Raw audio exists only in transferred in-memory frames handed to `onFrame`; it is never stored.
  */
+import { PCM16_CHANNELS, PCM16_ENCODING, type Pcm16AudioFrame, type Pcm16Format } from "../audio/audio-frame";
 import { CaptionsError } from "../session/session-state";
 
 export interface TrackLike {
@@ -20,32 +20,36 @@ export interface SourceNodeLike {
 }
 export interface AudioContextLike {
   readonly destination: unknown;
+  readonly sampleRate: number;
   createMediaStreamSource(stream: StreamLike): SourceNodeLike;
   resume(): Promise<void>;
   close(): Promise<void>;
 }
-export interface RecorderLike {
-  readonly mimeType: string;
-  start(): void;
-  stop(): void;
+export interface Pcm16WorkletLike {
+  /** AudioNode-compatible input owned by the adapter. */
+  readonly input: unknown;
+  disconnect(): void;
 }
 
 export interface TabAudioDeps {
   getUserMedia(streamId: string): Promise<StreamLike>;
   createAudioContext(): AudioContextLike;
-  createRecorder(stream: StreamLike, onChunk: (chunk: Blob) => void, onError: (error: unknown) => void): RecorderLike;
+  createPcm16Worklet(
+    context: AudioContextLike,
+    onFrame: (frame: Pcm16AudioFrame) => void,
+    onError: (error: unknown) => void,
+  ): Promise<Pcm16WorkletLike>;
 }
 
 export interface TabAudioHandlers {
-  onChunk(chunk: Blob): void;
-  /** Called at most once when the browser ends the capture (tab closed, capture revoked) or the recorder fails. */
+  onFrame(frame: Pcm16AudioFrame): void;
+  /** Called at most once when capture ends or the audio processor fails. */
   onEnded(error: CaptionsError | null): void;
 }
 
 export interface TabAudio {
-  /** MIME type of the chunks passed to `onChunk`, sent to the gateway during negotiation. */
-  readonly encoding: string;
-  /** Idempotent. Stops recorder, disconnects the audio graph, stops every track, closes the context. */
+  readonly format: Pcm16Format;
+  /** Idempotent. Disconnects the graph, stops every track, and closes the context. */
   close(): Promise<void>;
 }
 
@@ -65,7 +69,9 @@ export async function openTabAudio(
   let ended = false;
   let context: AudioContextLike | null = null;
   let source: SourceNodeLike | null = null;
-  let recorder: RecorderLike | null = null;
+  let worklet: Pcm16WorkletLike | null = null;
+  let nextFrameSeq = 0;
+  let nextStartSample = 0;
 
   const close = (): Promise<void> => {
     closing ??= (async () => {
@@ -77,7 +83,7 @@ export async function openTabAudio(
           failures.push(error);
         }
       };
-      attempt(() => recorder?.stop());
+      attempt(() => worklet?.disconnect());
       attempt(() => source?.disconnect());
       for (const track of stream.getTracks()) attempt(() => track.stop());
       if (context !== null) {
@@ -108,17 +114,26 @@ export async function openTabAudio(
     // Capturing a tab mutes it for the user. Routing the stream to the destination restores audibility.
     source.connect(context.destination);
     await context.resume();
-
-    recorder = deps.createRecorder(
-      stream,
-      (chunk) => {
-        if (closing === null) handlers.onChunk(chunk);
+    worklet = await deps.createPcm16Worklet(
+      context,
+      (frame) => {
+        if (closing !== null || ended) return;
+        if (
+          frame.sampleRateHz !== context?.sampleRate ||
+          frame.seq !== nextFrameSeq ||
+          frame.startSample !== nextStartSample
+        ) {
+          reportEnded(new CaptionsError("capture_unavailable", "Audio processor emitted a discontinuous frame."));
+          return;
+        }
+        nextFrameSeq += 1;
+        nextStartSample += frame.sampleCount;
+        handlers.onFrame(frame);
       },
-      (error) =>
-        reportEnded(new CaptionsError("capture_unavailable", "Audio recorder failed.", { cause: error })),
+      (error) => reportEnded(new CaptionsError("capture_unavailable", "Audio processor failed.", { cause: error })),
     );
+    source.connect(worklet.input);
     for (const track of stream.getTracks()) track.addEventListener("ended", () => reportEnded(null));
-    recorder.start();
   } catch (cause: unknown) {
     const original =
       cause instanceof CaptionsError
@@ -134,7 +149,10 @@ export async function openTabAudio(
     throw original;
   }
 
-  return { encoding: recorder.mimeType, close };
+  return {
+    format: { encoding: PCM16_ENCODING, sampleRateHz: context.sampleRate, channels: PCM16_CHANNELS },
+    close,
+  };
 }
 
 function mapMediaError(cause: unknown): CaptionsError {

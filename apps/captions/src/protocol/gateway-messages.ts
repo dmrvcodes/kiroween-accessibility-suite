@@ -19,6 +19,7 @@
  * `protocol_mismatch`; everything else becomes `socket_failed`.
  */
 import { z } from "zod";
+import { PCM16_BYTES_PER_SAMPLE, PCM16_CHANNELS, PCM16_ENCODING } from "../audio/audio-frame";
 import {
   protocolVersionSchema,
   sequenceSchema,
@@ -36,7 +37,9 @@ export interface StreamConfigureMessage {
   readonly type: "stream.configure";
   readonly protocolVersion: ProtocolVersion;
   readonly sessionId: string;
-  readonly encoding: string;
+  readonly encoding: typeof PCM16_ENCODING;
+  readonly sampleRateHz: number;
+  readonly channels: typeof PCM16_CHANNELS;
   readonly language: "en";
 }
 
@@ -46,24 +49,36 @@ export interface AudioFrameHeader {
   readonly sessionId: string;
   readonly seq: number;
   readonly byteLength: number;
+  readonly startSample: number;
+  readonly sampleCount: number;
 }
 
-export const gatewayClientMessageSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("stream.configure"),
-    protocolVersion: protocolVersionSchema,
-    sessionId: sessionIdSchema,
-    encoding: z.string().min(1),
-    language: z.literal("en"),
-  }) satisfies z.ZodType<StreamConfigureMessage>,
-  z.object({
+const configureMessageSchema = z.object({
+  type: z.literal("stream.configure"),
+  protocolVersion: protocolVersionSchema,
+  sessionId: sessionIdSchema,
+  encoding: z.literal(PCM16_ENCODING),
+  sampleRateHz: z.number().int().positive().max(384_000),
+  channels: z.literal(PCM16_CHANNELS),
+  language: z.literal("en"),
+}) satisfies z.ZodType<StreamConfigureMessage>;
+
+const audioFrameHeaderSchema = z
+  .object({
     type: z.literal("audio.frame"),
     protocolVersion: protocolVersionSchema,
     sessionId: sessionIdSchema,
     seq: sequenceSchema,
     byteLength: z.number().int().positive().max(MAX_GATEWAY_MESSAGE_BYTES),
-  }) satisfies z.ZodType<AudioFrameHeader>,
-]);
+    startSample: z.number().int().nonnegative(),
+    sampleCount: z.number().int().positive(),
+  })
+  .refine((frame) => frame.byteLength === frame.sampleCount * PCM16_BYTES_PER_SAMPLE, {
+    message: "byteLength must equal sampleCount * 2",
+    path: ["byteLength"],
+  }) satisfies z.ZodType<AudioFrameHeader>;
+
+export const gatewayClientMessageSchema = z.discriminatedUnion("type", [configureMessageSchema, audioFrameHeaderSchema]);
 export type GatewayClientMessage = z.infer<typeof gatewayClientMessageSchema>;
 
 // ---- Gateway -> client ------------------------------------------------------------------

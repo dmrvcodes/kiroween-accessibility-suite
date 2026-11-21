@@ -16,6 +16,7 @@
  * service-worker restart.
  */
 import { z } from "zod";
+import type { AudioGap } from "../audio/bounded-audio-queue";
 import type { CaptionFailure, SessionState } from "../session/session-state";
 import type { CaptionSegment, LiveTranscript } from "../transcript/live-transcript";
 import {
@@ -146,6 +147,21 @@ export const offscreenEventSchema = z.discriminatedUnion("type", [
   // idle timer, so the coordinator is not terminated during a quiet session, and a coordinator
   // that lost its state (restart) learns about the orphaned capture and releases it.
   z.object({ ...offscreenEnvelope, type: z.literal("offscreen.heartbeat") }),
+  z.object({
+    ...offscreenEnvelope,
+    type: z.literal("offscreen.audio-gap"),
+    gap: z
+      .object({
+        reason: z.literal("buffer_overflow"),
+        startSeconds: z.number().finite().nonnegative(),
+        endSeconds: z.number().finite().nonnegative(),
+        firstSeq: sequenceSchema,
+        lastSeq: sequenceSchema,
+      })
+      .refine((gap) => gap.endSeconds >= gap.startSeconds && gap.lastSeq >= gap.firstSeq, {
+        message: "gap range is invalid",
+      }) satisfies z.ZodType<AudioGap>,
+  }),
   z.object({
     ...offscreenEnvelope,
     type: z.literal("offscreen.ended"),

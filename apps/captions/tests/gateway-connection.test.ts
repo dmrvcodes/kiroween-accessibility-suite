@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openGatewayConnection, type SocketHandlers, type SocketLike } from "../src/offscreen/gateway-connection";
 import { gatewayClientMessageSchema } from "../src/protocol/gateway-messages";
 import type { TranscriptEvent } from "../src/transcript/live-transcript";
+import type { Pcm16AudioFrame } from "../src/audio/audio-frame";
 
 class FakeSocket implements SocketLike {
-  readonly sent: (string | Blob)[] = [];
+  readonly sent: (string | ArrayBuffer)[] = [];
   closeCalls = 0;
   handlers: SocketHandlers | null = null;
-  send(data: string | Blob): void {
+  send(data: string | ArrayBuffer): void {
     this.sent.push(data);
   }
   close(): void {
@@ -29,7 +30,7 @@ function open(overrides: { timeoutMs?: number; signal?: AbortSignal } = {}) {
   const promise = openGatewayConnection({
     url: "ws://127.0.0.1:1/stream",
     sessionId: "s1",
-    encoding: "audio/webm",
+    format: { encoding: "pcm_s16le", sampleRateHz: 16_000, channels: 1 },
     timeoutMs: overrides.timeoutMs ?? 1000,
     signal: overrides.signal ?? new AbortController().signal,
     createSocket: () => socket,
@@ -53,6 +54,15 @@ const ready = (seq = 0, sessionId = "s1"): string =>
 const transcriptMessage = (seq: number, ev: TranscriptEvent = event("s1"), sessionId = ev.sessionId): string =>
   JSON.stringify({ type: "transcript", protocolVersion: 1, seq, sessionId, event: ev });
 
+const audioFrame = (seq: number, sampleCount: number): Pcm16AudioFrame => ({
+  type: "pcm16.frame",
+  seq,
+  startSample: seq * 160,
+  sampleCount,
+  sampleRateHz: 16_000,
+  pcm: new ArrayBuffer(sampleCount * 2),
+});
+
 async function readyConnection() {
   const c = open();
   c.socket.h.open();
@@ -73,7 +83,9 @@ describe("openGatewayConnection (C-4)", () => {
       type: "stream.configure",
       protocolVersion: 1,
       sessionId: "s1",
-      encoding: "audio/webm",
+      encoding: "pcm_s16le",
+      sampleRateHz: 16_000,
+      channels: 1,
       language: "en",
     });
     c.socket.h.message(ready(0));
@@ -90,18 +102,26 @@ describe("openGatewayConnection (C-4)", () => {
 
   it("sends each audio chunk as a sequenced audio.frame header followed by the binary chunk", async () => {
     const c = await readyConnection();
-    const first = new Blob(["abc"]);
-    const second = new Blob(["defgh"]);
+    const first = audioFrame(0, 160);
+    const second = audioFrame(1, 240);
     c.connection.sendAudio(first);
     c.connection.sendAudio(second);
     const [, header0, chunk0, header1, chunk1] = c.socket.sent;
     for (const header of [header0, header1]) {
       expect(gatewayClientMessageSchema.safeParse(JSON.parse(String(header))).success).toBe(true);
     }
-    expect(JSON.parse(String(header0))).toEqual({ type: "audio.frame", protocolVersion: 1, sessionId: "s1", seq: 0, byteLength: 3 });
-    expect(JSON.parse(String(header1))).toMatchObject({ seq: 1, byteLength: 5 });
-    expect(chunk0).toBe(first);
-    expect(chunk1).toBe(second);
+    expect(JSON.parse(String(header0))).toEqual({
+      type: "audio.frame",
+      protocolVersion: 1,
+      sessionId: "s1",
+      seq: 0,
+      byteLength: 320,
+      startSample: 0,
+      sampleCount: 160,
+    });
+    expect(JSON.parse(String(header1))).toMatchObject({ seq: 1, byteLength: 480, startSample: 160, sampleCount: 240 });
+    expect(chunk0).toBe(first.pcm);
+    expect(chunk1).toBe(second.pcm);
   });
 
   it("rejects with socket_failed and closes when the connection fails before ready", async () => {

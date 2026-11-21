@@ -1,13 +1,14 @@
 /**
  * Owns the one active capture session inside the offscreen document (C-1, C-2).
  *
- * Resource order on release: recorder, audio graph, tracks and AudioContext first, then the
+ * Resource order on release: queued PCM, AudioWorklet/audio graph, tracks and AudioContext first, then the
  * socket, so no audio is sent after capture stops. Release is idempotent.
  *
  * A Stop that races with Start aborts the pending gateway connection, waits for the start
  * attempt to settle and resolves only after everything the attempt opened is released.
  */
 import { PROTOCOL_VERSION } from "../protocol/common";
+import { BoundedAudioQueue, type AudioQueueLimits } from "../audio/bounded-audio-queue";
 import type { OffscreenEvent, OffscreenEventBody, OffscreenResult } from "../protocol/runtime-messages";
 import { createSequenceCounter } from "../protocol/sequence-guard";
 import { CaptionsError, type CaptionFailure } from "../session/session-state";
@@ -16,7 +17,7 @@ import type { TabAudio, TabAudioHandlers } from "./tab-audio";
 
 export type GatewayOpenOptions = Pick<
   GatewayConnectionOptions,
-  "url" | "sessionId" | "encoding" | "signal" | "onTranscript" | "onClosed"
+  "url" | "sessionId" | "format" | "signal" | "onTranscript" | "onClosed"
 >;
 
 export interface OffscreenControllerDeps {
@@ -26,6 +27,7 @@ export interface OffscreenControllerDeps {
   emit(event: OffscreenEvent): void;
   report(error: unknown): void;
   readonly heartbeatMs: number;
+  readonly audioQueueLimits: AudioQueueLimits;
 }
 
 export interface OffscreenStartCommand {
@@ -46,6 +48,7 @@ interface Slot {
   started: Promise<unknown>;
   /** Sequence numbers for this session's events to the service worker. */
   readonly nextSeq: () => number;
+  readonly audioQueue: BoundedAudioQueue;
 }
 
 export class OffscreenController {
@@ -88,6 +91,7 @@ export class OffscreenController {
       released: null,
       started: Promise.resolve(),
       nextSeq: createSequenceCounter(),
+      audioQueue: new BoundedAudioQueue(this.#deps.audioQueueLimits),
     };
     this.#slot = slot;
     const attempt = this.#run(slot, command);
@@ -109,8 +113,11 @@ export class OffscreenController {
     const { sessionId } = slot;
     try {
       const audio = await this.#deps.openTabAudio(command.streamId, {
-        onChunk: (chunk) => {
-          if (this.#isLive(slot)) slot.gateway?.sendAudio(chunk);
+        onFrame: (frame) => {
+          if (!this.#isLive(slot)) return;
+          const gaps = slot.audioQueue.enqueue(frame);
+          for (const gap of gaps) this.#emit(slot, { type: "offscreen.audio-gap", gap });
+          this.#flushAudio(slot);
         },
         onEnded: (error) => {
           void this.#endUnexpectedly(
@@ -128,7 +135,7 @@ export class OffscreenController {
       const gateway = await this.#deps.openGateway({
         url: command.gatewayUrl,
         sessionId,
-        encoding: audio.encoding,
+        format: audio.format,
         signal: slot.abort.signal,
         onTranscript: (event) => {
           if (this.#isLive(slot)) this.#emit(slot, { type: "offscreen.transcript", event });
@@ -142,6 +149,7 @@ export class OffscreenController {
         throw stoppedDuringStartup();
       }
       slot.gateway = gateway;
+      this.#flushAudio(slot);
       slot.heartbeat = setInterval(() => {
         if (this.#isLive(slot)) this.#emit(slot, { type: "offscreen.heartbeat" });
       }, this.#deps.heartbeatMs);
@@ -168,9 +176,15 @@ export class OffscreenController {
     return this.#slot === slot && !slot.abort.signal.aborted && slot.released === null;
   }
 
+  #flushAudio(slot: Slot): void {
+    if (slot.gateway === null) return;
+    for (const frame of slot.audioQueue.drain()) slot.gateway.sendAudio(frame);
+  }
+
   #release(slot: Slot): Promise<void> {
     slot.released ??= (async () => {
       if (slot.heartbeat !== null) clearInterval(slot.heartbeat);
+      slot.audioQueue.clear();
       const errors: unknown[] = [];
       try {
         await slot.audio?.close();
@@ -225,6 +239,9 @@ export class OffscreenController {
         return;
       case "offscreen.heartbeat":
         this.#deps.emit({ ...envelope, type: body.type });
+        return;
+      case "offscreen.audio-gap":
+        this.#deps.emit({ ...envelope, type: body.type, gap: body.gap });
         return;
       case "offscreen.ended":
         this.#deps.emit({ ...envelope, type: body.type, outcome: body.outcome });
