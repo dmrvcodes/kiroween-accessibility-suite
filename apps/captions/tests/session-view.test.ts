@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canStart, mergeSnapshot, statusText, stoppableSessionId, terminalNotice } from "../src/captions/session-view";
-import type { SessionSnapshot } from "../src/protocol/schemas";
+import type { SessionSnapshot } from "../src/protocol/runtime-messages";
 import type { CaptionFailureCode } from "../src/session/session-state";
 
 describe("session view (C-1, C-6)", () => {
@@ -18,6 +18,7 @@ describe("session view (C-1, C-6)", () => {
       "unsupported_tab",
       "capture_unavailable",
       "socket_failed",
+      "protocol_mismatch",
       "startup_failed",
       "cleanup_failed",
     ];
@@ -26,6 +27,9 @@ describe("session view (C-1, C-6)", () => {
       expect(notice?.severity).toBe("error");
       expect(notice?.text).toMatch(/Start captions|Reload the extension/);
     }
+    expect(terminalNotice({ kind: "error", failure: { code: "protocol_mismatch", diagnostic: "" } })?.text).toMatch(
+      /different protocol versions.*Update the extension and the gateway/,
+    );
     expect(terminalNotice({ kind: "user_stop" })).toBeNull();
     expect(terminalNotice({ kind: "tab_closed" })?.severity).toBe("info");
   });

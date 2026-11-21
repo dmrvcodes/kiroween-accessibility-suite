@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GatewayConnection } from "../src/offscreen/gateway-connection";
 import { OffscreenController, type GatewayOpenOptions } from "../src/offscreen/offscreen-controller";
 import type { TabAudio, TabAudioHandlers } from "../src/offscreen/tab-audio";
-import type { OffscreenEvent } from "../src/protocol/schemas";
+import { offscreenEventSchema, type OffscreenEvent } from "../src/protocol/runtime-messages";
 import { CaptionsError } from "../src/session/session-state";
 
 class FakeAudio implements TabAudio {
@@ -151,7 +151,9 @@ describe("OffscreenController (C-2)", () => {
     expect(h.emitted.at(-1)).toEqual({
       target: "background",
       type: "offscreen.ended",
+      protocolVersion: 1,
       sessionId: "s1",
+      seq: 0,
       outcome: { kind: "error", failure: { code: "socket_failed", diagnostic: "closed" } },
     });
   });
@@ -183,5 +185,31 @@ describe("OffscreenController (C-2)", () => {
     await h.controller.stop("s1");
     vi.advanceTimersByTime(5000);
     expect(h.emitted.filter((e) => e.type === "offscreen.heartbeat")).toHaveLength(2);
+  });
+});
+
+describe("OffscreenController protocol v1 events", () => {
+  it("numbers one session's events 0, 1, 2, ... and every event passes the runtime schema", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    await h.controller.start(command);
+    const event = {
+      type: "interim",
+      sessionId: "s1",
+      segmentId: "a",
+      revision: 0,
+      text: "hi",
+      range: { startSeconds: 0, endSeconds: 1 },
+    } as const;
+    h.gatewayOptions().onTranscript(event);
+    vi.advanceTimersByTime(1000);
+    h.audioHandlers().onEnded(null);
+    await vi.waitFor(() => expect(h.emitted.at(-1)?.type).toBe("offscreen.ended"));
+    expect(h.emitted.map((e) => [e.type, e.seq])).toEqual([
+      ["offscreen.transcript", 0],
+      ["offscreen.heartbeat", 1],
+      ["offscreen.ended", 2],
+    ]);
+    for (const emitted of h.emitted) expect(offscreenEventSchema.safeParse(emitted).success).toBe(true);
   });
 });

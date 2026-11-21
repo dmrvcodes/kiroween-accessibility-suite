@@ -8,7 +8,7 @@
   - Record browser versions, permissions and spike limitations in the implementation notes.
   - _Requirements: C-1, C-2, C-4, C-6_
 
-- [-] 2. Define and validate protocols
+- [x] 2. Define and validate protocols
   - Add versioned runtime and gateway message schemas.
   - Include session IDs, segment IDs, revisions, sequence numbers and typed terminal reasons.
   - Reject malformed and stale-session messages.
@@ -113,7 +113,7 @@ Add dated notes here when browser spikes, provider behavior or user testing chan
 
 ### 2026-11-19 — Task 1 vertical slice
 
-**Status:** implementation and automated checks complete. Manual browser verification was **partially completed on 2026-11-20** in Chrome 157 (see "2026-11-20 — Task 1 browser verification" below). Edge and screen readers are still not verified.
+**Status:** implementation and automated checks complete. Partial manual browser verification in Chrome 157 was **reported on 2026-11-20 and is not independently verified** (see "2026-11-20 — Task 1 browser verification" below; no evidence artifacts were retained). Edge and screen readers are still not verified.
 
 **Environment recorded on the development machine**
 
@@ -137,7 +137,7 @@ Add dated notes here when browser spikes, provider behavior or user testing chan
 - Encoding is `MediaRecorder` WebM/Opus chunks, not PCM16 from an AudioWorklet. Task 4 replaces this.
 - The gateway is the in-app fake (`apps/captions/fake-gateway`, dependency-free RFC 6455 framing), not `apps/speech-gateway`. Task 5 builds the real gateway.
 - The transcript reducer in `src/transcript/live-transcript.ts` is minimal and in-memory. Task 8 adds the property-tested reducer, gaps and blocks.
-- Schemas live in `src/protocol/schemas.ts` without protocol versioning or sequence numbers. Task 2 completes these.
+- Schemas lived in `src/protocol/schemas.ts` without protocol versioning or sequence numbers. Superseded by protocol v1; see "2026-11-20 — Task 2 protocol v1" below.
 - There is no separate `failed` phase. A failure is carried as `stopping`/`stopped` with an `error` reason. Task 3 decides whether to add one.
 - `AUDIO_PLAYBACK` is not used as an offscreen reason because Chrome closes such documents after 30 s of silence.
 
@@ -182,6 +182,8 @@ Superseded on 2026-11-20 by the browser verification below, which lists what rem
 
 ### 2026-11-20 — Task 1 browser verification (Capture Spike)
 
+> **Evidence status:** the results in this section are as reported in commit 8772318. No evidence artifacts (screenshots, logs, scripts or recordings) were retained in the repository, so they cannot be reproduced from recorded evidence. They are **not independently verified**.
+
 **Scope:** verification of the existing spike only. No feature work. No repository code changed, because no defect needing a code fix was observed.
 
 **Environment**
@@ -205,16 +207,16 @@ Superseded on 2026-11-20 by the browser verification below, which lists what rem
 
 | # | Check | Result | Observed evidence |
 |---|-------|--------|-------------------|
-| 1 | Toolbar action → side panel → disclosure → Start | Pass (action via CDP, see caveats) | Side panel target `sidepanel.html` appeared. Initial status "Stopped"; Start enabled; Stop `aria-disabled="true"`. After the consent checkbox and Start: status "Starting: connecting…" then "Active…" 43 ms later. `getCapturedTabs()` → `status: "active"`. |
-| 2 | Captured tab stays audible | Pass | **Heard by the person at the machine** while capture was active (Chrome mutes the tab's direct output during capture, so the sound came through the extension). Instrumentation: the offscreen `MediaStream` had one live, unmuted audio track. An analyser branch on the `MediaStreamAudioSourceNode` measured RMS 0.0354 with a peak near 440 Hz, which matches the oscillator. The offscreen `AudioContext` was `running` at 48 kHz on the default sink, and `currentTime` advanced. macOS showed a second Chrome "Playing audio" assertion and a "Capturing" assertion, plus coreaudiod `audio-out BuiltInSpeakerDevice`. |
-| 3 | Fake interim captions replaced by finals | Pass | Panel DOM timeline (ms after Active): +601 "Provisional: Welcome to"; +1002 "…Welcome to today's lesson"; +1403 final 1 added and the provisional text cleared; +1800 "Provisional: These captions come"; +2199 final 2 added and the provisional text cleared. No duplicate finals. |
-| 4 | Stop releases capture, socket and offscreen; second Stop harmless | Pass | Keyboard Stop: `streaming → stopping → stopped` (`user_stop`) in 6 ms. Afterwards: `getCapturedTabs()` → `stopped`; `getContexts(OFFSCREEN_DOCUMENT)` → `[]` and the offscreen target was destroyed; no ESTABLISHED socket on :8787; the extension's "Playing audio" and "Capturing" assertions were released. Gateway log: `connection closed (1000); audio frames=612 bytes=2962113`. Two more Enter presses on the disabled Stop, plus two raw `session.stop` messages for the old session ID sent on an extra port, produced no snapshot, no error and no state change. Finals stayed visible. |
-| 5 | Panel close/reopen preserves the active snapshot | Pass | After `sidePanel.close()`, capture stayed `active`, the offscreen document stayed open and the gateway socket stayed ESTABLISHED. Reopening through the action showed "Active", both finals, Start disabled and Stop enabled. The consent checkbox reopened unchecked (panel-local state). |
-| 6 | Gateway down → recoverable error | Pass | With the gateway stopped, Start went `requesting → connecting → stopping → stopped` in 25 ms with `socket_failed` ("The gateway connection failed."). The `role="alert"` region showed "Captions could not reach the caption gateway, so capture was stopped. Make sure the local gateway is running, then choose Start captions again." Capture was released and no offscreen document remained. After restarting the gateway, Enter on the still-focused Start button returned to Active with captions, and the alert cleared. |
-| 7 | Keyboard-only: disclosure, Start, Stop | Pass inside the panel (see caveats) | From `<body>`, Tab → checkbox, Space checks it, Tab → Start, Enter starts; Tab order then continues Start → Stop. Focus stayed on the activated button through every state change. `:focus-visible` matched with a 3px solid `#0b57d0` outline at 2px offset, visible in the 200% screenshot. Shift+Tab worked in reverse. |
-| 8 | 200% zoom, quick visual check | Pass | Default page zoom set to 200% in the test profile (`chrome://settings`, `settingsPrivate.setDefaultZoom(2)`), then reset to 100%. Side panel: `devicePixelRatio` 4 (2× display), viewport 180 CSS px, `scrollWidth == clientWidth`, no element past the right edge. Screenshots: status, consent, buttons (stacked), finals and the provisional caption all reflow and stay readable. Provisional text keeps its bold "Provisional:" label, italics and dashed rule. |
+| 1 | Toolbar action → side panel → disclosure → Start | Reported pass — not independently verified (action via CDP, see caveats) | Side panel target `sidepanel.html` appeared. Initial status "Stopped"; Start enabled; Stop `aria-disabled="true"`. After the consent checkbox and Start: status "Starting: connecting…" then "Active…" 43 ms later. `getCapturedTabs()` → `status: "active"`. |
+| 2 | Captured tab stays audible | Reported pass — not independently verified | Reported as heard at the machine — unverified while capture was active (Chrome mutes the tab's direct output during capture, so the sound came through the extension). Instrumentation: the offscreen `MediaStream` had one live, unmuted audio track. An analyser branch on the `MediaStreamAudioSourceNode` measured RMS 0.0354 with a peak near 440 Hz, which matches the oscillator. The offscreen `AudioContext` was `running` at 48 kHz on the default sink, and `currentTime` advanced. macOS showed a second Chrome "Playing audio" assertion and a "Capturing" assertion, plus coreaudiod `audio-out BuiltInSpeakerDevice`. |
+| 3 | Fake interim captions replaced by finals | Reported pass — not independently verified | Panel DOM timeline (ms after Active): +601 "Provisional: Welcome to"; +1002 "…Welcome to today's lesson"; +1403 final 1 added and the provisional text cleared; +1800 "Provisional: These captions come"; +2199 final 2 added and the provisional text cleared. No duplicate finals. |
+| 4 | Stop releases capture, socket and offscreen; second Stop harmless | Reported pass — not independently verified | Keyboard Stop: `streaming → stopping → stopped` (`user_stop`) in 6 ms. Afterwards: `getCapturedTabs()` → `stopped`; `getContexts(OFFSCREEN_DOCUMENT)` → `[]` and the offscreen target was destroyed; no ESTABLISHED socket on :8787; the extension's "Playing audio" and "Capturing" assertions were released. Gateway log: `connection closed (1000); audio frames=612 bytes=2962113`. Two more Enter presses on the disabled Stop, plus two raw `session.stop` messages for the old session ID sent on an extra port, produced no snapshot, no error and no state change. Finals stayed visible. |
+| 5 | Panel close/reopen preserves the active snapshot | Reported pass — not independently verified | After `sidePanel.close()`, capture stayed `active`, the offscreen document stayed open and the gateway socket stayed ESTABLISHED. Reopening through the action showed "Active", both finals, Start disabled and Stop enabled. The consent checkbox reopened unchecked (panel-local state). |
+| 6 | Gateway down → recoverable error | Reported pass — not independently verified | With the gateway stopped, Start went `requesting → connecting → stopping → stopped` in 25 ms with `socket_failed` ("The gateway connection failed."). The `role="alert"` region showed "Captions could not reach the caption gateway, so capture was stopped. Make sure the local gateway is running, then choose Start captions again." Capture was released and no offscreen document remained. After restarting the gateway, Enter on the still-focused Start button returned to Active with captions, and the alert cleared. |
+| 7 | Keyboard-only: disclosure, Start, Stop | Reported pass — not independently verified (inside the panel; see caveats) | From `<body>`, Tab → checkbox, Space checks it, Tab → Start, Enter starts; Tab order then continues Start → Stop. Focus stayed on the activated button through every state change. `:focus-visible` matched with a 3px solid `#0b57d0` outline at 2px offset, visible in the 200% screenshot. Shift+Tab worked in reverse. |
+| 8 | 200% zoom, quick visual check | Reported pass — not independently verified | Default page zoom set to 200% in the test profile (`chrome://settings`, `settingsPrivate.setDefaultZoom(2)`), then reset to 100%. Side panel: `devicePixelRatio` 4 (2× display), viewport 180 CSS px, `scrollWidth == clientWidth`, no element past the right edge. Screenshots: status, consent, buttons (stacked), finals and the provisional caption all reflow and stay readable. Provisional text keeps its bold "Provisional:" label, italics and dashed rule. |
 
-**Additional paths exercised**
+**Additional paths exercised** (reported in commit 8772318; not independently verified)
 
 - Captured tab closed while Active: info notice "Captions stopped because the captured tab was closed."; capture and offscreen document released; gateway closed with 1000; finals kept.
 - Denial path (resolves earlier unverified assumption 6): Start from the panel on a tab where the action was **not** invoked, using a trusted key event, failed with `capture_denied`. No offscreen document or gateway connection was created. A side panel gesture alone does **not** satisfy Chrome's invocation requirement. Invoking the action on that tab, then Start, worked.
@@ -222,7 +224,7 @@ Superseded on 2026-11-20 by the browser verification below, which lists what rem
 
 **Findings (recorded, not fixed in this task)**
 
-1. **`chrome://` pages were captured.** After `Extensions.triggerAction` on `chrome://version/` and on `chrome://settings/`, Start reached Active and `getCapturedTabs()` listed those tabs as `active`. The expected `unsupported_tab` error ("cannot be captured") did not appear. Cause in our code: `getStreamId` checks the scheme only when `tab.url` is defined, but activeTab never exposes `chrome://` URLs (`url` stayed `null`), so that guard cannot fire for browser pages. Chrome then issued a stream ID. Whether a physical toolbar click behaves identically is **not verified**. This is a product decision, not a one-line fix: allow browser pages, or detect and refuse them (which would need the `tabs` permission or another signal). Decide in Task 3. The README checklist item was corrected.
+1. **`chrome://` pages were reported as captured (browser observation reported, unverified).** As reported, after `Extensions.triggerAction` on `chrome://version/` and on `chrome://settings/`, Start reached Active and `getCapturedTabs()` listed those tabs as `active`. The expected `unsupported_tab` error ("cannot be captured") did not appear. Cause in our code (checkable in `src/background/chrome-ports.ts`): `getStreamId` checks the scheme only when `tab.url` is defined, but activeTab never exposes `chrome://` URLs (`url` stayed `null`), so that guard cannot fire for browser pages. Chrome then issued a stream ID. Whether a physical toolbar click behaves identically is **not verified**. This is a product decision, not a one-line fix: allow browser pages, or detect and refuse them (which would need the `tabs` permission or another signal). Decide in Task 3. The README checklist item was corrected.
 2. Opening the panel leaves focus on `<body>`; the first Tab reaches the consent checkbox. Decide initial focus in Task 9 (moving focus into the panel on a toolbar click may not be wanted).
 3. The consent checkbox is panel-local and resets on reopen. No effect while Active (Start is disabled). Revisit with Task 9/11 preferences.
 4. A screenshot taken while the Chrome window was not focused showed no focus ring. This is normal Chromium behavior (`:focus` does not match in an unfocused window), not a defect.
@@ -245,3 +247,58 @@ Superseded on 2026-11-20 by the browser verification below, which lists what rem
 - `pnpm test`: exit 0. Captions 8 files, 51 tests passed; core 1 file, 4 tests passed; browser has no test files.
 - `pnpm build`: exit 0. The Captions manifest is unchanged: `minimum_chrome_version` 116; permissions `activeTab`, `tabCapture`, `offscreen`, `sidePanel`.
 - `git diff --check`: exit 0.
+
+### 2026-11-20 — Task 2 protocol v1
+
+**Scope:** versioned, validated message contracts for every Captions boundary (C-2, C-3, C-4, C-12). No lifecycle rework (Task 3), no AudioWorklet/PCM (Task 4), no real gateway, auth, reconnect or persistence. Permissions and manifest unchanged.
+
+**Contract layout**
+
+- `src/protocol/common.ts`: `PROTOCOL_VERSION = 1`, shared schemas (session ID, segment ID, `seq`, time range, transcript event, `CaptionFailure`, `TerminalReason`) and `parseMessage(schema, raw)`, which returns `ok`, or a rejection of `unsupported_version` (a `protocolVersion` is present but is not 1) or `malformed` (anything else). Rejection details contain field paths and issue codes only, never values, so transcript text cannot reach logs.
+- `src/protocol/runtime-messages.ts`: side panel, service worker and offscreen document messages.
+- `src/protocol/gateway-messages.ts`: WebSocket messages in both directions.
+- `src/protocol/sequence-guard.ts`: pure `acceptSequence(state, seq)` plus `createSequenceGuard()` / `createSequenceCounter()`.
+- `src/protocol/schemas.ts` was removed; every import now uses the modules above.
+
+**Message catalogue** (every message carries `protocolVersion: 1`)
+
+| Boundary | Messages | `seq` |
+|----------|----------|-------|
+| Side panel → service worker (port) | `session.start {tabId}`, `session.stop {sessionId}` | none: idempotent intents, Stop is checked against the current session |
+| Service worker → side panel (port) | `session.snapshot {snapshot}` | none: each snapshot is a complete state, a port is ordered, and a new port is opened after a worker restart |
+| Service worker → offscreen | `offscreen.start {sessionId, streamId, gatewayUrl}`, `offscreen.stop {sessionId}` (`target: "offscreen"`) | none: request/response, keyed by session ID |
+| Offscreen → service worker (response) | `{ok: true}` or `{ok: false, failure}` | none |
+| Offscreen → service worker | `offscreen.transcript {event}`, `offscreen.heartbeat`, `offscreen.ended {outcome}` (`target: "background"`, `sessionId`) | per session, 0, 1, 2, … assigned by the offscreen controller |
+| Offscreen → gateway | `stream.configure {sessionId, encoding, language}`; per chunk an `audio.frame {sessionId, seq, byteLength}` text header followed by exactly one binary message of `byteLength` bytes (max 1 MiB) | audio `seq` 0, 1, 2, … per session |
+| Gateway → offscreen | `stream.ready {sessionId}`, `transcript {sessionId, event}`, `stream.end {sessionId \| null, reason}` | per session, 0, 1, 2, … (`stream.ready` is 0) |
+
+Transcript events keep `sessionId`, `segmentId`, `revision`, `text` and a range whose end is not before its start. An envelope whose transcript event names another session is malformed.
+
+**Sequence semantics:** a receiver accepts a message only when its `seq` is greater than the last accepted `seq` of that stream. An equal `seq` is a `duplicate`; a smaller one is `out_of_order`. Gaps are accepted, so one lost runtime message cannot wedge a session, and Task 4 can drop frames and report a transcript gap. The guard state is unchanged on rejection.
+
+**Rejection behavior**
+
+- Service worker, offscreen events: malformed or wrong-version events addressed to `background` are reported and dropped. Events for a non-current session follow the Task 1 stale-session and orphan rules. Duplicate or out-of-order events of the current session are reported and dropped; state, transcript and published snapshots stay unchanged. The guard resets on every Start.
+- Service worker, panel commands; side panel, snapshots; offscreen document, commands: rejected messages are reported (field paths only) and dropped. A rejected offscreen command gets no response, so the service worker's `startup_failed` / `cleanup_failed` path applies.
+- Gateway client (`gateway-connection.ts`): any rejected gateway message is **never applied and fails the connection closed**. One socket carries one session, so a violation means the stream can no longer be trusted. This covers non-text frames, malformed JSON or shape, another session's ID, duplicate or out-of-order `seq`, a second `stream.ready`, and a transcript before ready. An unsupported version fails with the new code `protocol_mismatch`; everything else with `socket_failed`. A typed `stream.end` maps to `protocol_mismatch` for `unsupported_version` and to `socket_failed` (with the gateway code in the diagnostic) otherwise. Before ready this rejects the start; after ready it reaches `onClosed`, and the offscreen controller ends the session as in Task 1.
+- Fake gateway: every violation gets a typed `stream.end` followed by close code 1008 (1009 for `frame_too_large`). This covers malformed JSON or shape, unsupported version, invalid configuration or reconfiguration, audio before configuration, another session's ID, binary audio without a pending header, a size mismatch, a second header before its audio, and a duplicate or decreasing audio `seq`. A missing `protocolVersion` is `malformed_message`, matching `parseMessage`. Broken WebSocket framing still closes with 1002 and no message. The script is unchanged and deterministic: `stream.ready` is seq 0; after the first complete audio frame it sends seg-1 (two interims, then the final) and seg-2 (one interim, then the final) as seq 1–5.
+
+**Terminal reasons:** `TerminalReason` is unchanged (`user_stop`, `tab_closed`, `capture_ended`, `error {failure}`). `CaptionFailureCode` gains `protocol_mismatch`, and the side panel shows "Captions and the caption gateway use different protocol versions, so capture was stopped. Update the extension and the gateway to matching versions, then choose Start captions again." Gateway `stream.end` codes: `unsupported_version`, `malformed_message`, `invalid_configuration`, `not_configured`, `stale_session`, `bad_sequence`, `frame_too_large`.
+
+**Design notes:** the coordinator and offscreen controller work with `OffscreenResult` (no envelope). Only `chrome-ports.ts` and `entrypoints/offscreen/main.ts` add or strip the response envelope. `stream.configure` carries no sample rate yet; Task 4 adds it with PCM16. The fake gateway runs under Node type stripping, so it validates by hand and imports only types. Tests check its constants (`FAKE_PROTOCOL_VERSION`, `FAKE_MAX_MESSAGE_BYTES`) against the extension's constants and check every message it emits against `gatewayServerMessageSchema`.
+
+**Files changed**
+
+- Added: `apps/captions/src/protocol/{common,runtime-messages,gateway-messages,sequence-guard}.ts`, `apps/captions/tests/{runtime-messages,sequence-guard}.test.ts`.
+- Removed: `apps/captions/src/protocol/schemas.ts`.
+- Updated: `apps/captions/entrypoints/{background.ts,offscreen/main.ts,sidepanel/main.tsx}`, `apps/captions/src/background/chrome-ports.ts`, `apps/captions/src/captions/{captions-app.tsx,panel-connection.ts,session-view.ts}`, `apps/captions/src/offscreen/{gateway-connection,offscreen-controller}.ts`, `apps/captions/src/session/{session-coordinator,session-state}.ts`, `apps/captions/fake-gateway/{fake-session,server}.ts`, `apps/captions/tests/{fake-gateway,gateway-connection,offscreen-controller,session-coordinator,session-view}.test.ts`.
+- Documentation: this file. In `apps/captions/README.md` and the Task 1 browser note, the reported browser results are now marked as not independently verified.
+
+**Quality gate (2026-11-20, from the repository root, pnpm 12.21.0, no environment overrides)**
+
+- `pnpm typecheck`: exit 0 (7 projects).
+- `pnpm test`: exit 0. Captions 10 files, 92 tests passed, including the real loopback WebSocket test (interim then final, seq 0–5) and a loopback unsupported-version test (`stream.end` then close 1008). Core 1 file, 4 tests passed. Browser has no test files.
+- `pnpm build`: exit 0. The Captions manifest is unchanged: permissions `activeTab`, `tabCapture`, `offscreen`, `sidePanel`; `minimum_chrome_version` 116.
+- `git diff --check`: exit 0.
+
+**Not verified:** the v1 flow in a real browser. Only automated tests ran for this task.

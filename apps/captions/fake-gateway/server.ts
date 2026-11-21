@@ -1,5 +1,5 @@
 /**
- * Local fake caption gateway for Captions task 1.
+ * Local fake caption gateway for Captions (gateway protocol v1, see fake-session.ts).
  *
  *   pnpm --filter @accessibility/captions fake-gateway
  *
@@ -10,7 +10,7 @@
  */
 import { createServer, type Server } from "node:http";
 import type { Duplex } from "node:stream";
-import { FakeGatewaySession, type SessionOutput } from "./fake-session.ts";
+import { FAKE_MAX_MESSAGE_BYTES, FakeGatewaySession, type SessionOutput } from "./fake-session.ts";
 import {
   acceptKey,
   encodeClose,
@@ -20,7 +20,7 @@ import {
   FrameTooLargeError,
 } from "./ws-frames.ts";
 
-export const MAX_MESSAGE_BYTES = 1024 * 1024;
+export const MAX_MESSAGE_BYTES = FAKE_MAX_MESSAGE_BYTES;
 
 export interface FakeGatewayOptions {
   readonly port: number;
@@ -119,7 +119,13 @@ function handleConnection(socket: Duplex, log: (line: string) => void): void {
       }
     } catch (error: unknown) {
       log(`protocol error: ${error instanceof Error ? error.name : "unknown"}`);
-      close(error instanceof FrameTooLargeError ? 1009 : 1002, "protocol error");
+      if (error instanceof FrameTooLargeError) {
+        apply(session.fail("frame_too_large", "WebSocket message exceeds the maximum size."));
+        if (open) close(1009, "message too large");
+      } else {
+        // Broken WebSocket framing: no typed message can be framed reliably, so close at the transport level.
+        close(1002, "protocol error");
+      }
     }
   });
   socket.on("close", () => {

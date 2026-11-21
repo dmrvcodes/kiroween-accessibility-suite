@@ -45,7 +45,7 @@ Run with the fake gateway started and the extension loaded in a clean profile.
 3. **Interim then final.** "Provisional:" text appears (italic, dashed border) and is then replaced by an entry in **Final captions**.
 4. **Stop releases everything.** Choose **Stop captions**. Status reads "Stopped". The tab-capture indicator disappears. The fake gateway logs `connection closed`. In `chrome://extensions` > Captions > "Inspect views", no offscreen document remains.
 5. **Repeated Stop is safe.** Activate Stop several times quickly, during startup and after stopping. No error appears and the status stays consistent.
-6. **Denial is recoverable.** Open the side panel on one tab, switch to a different tab without clicking the toolbar button, and choose Start. An error explains how to fix it. Click the toolbar button on that tab and start again; it works. Then repeat on `chrome://settings`. The intended result was the "cannot be captured" error, but in the 2026-11-20 run capture **started** on `chrome://settings` and `chrome://version` (Task 1 notes, finding 1). This is an open decision, not a pass condition.
+6. **Denial is recoverable.** Open the side panel on one tab, switch to a different tab without clicking the toolbar button, and choose Start. An error explains how to fix it. Click the toolbar button on that tab and start again; it works. Then repeat on `chrome://settings`. The intended result was the "cannot be captured" error, but the 2026-11-20 run reported that capture **started** on `chrome://settings` and `chrome://version` (reported, not independently verified) (Task 1 notes, finding 1). This is an open decision, not a pass condition.
 7. **Socket failure.** Stop the fake gateway and choose Start. The gateway error appears and the tab-capture indicator disappears.
 8. **External end.** While active, close the captured tab. The panel reports that the captured tab was closed.
 9. **Keyboard only.** Tab reaches the checkbox, Start and Stop in order. Space and Enter activate them. Focus stays on the activated button while status and captions change. The focus outline is visible.
@@ -54,20 +54,22 @@ Run with the fake gateway started and the extension loaded in a clean profile.
 
 ### Last browser run
 
+> **Evidence status:** the results in this table and paragraph are as reported in commit 8772318. No evidence artifacts (screenshots, logs, scripts or recordings) were retained in the repository, so they cannot be reproduced from recorded evidence. They are **not independently verified**.
+
 2026-11-20, Google Chrome 157.0.8103.79, macOS 26.6.2 (arm64), fresh temporary profile, unpacked build, local fake gateway, temporary 440 Hz tone page. The browser was driven over the Chrome DevTools Protocol. The toolbar action was invoked with `Extensions.triggerAction`, not a physical click, and keys were trusted CDP key events sent to the side panel. Full evidence and caveats are in the Task 1 implementation notes in `.kiro/specs/captions/tasks.md`.
 
 | Item | Result |
 |------|--------|
-| 1 Start from a user gesture | Pass (action via CDP). Tab-capture indicator not inspected visually; `tabCapture.getCapturedTabs()` reported `active`. |
-| 2 Audio stays audible | Pass. Heard at the machine during capture; tone level also measured in the offscreen audio graph. |
-| 3 Interim then final | Pass. |
-| 4 Stop releases everything | Pass. Gateway logged `connection closed (1000)`; no offscreen document remained. |
-| 5 Repeated Stop | Pass, including one Stop during startup. |
-| 6 Denial is recoverable | Pass for a tab without invocation. **Open** for `chrome://` pages (capture started). |
-| 7 Socket failure | Pass. Restarting the gateway and choosing Start again recovered. |
-| 8 External end (tab closed) | Pass. |
-| 9 Keyboard only | Pass inside the side panel. Keyboard access to the toolbar action and panel focus switching not tested. |
+| 1 Start from a user gesture | Reported pass — not independently verified (action via CDP). Tab-capture indicator not inspected visually; `tabCapture.getCapturedTabs()` reported `active`. |
+| 2 Audio stays audible | Reported pass — not independently verified. Reported as heard at the machine — unverified; tone level reported as measured in the offscreen audio graph. |
+| 3 Interim then final | Reported pass — not independently verified. |
+| 4 Stop releases everything | Reported pass — not independently verified. Gateway reported as logging `connection closed (1000)`; no offscreen document remained. |
+| 5 Repeated Stop | Reported pass — not independently verified, including one Stop during startup. |
+| 6 Denial is recoverable | Reported pass — not independently verified for a tab without invocation. **Open** for `chrome://` pages (capture reported as started; unverified). |
+| 7 Socket failure | Reported pass — not independently verified. Restarting the gateway and choosing Start again recovered. |
+| 8 External end (tab closed) | Reported pass — not independently verified. |
+| 9 Keyboard only | Reported pass — not independently verified (inside the side panel). Keyboard access to the toolbar action and panel focus switching not tested. |
 | 10 Screen reader | **Not verified.** |
-| 11 Panel reopen | Pass (panel closed with `chrome.sidePanel.close()`). |
-| 200% zoom | Pass. No horizontal scrolling at 180 CSS px; focus outline visible. |
+| 11 Panel reopen | Reported pass — not independently verified (panel closed with `chrome.sidePanel.close()`). |
+| 200% zoom | Reported pass — not independently verified. No horizontal scrolling at 180 CSS px; focus outline visible. |
 | Edge, 400% zoom, axe-core, service-worker restart | **Not verified.** |

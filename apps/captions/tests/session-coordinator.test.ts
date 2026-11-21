@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OffscreenEvent, OffscreenResponse, SessionSnapshot } from "../src/protocol/schemas";
+import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../src/protocol/runtime-messages";
 import { SessionCoordinator, type CoordinatorPorts, type OffscreenStartRequest } from "../src/session/session-coordinator";
 import { CaptionsError } from "../src/session/session-state";
 import type { TranscriptEvent } from "../src/transcript/live-transcript";
@@ -30,14 +30,14 @@ class FakePorts implements CoordinatorPorts {
   readonly stops: string[] = [];
   readonly reported: unknown[] = [];
   streamId: () => Promise<string> = () => Promise.resolve("stream-id");
-  startResult: () => Promise<OffscreenResponse> = () => Promise.resolve({ ok: true });
+  startResult: () => Promise<OffscreenResult> = () => Promise.resolve({ ok: true });
   stopResult: () => Promise<void> = () => Promise.resolve();
   #ids = 0;
 
   getStreamId(): Promise<string> {
     return this.streamId();
   }
-  startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResponse> {
+  startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResult> {
     this.starts.push(request);
     return this.startResult();
   }
@@ -62,7 +62,19 @@ function setup(): { ports: FakePorts; coordinator: SessionCoordinator } {
   return { ports, coordinator: new SessionCoordinator(ports, "ws://127.0.0.1:1/stream") };
 }
 
-const transcript = (sessionId: string, type: "interim" | "final", revision: number, text: string): OffscreenEvent => {
+/** Monotonic across the file: gaps are allowed by the sequence guard, decreases are not. */
+let seqCounter = 0;
+const nextSeq = (): number => {
+  seqCounter += 1;
+  return seqCounter;
+};
+const transcript = (
+  sessionId: string,
+  type: "interim" | "final",
+  revision: number,
+  text: string,
+  seq: number = nextSeq(),
+): OffscreenEvent => {
   const event: TranscriptEvent = {
     type,
     sessionId,
@@ -71,7 +83,7 @@ const transcript = (sessionId: string, type: "interim" | "final", revision: numb
     text,
     range: { startSeconds: 0, endSeconds: 1 },
   };
-  return { target: "background", type: "offscreen.transcript", sessionId, event };
+  return { target: "background", type: "offscreen.transcript", protocolVersion: 1, sessionId, seq, event };
 };
 
 describe("SessionCoordinator lifecycle (C-1, C-2)", () => {
@@ -131,7 +143,7 @@ describe("SessionCoordinator lifecycle (C-1, C-2)", () => {
 
   it("does not report streaming when Stop arrives while the offscreen start is pending", async () => {
     const { ports, coordinator } = setup();
-    const started = deferred<OffscreenResponse>();
+    const started = deferred<OffscreenResult>();
     ports.startResult = () => started.promise;
     const starting = coordinator.start(1);
     await flush();
@@ -159,6 +171,8 @@ describe("SessionCoordinator lifecycle (C-1, C-2)", () => {
     await coordinator.handleOffscreenEvent({
       target: "background",
       type: "offscreen.ended",
+      protocolVersion: 1,
+      seq: nextSeq(),
       sessionId: "session-1",
       outcome: { kind: "capture_ended" },
     });
@@ -239,6 +253,8 @@ describe("SessionCoordinator stale-session guards (C-2, C-4)", () => {
     await coordinator.handleOffscreenEvent({
       target: "background",
       type: "offscreen.ended",
+      protocolVersion: 1,
+      seq: nextSeq(),
       sessionId: "session-1",
       outcome: { kind: "error", failure: { code: "socket_failed", diagnostic: "late" } },
     });
@@ -249,7 +265,7 @@ describe("SessionCoordinator stale-session guards (C-2, C-4)", () => {
 
   it("ignores a late startup reply from an older session", async () => {
     const { ports, coordinator } = setup();
-    const firstStart = deferred<OffscreenResponse>();
+    const firstStart = deferred<OffscreenResult>();
     ports.startResult = () => firstStart.promise;
     const starting = coordinator.start(1);
     await flush();
@@ -264,9 +280,55 @@ describe("SessionCoordinator stale-session guards (C-2, C-4)", () => {
 
   it("releases an orphaned offscreen session reported while the coordinator is stopped", async () => {
     const { ports, coordinator } = setup();
-    await coordinator.handleOffscreenEvent({ target: "background", type: "offscreen.heartbeat", sessionId: "orphan" });
+    await coordinator.handleOffscreenEvent({
+      target: "background",
+      type: "offscreen.heartbeat",
+      protocolVersion: 1,
+      sessionId: "orphan",
+      seq: 0,
+    });
     await flush();
     expect(ports.stops).toEqual(["orphan"]);
     expect(coordinator.getSnapshot().state).toEqual({ phase: "stopped", reason: null });
+  });
+});
+
+describe("SessionCoordinator offscreen sequence guard (protocol v1)", () => {
+  it("drops duplicate and out-of-order offscreen events without changing state", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(1);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "interim", 0, "Hello", 5));
+    const accepted = coordinator.getSnapshot();
+    const publishedCount = ports.published.length;
+
+    await coordinator.handleOffscreenEvent(transcript("session-1", "interim", 1, "Hello again", 5)); // duplicate
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 2, "Hello.", 3)); // out of order
+    await coordinator.handleOffscreenEvent({
+      target: "background",
+      type: "offscreen.ended",
+      protocolVersion: 1,
+      sessionId: "session-1",
+      seq: 4,
+      outcome: { kind: "capture_ended" },
+    });
+    expect(coordinator.getSnapshot().state).toBe(accepted.state);
+    expect(coordinator.getSnapshot().transcript).toBe(accepted.transcript);
+    expect(coordinator.getSnapshot().state.phase).toBe("streaming");
+    expect(ports.published).toHaveLength(publishedCount);
+    expect(ports.reported).toHaveLength(3);
+
+    // A gap is accepted; the session continues normally.
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 2, "Hello.", 9));
+    expect(coordinator.getSnapshot().transcript.finals.map((s) => s.text)).toEqual(["Hello."]);
+  });
+
+  it("starts a fresh sequence for each session", async () => {
+    const { coordinator } = setup();
+    await coordinator.start(1);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "interim", 0, "one", 7));
+    await coordinator.stop("session-1");
+    await coordinator.start(2);
+    await coordinator.handleOffscreenEvent(transcript("session-2", "interim", 0, "two", 0));
+    expect(coordinator.getSnapshot().transcript.interim.map((s) => s.text)).toEqual(["two"]);
   });
 });

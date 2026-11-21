@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openGatewayConnection, type SocketHandlers, type SocketLike } from "../src/offscreen/gateway-connection";
+import { gatewayClientMessageSchema } from "../src/protocol/gateway-messages";
 import type { TranscriptEvent } from "../src/transcript/live-transcript";
 
 class FakeSocket implements SocketLike {
@@ -38,21 +39,34 @@ function open(overrides: { timeoutMs?: number; signal?: AbortSignal } = {}) {
   return { socket, transcripts, closed, promise };
 }
 
-const event = (sessionId: string): TranscriptEvent => ({
+const event = (sessionId: string, revision = 0): TranscriptEvent => ({
   type: "interim",
   sessionId,
   segmentId: "a",
-  revision: 0,
+  revision,
   text: "hi",
   range: { startSeconds: 0, endSeconds: 1 },
 });
+
+const ready = (seq = 0, sessionId = "s1"): string =>
+  JSON.stringify({ type: "stream.ready", protocolVersion: 1, seq, sessionId });
+const transcriptMessage = (seq: number, ev: TranscriptEvent = event("s1"), sessionId = ev.sessionId): string =>
+  JSON.stringify({ type: "transcript", protocolVersion: 1, seq, sessionId, event: ev });
+
+async function readyConnection() {
+  const c = open();
+  c.socket.h.open();
+  c.socket.h.message(ready(0));
+  const connection = await c.promise;
+  return { ...c, connection };
+}
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe("openGatewayConnection (C-4)", () => {
-  it("negotiates, resolves on ready, forwards validated transcript events for its session only", async () => {
+  it("negotiates v1, resolves on ready and forwards validated transcript events", async () => {
     const c = open();
     c.socket.h.open();
     expect(JSON.parse(String(c.socket.sent[0]))).toEqual({
@@ -62,18 +76,32 @@ describe("openGatewayConnection (C-4)", () => {
       encoding: "audio/webm",
       language: "en",
     });
-    c.socket.h.message(JSON.stringify({ type: "stream.ready", sessionId: "s1" }));
+    c.socket.h.message(ready(0));
     const connection = await c.promise;
-
-    c.socket.h.message(JSON.stringify({ type: "transcript", event: event("s1") }));
-    c.socket.h.message(JSON.stringify({ type: "transcript", event: event("other") }));
-    expect(c.transcripts).toEqual([event("s1")]);
-
+    c.socket.h.message(transcriptMessage(1));
+    c.socket.h.message(transcriptMessage(3, event("s1", 1))); // gaps are allowed
+    expect(c.transcripts).toEqual([event("s1"), event("s1", 1)]);
     connection.close();
     connection.close();
     expect(c.socket.closeCalls).toBe(1);
     c.socket.h.close();
     expect(c.closed).toEqual([]); // a deliberate close is not reported as a failure
+  });
+
+  it("sends each audio chunk as a sequenced audio.frame header followed by the binary chunk", async () => {
+    const c = await readyConnection();
+    const first = new Blob(["abc"]);
+    const second = new Blob(["defgh"]);
+    c.connection.sendAudio(first);
+    c.connection.sendAudio(second);
+    const [, header0, chunk0, header1, chunk1] = c.socket.sent;
+    for (const header of [header0, header1]) {
+      expect(gatewayClientMessageSchema.safeParse(JSON.parse(String(header))).success).toBe(true);
+    }
+    expect(JSON.parse(String(header0))).toEqual({ type: "audio.frame", protocolVersion: 1, sessionId: "s1", seq: 0, byteLength: 3 });
+    expect(JSON.parse(String(header1))).toMatchObject({ seq: 1, byteLength: 5 });
+    expect(chunk0).toBe(first);
+    expect(chunk1).toBe(second);
   });
 
   it("rejects with socket_failed and closes when the connection fails before ready", async () => {
@@ -98,13 +126,96 @@ describe("openGatewayConnection (C-4)", () => {
     await expect(c.promise).rejects.toMatchObject({ code: "startup_failed" });
     expect(c.socket.closeCalls).toBe(1);
   });
+});
 
-  it("treats malformed gateway messages as a socket failure after ready", async () => {
+describe("openGatewayConnection rejection policy (protocol v1)", () => {
+  it("fails the handshake with protocol_mismatch when the gateway answers with another version", async () => {
     const c = open();
-    c.socket.h.message(JSON.stringify({ type: "stream.ready", sessionId: "s1" }));
-    await c.promise;
-    c.socket.h.message("{not json");
+    c.socket.h.open();
+    c.socket.h.message(JSON.stringify({ type: "stream.ready", protocolVersion: 2, seq: 0, sessionId: "s1" }));
+    await expect(c.promise).rejects.toMatchObject({ code: "protocol_mismatch" });
+    expect(c.socket.closeCalls).toBe(1);
+  });
+
+  it("maps a typed stream.end before configuration to its failure code", async () => {
+    const mismatch = open();
+    mismatch.socket.h.message(
+      JSON.stringify({
+        type: "stream.end",
+        protocolVersion: 1,
+        seq: 0,
+        sessionId: null,
+        reason: { code: "unsupported_version", message: "Only protocol version 1 is supported." },
+      }),
+    );
+    await expect(mismatch.promise).rejects.toMatchObject({ code: "protocol_mismatch" });
+
+    const other = open();
+    other.socket.h.message(
+      JSON.stringify({
+        type: "stream.end",
+        protocolVersion: 1,
+        seq: 0,
+        sessionId: "s1",
+        reason: { code: "invalid_configuration", message: "bad" },
+      }),
+    );
+    await expect(other.promise).rejects.toMatchObject({ code: "socket_failed", message: expect.stringContaining("invalid_configuration") });
+  });
+
+  it("reports a typed stream.end after ready through onClosed", async () => {
+    const c = await readyConnection();
+    c.socket.h.message(
+      JSON.stringify({ type: "stream.end", protocolVersion: 1, seq: 1, sessionId: "s1", reason: { code: "bad_sequence", message: "x" } }),
+    );
     expect(c.closed).toEqual(["socket_failed"]);
     expect(c.socket.closeCalls).toBe(1);
+  });
+
+  const violations: readonly (readonly [string, unknown])[] = [
+    ["malformed JSON", "{not json"],
+    ["a binary frame", new ArrayBuffer(4)],
+    ["a missing protocolVersion", JSON.stringify({ type: "transcript", seq: 1, sessionId: "s1", event: event("s1") })],
+    ["an unknown type", JSON.stringify({ type: "stream.paused", protocolVersion: 1, seq: 1, sessionId: "s1" })],
+    ["a missing seq", JSON.stringify({ type: "transcript", protocolVersion: 1, sessionId: "s1", event: event("s1") })],
+    ["a stale session", transcriptMessage(1, event("old"))],
+    ["an event for another session than its envelope", transcriptMessage(1, event("old"), "s1")],
+    ["a duplicate seq", transcriptMessage(0)],
+    ["a second stream.ready", ready(1)],
+  ];
+
+  for (const [name, data] of violations) {
+    it(`does not apply ${name} after ready and fails the connection with socket_failed`, async () => {
+      const c = await readyConnection();
+      c.socket.h.message(data);
+      expect(c.transcripts).toEqual([]);
+      expect(c.closed).toEqual(["socket_failed"]);
+      expect(c.socket.closeCalls).toBe(1);
+      c.socket.h.message(transcriptMessage(5)); // nothing is applied once closed
+      expect(c.transcripts).toEqual([]);
+      expect(c.closed).toHaveLength(1);
+    });
+  }
+
+  it("does not apply an out-of-order transcript", async () => {
+    const c = await readyConnection();
+    c.socket.h.message(transcriptMessage(3));
+    c.socket.h.message(transcriptMessage(2, event("s1", 1)));
+    expect(c.transcripts).toEqual([event("s1")]);
+    expect(c.closed).toEqual(["socket_failed"]);
+  });
+
+  it("fails closed with protocol_mismatch when a version change arrives mid-session", async () => {
+    const c = await readyConnection();
+    c.socket.h.message(JSON.stringify({ type: "transcript", protocolVersion: 2, seq: 1, sessionId: "s1", event: event("s1") }));
+    expect(c.transcripts).toEqual([]);
+    expect(c.closed).toEqual(["protocol_mismatch"]);
+  });
+
+  it("rejects a transcript sent before stream.ready", async () => {
+    const c = open();
+    c.socket.h.message(transcriptMessage(0));
+    await expect(c.promise).rejects.toMatchObject({ code: "socket_failed" });
+    expect(c.transcripts).toEqual([]);
   });
 });
