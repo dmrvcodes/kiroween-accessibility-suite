@@ -38,6 +38,31 @@ describe("reduceSession (C-1, C-2)", () => {
     expect(reduceSession(connecting, { type: "stop_requested", sessionId: "a", reason: userStop }).phase).toBe("stopping");
   });
 
+  it("models reconnecting explicitly without implicitly restarting capture", () => {
+    const active = streaming();
+    const reconnecting = reduceSession(active, { type: "connection_lost", sessionId: "a" });
+    expect(reconnecting).toEqual({ phase: "reconnecting", sessionId: "a", tabId: 7 });
+    expect(reduceSession(reconnecting, { type: "reconnected", sessionId: "a" })).toEqual(active);
+    expect(reduceSession(reconnecting, { type: "start_requested", sessionId: "b", tabId: 8 })).toBe(reconnecting);
+    expect(reduceSession(reconnecting, { type: "stop_requested", sessionId: "a", reason: userStop }).phase).toBe("stopping");
+  });
+
+  it("exposes failed until cleanup has actually settled", () => {
+    const failure = { code: "socket_failed", diagnostic: "connection closed" } as const;
+    const failed = reduceSession(streaming(), { type: "failure_detected", sessionId: "a", failure });
+    expect(failed).toEqual({
+      phase: "failed",
+      sessionId: "a",
+      tabId: 7,
+      reason: { kind: "error", failure },
+    });
+    expect(reduceSession(failed, { type: "start_requested", sessionId: "b", tabId: 8 })).toBe(failed);
+    expect(reduceSession(failed, { type: "cleanup_completed", sessionId: "a", cleanupFailure: null })).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure },
+    });
+  });
+
   it("makes Stop idempotent and keeps the first terminal reason", () => {
     const stopping = reduceSession(streaming(), { type: "stop_requested", sessionId: "a", reason: { kind: "tab_closed" } });
     expect(reduceSession(stopping, { type: "stop_requested", sessionId: "a", reason: userStop })).toBe(stopping);
@@ -70,6 +95,17 @@ describe("reduceSession (C-1, C-2)", () => {
     expect(reduceSession(failing, { type: "cleanup_completed", sessionId: "a", cleanupFailure: failure })).toEqual({
       phase: "stopped",
       reason: socket,
+    });
+  });
+
+  it("changes a hanging cleanup to failed, then only becomes stopped once cleanup settles", () => {
+    const stopping = reduceSession(streaming(), { type: "stop_requested", sessionId: "a", reason: userStop });
+    const failure = { code: "cleanup_failed", diagnostic: "timeout" } as const;
+    const failed = reduceSession(stopping, { type: "cleanup_timed_out", sessionId: "a", failure });
+    expect(failed).toMatchObject({ phase: "failed", reason: { kind: "error", failure } });
+    expect(reduceSession(failed, { type: "cleanup_completed", sessionId: "a", cleanupFailure: null })).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure },
     });
   });
 });

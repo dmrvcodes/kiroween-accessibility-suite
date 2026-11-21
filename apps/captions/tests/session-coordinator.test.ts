@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../src/protocol/runtime-messages";
-import { SessionCoordinator, type CoordinatorPorts, type OffscreenStartRequest } from "../src/session/session-coordinator";
+import {
+  SessionCoordinator,
+  type CoordinatorClock,
+  type CoordinatorPorts,
+  type OffscreenStartRequest,
+  type SessionCoordinatorOptions,
+} from "../src/session/session-coordinator";
 import { CaptionsError } from "../src/session/session-state";
 import type { TranscriptEvent } from "../src/transcript/live-transcript";
 
@@ -57,9 +63,38 @@ class FakePorts implements CoordinatorPorts {
   }
 }
 
-function setup(): { ports: FakePorts; coordinator: SessionCoordinator } {
+class FakeClock implements CoordinatorClock {
+  #now = 0;
+  #nextId = 0;
+  readonly #tasks = new Map<number, { readonly due: number; readonly callback: () => void }>();
+
+  setTimeout(callback: () => void, delayMs: number): unknown {
+    this.#nextId += 1;
+    this.#tasks.set(this.#nextId, { due: this.#now + delayMs, callback });
+    return this.#nextId;
+  }
+
+  clearTimeout(handle: unknown): void {
+    if (typeof handle === "number") this.#tasks.delete(handle);
+  }
+
+  advanceBy(delayMs: number): void {
+    this.#now += delayMs;
+    for (;;) {
+      const next = [...this.#tasks.entries()]
+        .filter(([, task]) => task.due <= this.#now)
+        .sort(([leftId, left], [rightId, right]) => left.due - right.due || leftId - rightId)[0];
+      if (next === undefined) return;
+      const [id, task] = next;
+      this.#tasks.delete(id);
+      task.callback();
+    }
+  }
+}
+
+function setup(options: SessionCoordinatorOptions = {}): { ports: FakePorts; coordinator: SessionCoordinator } {
   const ports = new FakePorts();
-  return { ports, coordinator: new SessionCoordinator(ports, "ws://127.0.0.1:1/stream") };
+  return { ports, coordinator: new SessionCoordinator(ports, "ws://127.0.0.1:1/stream", options) };
 }
 
 /** Monotonic across the file: gaps are allowed by the sequence guard, decreases are not. */
@@ -165,6 +200,19 @@ describe("SessionCoordinator lifecycle (C-1, C-2)", () => {
     expect(ports.stops).toEqual(["session-1"]);
   });
 
+  it("publishes reconnecting and restored states without attempting an implicit retry", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(5);
+    coordinator.handleConnectionInterrupted("session-1");
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "reconnecting", sessionId: "session-1", tabId: 5 });
+    expect(ports.starts).toHaveLength(1);
+
+    coordinator.handleConnectionRestored("session-1");
+    expect(coordinator.getSnapshot().state).toEqual({ phase: "streaming", sessionId: "session-1", tabId: 5 });
+    coordinator.handleConnectionInterrupted("stale-session");
+    expect(coordinator.getSnapshot().state.phase).toBe("streaming");
+  });
+
   it("stops and informs the user when the offscreen document reports an external end", async () => {
     const { coordinator } = setup();
     await coordinator.start(5);
@@ -227,6 +275,36 @@ describe("SessionCoordinator failures (C-1)", () => {
       phase: "stopped",
       reason: { kind: "error", failure: { code: "cleanup_failed", diagnostic: "track stop threw" } },
     });
+  });
+
+  it("uses an injected clock to surface a hung cleanup, blocks a new Start, then settles safely", async () => {
+    const clock = new FakeClock();
+    const { ports, coordinator } = setup({ clock, cleanupTimeoutMs: 500 });
+    await coordinator.start(1);
+    const release = deferred<void>();
+    ports.stopResult = () => release.promise;
+
+    const stopping = coordinator.stop("session-1");
+    clock.advanceBy(499);
+    expect(coordinator.getSnapshot().state.phase).toBe("stopping");
+    clock.advanceBy(1);
+    expect(coordinator.getSnapshot().state).toMatchObject({
+      phase: "failed",
+      reason: { kind: "error", failure: { code: "cleanup_failed" } },
+    });
+
+    await coordinator.start(2);
+    expect(ports.starts).toHaveLength(1); // failed cleanup keeps the original capture exclusive
+
+    release.resolve();
+    await stopping;
+    expect(coordinator.getSnapshot().state).toMatchObject({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "cleanup_failed" } },
+    });
+
+    await coordinator.start(2);
+    expect(coordinator.getSnapshot().state).toMatchObject({ phase: "streaming", sessionId: "session-2" });
   });
 });
 

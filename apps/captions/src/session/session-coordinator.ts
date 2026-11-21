@@ -45,6 +45,26 @@ export interface CoordinatorPorts {
   report(error: unknown): void;
 }
 
+/** Injectable clock keeps cleanup-timeout behavior deterministic in lifecycle tests. */
+export interface CoordinatorClock {
+  setTimeout(callback: () => void, delayMs: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
+export interface SessionCoordinatorOptions {
+  readonly clock?: CoordinatorClock;
+  /** A hung browser cleanup must not leave the lifecycle indefinitely invisible. */
+  readonly cleanupTimeoutMs?: number;
+}
+
+const SYSTEM_CLOCK: CoordinatorClock = {
+  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+  clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+};
+
+/** The measured two-second Stop target is verified separately in Task 14. */
+export const DEFAULT_CLEANUP_TIMEOUT_MS = 2_000;
+
 export class SessionCoordinator {
   readonly #ports: CoordinatorPorts;
   readonly #gatewayUrl: string;
@@ -53,13 +73,18 @@ export class SessionCoordinator {
   /** Sequence state of the current session's offscreen events. Reset on every Start. */
   #offscreenSequence: SequenceState = INITIAL_SEQUENCE;
   /** In-flight cleanup of the current session; shared by repeated Stop calls. */
-  #cleanup: { readonly sessionId: string; readonly done: Promise<void> } | null = null;
+  #cleanup: { readonly sessionId: string; readonly done: Promise<void>; readonly timeout: unknown } | null = null;
   /** In-flight release of an orphaned offscreen session; Start waits for it. */
   #orphanRelease: Promise<void> = Promise.resolve();
 
-  constructor(ports: CoordinatorPorts, gatewayUrl: string) {
+  readonly #clock: CoordinatorClock;
+  readonly #cleanupTimeoutMs: number;
+
+  constructor(ports: CoordinatorPorts, gatewayUrl: string, options: SessionCoordinatorOptions = {}) {
     this.#ports = ports;
     this.#gatewayUrl = gatewayUrl;
+    this.#clock = options.clock ?? SYSTEM_CLOCK;
+    this.#cleanupTimeoutMs = options.cleanupTimeoutMs ?? DEFAULT_CLEANUP_TIMEOUT_MS;
   }
 
   getSnapshot(): SessionSnapshot {
@@ -86,14 +111,14 @@ export class SessionCoordinator {
       if (!this.#is(sessionId, "connecting")) return;
 
       if (!response.ok) {
-        await this.#beginStop(sessionId, { kind: "error", failure: response.failure });
+        await this.#beginFailure(sessionId, response.failure);
         return;
       }
       this.#dispatch({ type: "streaming_started", sessionId });
     } catch (error: unknown) {
       this.#ports.report(error);
       if (!this.#isStarting(sessionId)) return;
-      await this.#beginStop(sessionId, { kind: "error", failure: toFailure(error, "startup_failed") });
+      await this.#beginFailure(sessionId, toFailure(error, "startup_failed"));
     }
   }
 
@@ -109,6 +134,19 @@ export class SessionCoordinator {
     const state = this.#state;
     if (!isSessionActive(state) || state.tabId !== tabId) return Promise.resolve();
     return this.#beginStop(state.sessionId, { kind: "tab_closed" });
+  }
+
+  /**
+   * Task 10 will call this after it has started a bounded reconnect attempt. This task owns the
+   * state transition only; it deliberately does not schedule retries or replay audio.
+   */
+  handleConnectionInterrupted(sessionId: string): void {
+    this.#dispatch({ type: "connection_lost", sessionId });
+  }
+
+  /** Records that the active offscreen transport has reconnected. */
+  handleConnectionRestored(sessionId: string): void {
+    this.#dispatch({ type: "reconnected", sessionId });
   }
 
   async handleOffscreenEvent(event: OffscreenEvent): Promise<void> {
@@ -144,11 +182,11 @@ export class SessionCoordinator {
         return;
       }
       case "offscreen.ended": {
-        const reason: TerminalReason =
-          event.outcome.kind === "capture_ended"
-            ? { kind: "capture_ended" }
-            : { kind: "error", failure: event.outcome.failure };
-        await this.#beginStop(event.sessionId, reason);
+        if (event.outcome.kind === "capture_ended") {
+          await this.#beginStop(event.sessionId, { kind: "capture_ended" });
+        } else {
+          await this.#beginFailure(event.sessionId, event.outcome.failure);
+        }
         return;
       }
     }
@@ -158,13 +196,40 @@ export class SessionCoordinator {
 
   #beginStop(sessionId: string, reason: TerminalReason): Promise<void> {
     if (this.#dispatch({ type: "stop_requested", sessionId, reason })) {
-      const done = this.#runCleanup(sessionId);
-      this.#cleanup = { sessionId, done };
-      return done;
+      return this.#startCleanup(sessionId);
     }
     // Already stopping this session: share the in-flight cleanup. Otherwise there is nothing to do.
     if (this.#cleanup !== null && this.#cleanup.sessionId === sessionId) return this.#cleanup.done;
     return Promise.resolve();
+  }
+
+  /**
+   * Enters a visible failed state before cleanup. The state stays failed if browser cleanup
+   * hangs, which prevents a new capture from being started over a potentially live old one.
+   */
+  #beginFailure(sessionId: string, failure: CaptionFailure): Promise<void> {
+    if (this.#dispatch({ type: "failure_detected", sessionId, failure })) {
+      return this.#startCleanup(sessionId);
+    }
+    if (this.#cleanup !== null && this.#cleanup.sessionId === sessionId) return this.#cleanup.done;
+    return Promise.resolve();
+  }
+
+  #startCleanup(sessionId: string): Promise<void> {
+    const done = this.#runCleanup(sessionId);
+    const timeout = this.#clock.setTimeout(() => {
+      if (this.#cleanup?.sessionId !== sessionId) return;
+      this.#dispatch({
+        type: "cleanup_timed_out",
+        sessionId,
+        failure: {
+          code: "cleanup_failed",
+          diagnostic: "Captions could not confirm that capture resources were released in time.",
+        },
+      });
+    }, this.#cleanupTimeoutMs);
+    this.#cleanup = { sessionId, done, timeout };
+    return done;
   }
 
   async #runCleanup(sessionId: string): Promise<void> {
@@ -175,7 +240,10 @@ export class SessionCoordinator {
       this.#ports.report(error);
       cleanupFailure = toFailure(error, "cleanup_failed");
     }
-    if (this.#cleanup?.sessionId === sessionId) this.#cleanup = null;
+    if (this.#cleanup?.sessionId === sessionId) {
+      this.#clock.clearTimeout(this.#cleanup.timeout);
+      this.#cleanup = null;
+    }
     this.#dispatch({ type: "cleanup_completed", sessionId, cleanupFailure });
   }
 

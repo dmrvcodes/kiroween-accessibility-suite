@@ -14,7 +14,7 @@
   - Reject malformed and stale-session messages.
   - _Requirements: C-2, C-3, C-4, C-12_
 
-- [ ] 3. Implement capture session state machine
+- [x] 3. Implement capture session state machine
   - Make the service worker the Start/Stop coordinator.
   - Implement requesting, connecting, streaming, reconnecting, stopping, stopped and failed states.
   - Make Stop idempotent and protect all handlers from stale sessions.
@@ -138,7 +138,7 @@ Add dated notes here when browser spikes, provider behavior or user testing chan
 - The gateway is the in-app fake (`apps/captions/fake-gateway`, dependency-free RFC 6455 framing), not `apps/speech-gateway`. Task 5 builds the real gateway.
 - The transcript reducer in `src/transcript/live-transcript.ts` is minimal and in-memory. Task 8 adds the property-tested reducer, gaps and blocks.
 - Schemas lived in `src/protocol/schemas.ts` without protocol versioning or sequence numbers. Superseded by protocol v1; see "2026-11-20 — Task 2 protocol v1" below.
-- There is no separate `failed` phase. A failure is carried as `stopping`/`stopped` with an `error` reason. Task 3 decides whether to add one.
+- The original Task 1 reducer had no separate `failed` phase. Superseded by Task 3 on 2026-11-21.
 - `AUDIO_PLAYBACK` is not used as an offscreen reason because Chrome closes such documents after 30 s of silence.
 
 **Automated results (2026-11-19)**
@@ -302,3 +302,30 @@ Transcript events keep `sessionId`, `segmentId`, `revision`, `text` and a range 
 - `git diff --check`: exit 0.
 
 **Not verified:** the v1 flow in a real browser. Only automated tests ran for this task.
+
+### 2026-11-21 — Task 3 capture session state machine
+
+**Scope:** deterministic service-worker lifecycle ownership (C-1, C-2, C-5). This closes the 21 November scope after Task 2. It does not add AudioWorklet PCM framing (Task 4), retry/backoff/audio replay or transcript gaps (Task 10), a real gateway, auth, persistence, recovery UI or media mapping.
+
+**Lifecycle contract**
+
+```text
+stopped -> requesting -> connecting -> streaming
+streaming -> reconnecting -> streaming
+requesting|connecting|streaming|reconnecting -> stopping -> stopped
+requesting|connecting|streaming|reconnecting -> failed -> stopped
+stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
+```
+
+- `SessionCoordinator` remains the sole owner of Start/Stop, session IDs, snapshots and cleanup. It now has explicit `handleConnectionInterrupted` / `handleConnectionRestored` state transitions. They deliberately do not schedule a retry or replay audio; Task 10 supplies that policy and invokes these transitions.
+- A typed failure moves the session into `failed` before cleanup. `failed` blocks a new Start, exposes a safe error snapshot, and becomes `stopped` only when the existing cleanup attempt settles. This prevents two captures overlapping if browser resource release hangs.
+- Cleanup owns an injected `CoordinatorClock` and uses a 2,000 ms watchdog. If Stop cleanup is still pending when it fires, state becomes `failed` with `cleanup_failed`; the original cleanup promise continues, and only its later settlement moves state to `stopped`. Repeated Stop calls share that promise. This is a safety boundary, not a measured proof that all browser cleanup completes within two seconds; Task 14 owns the browser measurement.
+- The protocol-v1 `sessionStateSchema` and side-panel status/alert rendering now accept `reconnecting` and `failed`. Stop is idempotent at coordinator level in every phase. The visible Stop control remains disabled once cleanup is already running to avoid a misleading second user action.
+- Product decision from the unverified Task 1 browser note: do not add broad `tabs` permission merely to classify hidden `chrome://` URLs. The MVP demo uses supported lesson/media tabs; when Chrome exposes a URL, the existing scheme guard still rejects non-HTTP(S)/file URLs. User-facing text no longer asserts that every browser-internal page is necessarily protected.
+
+**Tests and validation**
+
+- Reducer tests cover reconnecting/restored transitions, failure before cleanup, cleanup timeout and eventual settlement.
+- Coordinator tests use a deterministic fake clock to prove a hung Stop becomes `failed`, prohibits a new Start, shares cleanup ownership, and only permits a new session after the original cleanup resolves. They also cover stale reconnect transitions.
+- After the Task 3 changes: `pnpm typecheck`, `pnpm test`, `pnpm build`, and `git diff --check` passed. Captions: 10 test files / 98 tests. Core: 1 test file / 4 tests. Browser currently has no tests.
+- No browser run was performed for Task 3. The Task 1 browser note remains reported-but-not-independently-verified evidence; Edge, physical toolbar interaction, screen readers, 400% zoom, axe-core, service-worker restart, and long-run measurement remain open.

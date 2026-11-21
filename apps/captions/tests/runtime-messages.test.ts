@@ -153,4 +153,27 @@ describe("typed terminal reasons (C-2, C-12)", () => {
     expect(gatewayServerMessageSchema.safeParse(end).success).toBe(true);
     expect(gatewayServerMessageSchema.safeParse({ ...end, reason: { code: "whatever", message: "m" } }).success).toBe(false);
   });
+
+  it("serializes reconnecting and failed lifecycle snapshots through protocol v1", () => {
+    const reconnecting = {
+      type: "session.snapshot",
+      protocolVersion: 1,
+      snapshot: { ...snapshot, state: { phase: "reconnecting", sessionId: "s1", tabId: 3 } },
+    };
+    const failed = {
+      type: "session.snapshot",
+      protocolVersion: 1,
+      snapshot: {
+        ...snapshot,
+        state: {
+          phase: "failed",
+          sessionId: "s1",
+          tabId: 3,
+          reason: { kind: "error", failure: { code: "socket_failed", diagnostic: "closed" } },
+        },
+      },
+    };
+    expect(panelEventSchema.parse(reconnecting)).toEqual(reconnecting);
+    expect(panelEventSchema.parse(failed)).toEqual(failed);
+  });
 });

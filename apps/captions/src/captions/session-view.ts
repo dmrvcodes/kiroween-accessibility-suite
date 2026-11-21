@@ -20,8 +20,12 @@ export function statusText(state: SessionState): string {
       return "Starting: connecting to the caption gateway.";
     case "streaming":
       return "Active: capturing this tab's audio and showing captions.";
+    case "reconnecting":
+      return "Reconnecting: captions is trying to restore the caption connection.";
     case "stopping":
       return "Stopping: releasing tab audio and closing the connection.";
+    case "failed":
+      return "Captions stopped with an error and is finishing cleanup.";
   }
 }
 
@@ -29,7 +33,7 @@ const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
   capture_denied:
     "Chrome did not allow Captions to capture this tab. Click the Captions button in the browser toolbar while viewing the tab you want captioned, then choose Start captions again.",
   unsupported_tab:
-    "This tab cannot be captured. Browser pages such as settings, new tab and the extension store are protected. Switch to a web page, click the Captions toolbar button, then choose Start captions.",
+    "This tab cannot be captured. Switch to a supported lesson or media tab, click the Captions toolbar button there, then choose Start captions.",
   capture_unavailable:
     "This tab's audio is not available. Another extension or capture may be using it. End the other capture, then choose Start captions again.",
   socket_failed:
@@ -64,7 +68,10 @@ export function canStart(state: SessionState): boolean {
 
 /** Returns the session ID Stop applies to, or null when Stop is not available. */
 export function stoppableSessionId(state: SessionState): string | null {
-  return state.phase === "requesting" || state.phase === "connecting" || state.phase === "streaming"
+  return state.phase === "requesting" ||
+    state.phase === "connecting" ||
+    state.phase === "streaming" ||
+    state.phase === "reconnecting"
     ? state.sessionId
     : null;
 }

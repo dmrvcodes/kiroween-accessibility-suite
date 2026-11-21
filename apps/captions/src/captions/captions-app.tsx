@@ -29,7 +29,10 @@ export function CaptionsApp({ snapshot, onStart, onStop }: CaptionsAppProps): Re
   const state = snapshot?.state ?? null;
   const startAllowed = state !== null && canStart(state);
   const stopSessionId = state === null ? null : stoppableSessionId(state);
-  const notice = state?.phase === "stopped" ? terminalNotice(state.reason) : null;
+  const notice =
+    state?.phase === "stopped" || state?.phase === "failed"
+      ? terminalNotice(state.reason)
+      : null;
   const errorText = localError ?? (notice?.severity === "error" ? notice.text : null);
   const infoText = localError === null && notice?.severity === "info" ? notice.text : null;
   const finals = snapshot?.transcript.finals ?? [];

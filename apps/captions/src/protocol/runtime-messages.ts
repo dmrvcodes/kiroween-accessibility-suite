@@ -37,11 +37,18 @@ export const sessionStateSchema = z.discriminatedUnion("phase", [
   z.object({ phase: z.literal("requesting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
   z.object({ phase: z.literal("connecting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
   z.object({ phase: z.literal("streaming"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
+  z.object({ phase: z.literal("reconnecting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
   z.object({
     phase: z.literal("stopping"),
     sessionId: sessionIdSchema,
     tabId: tabIdSchema,
     reason: terminalReasonSchema,
+  }),
+  z.object({
+    phase: z.literal("failed"),
+    sessionId: sessionIdSchema,
+    tabId: tabIdSchema,
+    reason: z.object({ kind: z.literal("error"), failure: failureSchema }),
   }),
 ]) satisfies z.ZodType<SessionState>;
 

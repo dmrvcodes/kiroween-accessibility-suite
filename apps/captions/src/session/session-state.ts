@@ -49,18 +49,35 @@ export type SessionState =
   | { readonly phase: "requesting"; readonly sessionId: string; readonly tabId: number }
   | { readonly phase: "connecting"; readonly sessionId: string; readonly tabId: number }
   | { readonly phase: "streaming"; readonly sessionId: string; readonly tabId: number }
+  /** Transport retry policy is added in Task 10; Task 3 owns this explicit lifecycle state. */
+  | { readonly phase: "reconnecting"; readonly sessionId: string; readonly tabId: number }
   | {
       readonly phase: "stopping";
       readonly sessionId: string;
       readonly tabId: number;
       readonly reason: TerminalReason;
+    }
+  /** Capture has failed and cleanup is still in progress. It cannot start another session yet. */
+  | {
+      readonly phase: "failed";
+      readonly sessionId: string;
+      readonly tabId: number;
+      readonly reason: Extract<TerminalReason, { readonly kind: "error" }>;
     };
 
 export type SessionEvent =
   | { readonly type: "start_requested"; readonly sessionId: string; readonly tabId: number }
   | { readonly type: "stream_id_obtained"; readonly sessionId: string }
   | { readonly type: "streaming_started"; readonly sessionId: string }
+  | { readonly type: "connection_lost"; readonly sessionId: string }
+  | { readonly type: "reconnected"; readonly sessionId: string }
+  | {
+      readonly type: "failure_detected";
+      readonly sessionId: string;
+      readonly failure: CaptionFailure;
+    }
   | { readonly type: "stop_requested"; readonly sessionId: string; readonly reason: TerminalReason }
+  | { readonly type: "cleanup_timed_out"; readonly sessionId: string; readonly failure: CaptionFailure }
   | {
       readonly type: "cleanup_completed";
       readonly sessionId: string;
@@ -89,22 +106,61 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       if (state.phase !== "connecting" || state.sessionId !== event.sessionId) return state;
       return { phase: "streaming", sessionId: state.sessionId, tabId: state.tabId };
 
+    case "connection_lost":
+      if (state.phase !== "streaming" || state.sessionId !== event.sessionId) return state;
+      return { phase: "reconnecting", sessionId: state.sessionId, tabId: state.tabId };
+
+    case "reconnected":
+      if (state.phase !== "reconnecting" || state.sessionId !== event.sessionId) return state;
+      return { phase: "streaming", sessionId: state.sessionId, tabId: state.tabId };
+
+    case "failure_detected":
+      if (
+        (state.phase !== "requesting" &&
+          state.phase !== "connecting" &&
+          state.phase !== "streaming" &&
+          state.phase !== "reconnecting") ||
+        state.sessionId !== event.sessionId
+      ) {
+        return state;
+      }
+      return {
+        phase: "failed",
+        sessionId: state.sessionId,
+        tabId: state.tabId,
+        reason: { kind: "error", failure: event.failure },
+      };
+
     case "stop_requested":
       // Idempotent: a second Stop in `stopping` or `stopped` keeps the first reason.
       if (
-        (state.phase !== "requesting" && state.phase !== "connecting" && state.phase !== "streaming") ||
+        (state.phase !== "requesting" &&
+          state.phase !== "connecting" &&
+          state.phase !== "streaming" &&
+          state.phase !== "reconnecting") ||
         state.sessionId !== event.sessionId
       ) {
         return state;
       }
       return { phase: "stopping", sessionId: state.sessionId, tabId: state.tabId, reason: event.reason };
 
-    case "cleanup_completed": {
+    case "cleanup_timed_out":
       if (state.phase !== "stopping" || state.sessionId !== event.sessionId) return state;
+      return {
+        phase: "failed",
+        sessionId: state.sessionId,
+        tabId: state.tabId,
+        reason: { kind: "error", failure: event.failure },
+      };
+
+    case "cleanup_completed": {
+      if ((state.phase !== "stopping" && state.phase !== "failed") || state.sessionId !== event.sessionId) return state;
       const reason: TerminalReason =
-        event.cleanupFailure !== null && state.reason.kind !== "error"
-          ? { kind: "error", failure: event.cleanupFailure }
-          : state.reason;
+        state.phase === "failed"
+          ? state.reason
+          : event.cleanupFailure !== null && state.reason.kind !== "error"
+            ? { kind: "error", failure: event.cleanupFailure }
+            : state.reason;
       return { phase: "stopped", reason };
     }
   }
