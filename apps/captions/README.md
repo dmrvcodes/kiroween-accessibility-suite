@@ -4,10 +4,11 @@ Independently installable browser extension for user-initiated tab-audio capture
 
 Implementation is driven by `.kiro/specs/captions/`. Audio capture must begin from an explicit user gesture and must visibly stop when the user ends the session.
 
-## Current state (tasks 1–5)
+## Current state (tasks 1–6)
 
 - Captures the selected tab's audio and keeps it audible.
-- Streams in-memory PCM16 mono frames to the **speech gateway** (`apps/speech-gateway`) running locally with its **deterministic fake provider**, which returns scripted sample captions. There is no speech recognition, no real provider, no credentials and no persistence yet.
+- Streams in-memory PCM16 mono frames to the **speech gateway** (`apps/speech-gateway`) running locally with its **deterministic fake provider**, which returns scripted sample captions. There is no speech recognition, no real provider and no transcript persistence yet.
+- **Caption access (Task 6).** The user enters an invited access code once in the side panel. The service worker exchanges it at the gateway (`POST /v1/session-credentials`), validates the reply with Zod, and keeps only the short-lived credential and its expiry in `chrome.storage.session`. The access code is not stored anywhere. Start is refused (`credential_required`) until a credential exists; when it expires or the gateway rejects it, the panel asks for the code again. Gateway refusals (`unauthorized`, `quota_exhausted`, `concurrency_limit`, `server_busy`) are shown as distinct, actionable messages.
 - Audio is never written to disk or logged.
 - The gateway WebSocket contract is shared with the gateway through `@accessibility/core/speech-protocol`.
 
@@ -19,13 +20,16 @@ Implementation is driven by `.kiro/specs/captions/`. Audio capture must begin fr
 | `tabCapture` | Gets a media stream ID for the selected tab's audio (`tabCapture.getMediaStreamId`). |
 | `offscreen`  | Creates the hidden document that owns the `MediaStream`, the `AudioContext` that keeps the tab audible, and the gateway WebSocket. |
 | `sidePanel`  | Shows the Captions interface. |
+| `storage`    | Keeps the short-lived stream credential in `storage.session` (held in memory and cleared when the browser quits; not readable by content scripts). The access code is never stored. |
+| Host permission `http://127.0.0.1:8787/*` | Lets the service worker POST the access-code exchange to the configured gateway without CORS. It is derived from `GATEWAY_BASE_URL` in `src/config.ts`, the only gateway setting; the WebSocket stream does not need it. Change the base URL and rebuild to use another gateway (a hosted gateway must use `https://`). |
 
-`storage` and `scripting` are not requested yet; they will be added with the tasks that use them.
+`scripting` is not requested yet; it will be added with the task that uses it.
 
 ## Run locally
 
 ```sh
-pnpm dev:gateway                            # ws://127.0.0.1:8787/stream, fake provider, loopback only
+pnpm --silent --filter @accessibility/speech-gateway hash-code --generate > /tmp/code-hash   # prints a demo access code to the terminal
+SPEECH_GATEWAY_ACCESS_CODE_HASHES="$(cat /tmp/code-hash)" pnpm dev:gateway   # http/ws://127.0.0.1:8787, fake provider
 pnpm --filter @accessibility/captions build  # output: apps/captions/.output/chrome-mv3
 ```
 
@@ -33,7 +37,7 @@ In Chrome or Edge, open `chrome://extensions` (Edge: `edge://extensions`), enabl
 
 ## Runtime ownership
 
-- **Service worker** (`entrypoints/background.ts`, `src/session/session-coordinator.ts`): the only component that accepts Start/Stop, creates session IDs and holds session state.
+- **Service worker** (`entrypoints/background.ts`, `src/session/session-coordinator.ts`): the only component that accepts Start/Stop, creates session IDs and holds session state. `src/access/` (also in the service worker) exchanges the access code and owns the stored credential.
 - **Offscreen document** (`entrypoints/offscreen/`, `src/offscreen/`): owns the media tracks, `AudioContext`, PCM16 `AudioWorklet`, bounded in-memory audio queue, heartbeat timer and WebSocket for one session. It releases them in a fixed order: queued PCM, worklet/audio graph, tracks, context, then socket.
 - **Side panel** (`entrypoints/sidepanel/`, `src/captions/`): a view that renders snapshots and sends intents. Closing it does not affect capture.
 
@@ -41,6 +45,7 @@ In Chrome or Edge, open `chrome://extensions` (Edge: `edge://extensions`), enabl
 
 Run with the local gateway started (`pnpm dev:gateway`) and the extension loaded in a clean profile.
 
+0. **Caption access.** In the side panel, enter the demo access code under **Caption access** and choose **Unlock captions**. The status reads "Caption access is active until …" and the field disappears. A wrong code shows "That access code was not accepted…" linked to the field. Choosing Start before unlocking moves focus to the access-code field with an explanation.
 1. **Start from a user gesture.** Open a web page with speech audio (for example `apps/demo`). Click the Captions toolbar button. The side panel opens. Select the consent checkbox and choose **Start captions**. Status reads "Active". Chrome shows its tab-capture indicator.
 2. **Audio stays audible.** The tab's audio keeps playing through speakers or headphones while status is Active.
 3. **Interim then final.** "Provisional:" text appears (italic, dashed border) and is then replaced by an entry in **Final captions**.

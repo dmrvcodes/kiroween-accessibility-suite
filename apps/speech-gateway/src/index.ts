@@ -1,18 +1,27 @@
 /**
  * Speech gateway entry point. `pnpm dev:gateway` runs this with the deterministic fake
- * provider (`SPEECH_PROVIDER=fake`, the default) on ws://127.0.0.1:8787/stream.
+ * provider (`SPEECH_PROVIDER=fake`, the default) on ws://127.0.0.1:8787/stream, admitting
+ * streams with credentials exchanged at POST /v1/session-credentials.
  */
-import { createDevAllowAllAuthorizer } from "./auth/stream-authorizer";
+import { CREDENTIAL_EXCHANGE_PATH } from "@accessibility/core/speech-protocol";
+import { createGatewayAccess } from "./auth/create-access";
 import { loadConfig } from "./config";
 import { createSpeechProvider } from "./providers/create-provider";
+import { systemScheduler } from "./sessions/scheduler";
 import { buildServer, HEALTH_PATH, STREAM_PATH } from "./server";
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
-  // Task 6 replaces this with the grant authorizer; the dev authorizer refuses production.
-  const authorizer = createDevAllowAllAuthorizer({ production: config.production });
+  const access = createGatewayAccess(config, () => systemScheduler.now());
   const provider = createSpeechProvider(config.provider);
-  const app = await buildServer({ config, provider, authorizer, logger: { level: config.production ? "info" : "debug" } });
+  const app = await buildServer({
+    config,
+    provider,
+    authorizer: access.authorizer,
+    credentials: access.credentials,
+    scheduler: systemScheduler,
+    logger: { level: config.production ? "info" : "debug" },
+  });
 
   const stop = (signal: string): void => {
     app.log.info({ signal }, "shutting down");
@@ -34,10 +43,24 @@ async function main(): Promise<void> {
       stream: STREAM_PATH,
       health: HEALTH_PATH,
       originPolicy: config.allowedExtensionIds.length === 0 ? "any-extension (development)" : "configured-extension-ids",
-      authorizer: "dev-allow-all",
+      authorizer: access.mode,
+      // Counts and flags only; never codes, hashes, secrets or credentials.
+      ...(access.mode === "grants"
+        ? {
+            credentials: CREDENTIAL_EXCHANGE_PATH,
+            grants: config.access.accessCodeHashes.length,
+            credentialSecret: access.ephemeralSecret ? "random-per-process" : "configured",
+          }
+        : {}),
     },
     "speech gateway ready",
   );
+  if (access.mode === "grants" && config.access.accessCodeHashes.length === 0) {
+    app.log.warn("no access codes configured: every credential exchange will be rejected (see README, hash-code)");
+  }
+  if (access.mode === "dev-allow-all") {
+    app.log.warn("SPEECH_GATEWAY_DEV_ALLOW_ALL=true: streams are admitted without credentials (development only)");
+  }
 }
 
 main().catch((error: unknown) => {

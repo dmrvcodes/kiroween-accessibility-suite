@@ -17,6 +17,11 @@ export const FAILURE_CODES = [
   "protocol_mismatch",
   "startup_failed",
   "cleanup_failed",
+  "credential_required",
+  "unauthorized",
+  "quota_exhausted",
+  "concurrency_limit",
+  "gateway_busy",
 ] as const satisfies readonly CaptionFailureCode[];
 
 // Compile-time check that FAILURE_CODES lists every CaptionFailureCode.

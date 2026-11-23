@@ -10,6 +10,9 @@
  * - Offscreen events of the current session must carry an increasing `seq`; a duplicate or
  *   out-of-order event is reported and dropped without changing state (protocol v1).
  *
+ * - Start requires a stored stream credential (Task 6). It is read before tab capture begins,
+ *   passed only to the offscreen document, and never published in a snapshot or reported.
+ *
  * Browser APIs are reached only through `CoordinatorPorts`, which keeps this class testable.
  */
 import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../protocol/runtime-messages";
@@ -30,6 +33,7 @@ export interface OffscreenStartRequest {
   readonly sessionId: string;
   readonly streamId: string;
   readonly gatewayUrl: string;
+  readonly credential: string;
 }
 
 export interface CoordinatorPorts {
@@ -41,6 +45,10 @@ export interface CoordinatorPorts {
   stopOffscreen(sessionId: string): Promise<void>;
   publish(snapshot: SessionSnapshot): void;
   newSessionId(): string;
+  /** The stored short-lived stream credential, or null when the user must enter the access code. */
+  getCredential(): Promise<string | null>;
+  /** The gateway refused the credential; discard it so the user is asked for the code again. */
+  credentialRejected(): Promise<void>;
   /** Local diagnostics only. Must not log audio, credentials or transcript text. */
   report(error: unknown): void;
 }
@@ -102,11 +110,20 @@ export class SessionCoordinator {
 
     try {
       await this.#orphanRelease;
+      const credential = await this.#ports.getCredential();
+      if (!this.#is(sessionId, "requesting")) return;
+      if (credential === null) {
+        await this.#beginFailure(sessionId, {
+          code: "credential_required",
+          diagnostic: "No valid stream credential is stored.",
+        });
+        return;
+      }
       const streamId = await this.#ports.getStreamId(tabId);
       if (!this.#is(sessionId, "requesting")) return; // stopped meanwhile; the unused ID expires
       this.#dispatch({ type: "stream_id_obtained", sessionId });
 
-      const response = await this.#ports.startOffscreen({ sessionId, streamId, gatewayUrl: this.#gatewayUrl });
+      const response = await this.#ports.startOffscreen({ sessionId, streamId, gatewayUrl: this.#gatewayUrl, credential });
       // If Stop arrived meanwhile, its cleanup already stopped this session in the offscreen document.
       if (!this.#is(sessionId, "connecting")) return;
 
@@ -218,6 +235,9 @@ export class SessionCoordinator {
    */
   #beginFailure(sessionId: string, failure: CaptionFailure): Promise<void> {
     if (this.#dispatch({ type: "failure_detected", sessionId, failure })) {
+      if (failure.code === "unauthorized") {
+        this.#ports.credentialRejected().catch((error: unknown) => this.#ports.report(error));
+      }
       return this.#startCleanup(sessionId);
     }
     if (this.#cleanup !== null && this.#cleanup.sessionId === sessionId) return this.#cleanup.done;

@@ -5,19 +5,25 @@
  */
 import { browser, type Browser } from "wxt/browser";
 import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
+import type { AccessView } from "../access/access-state";
 import { PANEL_PORT_NAME, panelEventSchema, type PanelCommand, type SessionSnapshot } from "../protocol/runtime-messages";
 
 /** A panel intent without the protocol envelope. */
 export type PanelIntent = PanelCommand extends infer C ? (C extends PanelCommand ? Omit<C, "protocolVersion"> : never) : never;
 import { reportError } from "../diagnostics";
 
+export interface PanelHandlers {
+  onSnapshot(snapshot: SessionSnapshot): void;
+  onAccess(access: AccessView): void;
+}
+
 export class PanelConnection {
-  readonly #onSnapshot: (snapshot: SessionSnapshot) => void;
+  readonly #handlers: PanelHandlers;
   #port: Browser.runtime.Port | null = null;
   #closed = false;
 
-  constructor(onSnapshot: (snapshot: SessionSnapshot) => void) {
-    this.#onSnapshot = onSnapshot;
+  constructor(handlers: PanelHandlers) {
+    this.#handlers = handlers;
   }
 
   open(): void {
@@ -27,10 +33,12 @@ export class PanelConnection {
     port.onMessage.addListener((raw: unknown) => {
       const parsed = parseMessage(panelEventSchema, raw);
       if (!parsed.ok) {
-        reportError("sidepanel", new Error(`Rejected session snapshot (${parsed.rejection}: ${parsed.detail}).`));
+        reportError("sidepanel", new Error(`Rejected panel event (${parsed.rejection}: ${parsed.detail}).`));
         return;
       }
-      this.#onSnapshot(parsed.value.snapshot);
+      const event = parsed.value;
+      if (event.type === "session.snapshot") this.#handlers.onSnapshot(event.snapshot);
+      else this.#handlers.onAccess(event.access);
     });
     port.onDisconnect.addListener(() => {
       if (this.#port === port) this.#port = null;

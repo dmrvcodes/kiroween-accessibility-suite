@@ -9,8 +9,9 @@ import {
 } from "@accessibility/core/speech-protocol";
 import type { FastifyInstance } from "fastify";
 import { WebSocket } from "ws";
+import { createGatewayAccess, type GatewayAccess } from "../src/auth/create-access";
 import { createDevAllowAllAuthorizer, type StreamAuthorizer } from "../src/auth/stream-authorizer";
-import { DEFAULT_LIMITS, type GatewayConfig, type GatewayLimits } from "../src/config";
+import { DEFAULT_ACCESS, DEFAULT_LIMITS, type AccessConfig, type GatewayConfig, type GatewayLimits } from "../src/config";
 import { createFakeSpeechProvider, type FakeProviderOptions } from "../src/providers/fake-provider";
 import type { SpeechProvider } from "../src/providers/speech-provider";
 import type { CancelTimer, Scheduler } from "../src/sessions/scheduler";
@@ -65,6 +66,8 @@ export interface Harness {
   readonly provider: SpeechProvider;
   readonly sessions: StreamSession[];
   readonly logs: string[];
+  /** Set when the harness runs in grants mode (`options.access`). */
+  readonly access: GatewayAccess | null;
   close(): Promise<void>;
 }
 
@@ -74,6 +77,8 @@ export interface HarnessOptions {
   readonly provider?: SpeechProvider;
   readonly fake?: FakeProviderOptions;
   readonly authorizer?: StreamAuthorizer;
+  /** Runs the real grants mode with this access configuration (merged over the defaults). */
+  readonly access?: Partial<AccessConfig>;
 }
 
 export async function startGateway(options: HarnessOptions = {}): Promise<Harness> {
@@ -84,8 +89,10 @@ export async function startGateway(options: HarnessOptions = {}): Promise<Harnes
     provider: "fake",
     allowedExtensionIds: options.allowedExtensionIds ?? [],
     limits: { ...DEFAULT_LIMITS, ...options.limits },
+    access: { ...DEFAULT_ACCESS, ...options.access },
   };
   const scheduler = new FakeScheduler();
+  const access = options.access === undefined ? null : createGatewayAccess(config, () => scheduler.now());
   const provider = options.provider ?? createFakeSpeechProvider(options.fake);
   const sessions: StreamSession[] = [];
   const logs: string[] = [];
@@ -98,14 +105,15 @@ export async function startGateway(options: HarnessOptions = {}): Promise<Harnes
   const app = await buildServer({
     config,
     provider,
-    authorizer: options.authorizer ?? createDevAllowAllAuthorizer({ production: false }),
+    authorizer: options.authorizer ?? access?.authorizer ?? createDevAllowAllAuthorizer({ production: false }),
+    credentials: access?.credentials ?? null,
     scheduler,
     logger: { level: "debug", stream },
     onSession: (session) => sessions.push(session),
   });
   await app.listen({ host: "127.0.0.1", port: 0 });
   const { port } = app.server.address() as AddressInfo;
-  return { app, url: `ws://127.0.0.1:${port}/stream`, scheduler, provider, sessions, logs, close: () => app.close() };
+  return { app, url: `ws://127.0.0.1:${port}/stream`, scheduler, provider, sessions, logs, access, close: () => app.close() };
 }
 
 /** A protocol-v1 test client over a real loopback WebSocket. */
@@ -174,8 +182,8 @@ export class TestClient {
     this.sendJson({ ...configure, ...overrides });
   }
 
-  async ready(): Promise<void> {
-    this.configure();
+  async ready(overrides: Record<string, unknown> = {}): Promise<void> {
+    this.configure(overrides);
     await this.waitFor((m) => m.type === "stream.ready");
   }
 

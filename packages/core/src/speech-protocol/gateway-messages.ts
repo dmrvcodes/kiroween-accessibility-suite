@@ -45,7 +45,17 @@ export interface StreamConfigureMessage {
   readonly sampleRateHz: number;
   readonly channels: typeof PCM16_CHANNELS;
   readonly language: "en";
+  /**
+   * Short-lived stream credential from `POST /v1/session-credentials` (Task 6). Browsers cannot
+   * set an Authorization header on a WebSocket, so it travels in this first text message rather
+   * than in the URL or a subprotocol header, which proxies and server logs commonly record.
+   * Receivers must never log or echo it.
+   */
+  readonly credential?: string | undefined;
 }
+
+/** Upper bound for a stream credential; real credentials are well below this. */
+export const MAX_STREAM_CREDENTIAL_LENGTH = 1024;
 
 export interface AudioFrameHeader {
   readonly type: "audio.frame";
@@ -76,6 +86,7 @@ export const streamConfigureMessageSchema = z.object({
   sampleRateHz: z.number().int().positive().max(MAX_SCHEMA_SAMPLE_RATE_HZ),
   channels: z.literal(PCM16_CHANNELS),
   language: z.literal("en"),
+  credential: z.string().min(1).max(MAX_STREAM_CREDENTIAL_LENGTH).optional(),
 }) satisfies z.ZodType<StreamConfigureMessage>;
 
 export const audioFrameHeaderSchema = z
@@ -125,6 +136,9 @@ export const GATEWAY_END_CODES = [
   "origin_not_allowed",
   "unauthorized",
   "server_busy",
+  // Access grants (Task 6). `unauthorized` also covers invalid and expired credentials.
+  "concurrency_limit",
+  "quota_exhausted",
   // Limits and lifecycle (Task 5).
   "idle_timeout",
   "session_duration_exceeded",

@@ -2,6 +2,8 @@
  * Speech gateway HTTP/WebSocket server (C-3, C-5, C-12).
  *
  * - `GET /health`: liveness only. No secrets, counters or session details.
+ * - `POST /v1/session-credentials`: exchanges an access code for a short-lived stream
+ *   credential (grants mode only). Rate-limited per client address before the code is checked.
  * - `GET /stream` (WebSocket): one protocol-v1 stream per socket, see `StreamSession`.
  *
  * The WebSocket library's own payload cap is the protocol maximum, so anything larger is cut
@@ -9,9 +11,18 @@
  * which applies the configured (lower) frame limit and sends a typed `stream.end` first.
  */
 import websocket from "@fastify/websocket";
-import { MAX_GATEWAY_MESSAGE_BYTES, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
+import {
+  CREDENTIAL_EXCHANGE_PATH,
+  credentialExchangeRequestSchema,
+  MAX_GATEWAY_MESSAGE_BYTES,
+  PROTOCOL_VERSION,
+  type CredentialExchangeError,
+  type CredentialExchangeErrorCode,
+  type CredentialExchangeResponse,
+} from "@accessibility/core/speech-protocol";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOptions } from "fastify";
 import type { WebSocket } from "ws";
+import type { CredentialEndpoint } from "./auth/create-access";
 import type { StreamAuthorizer } from "./auth/stream-authorizer";
 import type { GatewayConfig } from "./config";
 import { createOriginPolicy } from "./protocol/origin-policy";
@@ -23,11 +34,15 @@ import { StreamSession, type GatewayLogger } from "./sessions/stream-session";
 export const STREAM_PATH = "/stream";
 export const HEALTH_PATH = "/health";
 const SHUTDOWN_GRACE_MS = 1_000;
+/** `{"accessCode": "..."}` with a 128-character code fits comfortably. */
+const EXCHANGE_BODY_LIMIT_BYTES = 1024;
 
 export interface GatewayServerOptions {
   readonly config: GatewayConfig;
   readonly provider: SpeechProvider;
   readonly authorizer: StreamAuthorizer;
+  /** Access-code exchange; omitted (no route) in dev-allow-all mode. */
+  readonly credentials?: CredentialEndpoint | null;
   readonly scheduler?: Scheduler;
   readonly logger?: FastifyServerOptions["logger"];
   /** Observes each stream session (tests). */
@@ -88,6 +103,62 @@ export async function buildServer(options: GatewayServerOptions): Promise<Fastif
     protocolVersion: PROTOCOL_VERSION,
     provider: provider.name,
   }));
+
+  const credentials = options.credentials ?? null;
+  if (credentials !== null) {
+    const replyError = (reply: FastifyReply, status: number, code: CredentialExchangeErrorCode, message: string) =>
+      reply.code(status).header("cache-control", "no-store").send({ error: { code, message } } satisfies CredentialExchangeError);
+
+    app.post(
+      CREDENTIAL_EXCHANGE_PATH,
+      {
+        logLevel: "silent",
+        bodyLimit: EXCHANGE_BODY_LIMIT_BYTES,
+        // Runs before the body is read, so rejected requests cost no parsing or scrypt work.
+        onRequest: async (request, reply) => {
+          // Browsers always send Origin on a cross-origin POST, so this keeps web pages out. A
+          // missing Origin (curl, scripts) is allowed: the access code is the authentication.
+          const origin = request.headers.origin;
+          if (origin !== undefined && !isAllowedOrigin(origin)) {
+            return replyError(reply, 403, "origin_not_allowed", "Only allowed browser-extension origins may request credentials.");
+          }
+          const verdict = credentials.rateLimiter.take(request.ip, scheduler.now());
+          if (!verdict.ok) {
+            reply.header("retry-after", String(Math.ceil(verdict.retryAfterMs / 1000)));
+            return replyError(reply, 429, "rate_limited", "Too many access-code attempts. Wait and try again.");
+          }
+          return undefined;
+        },
+        // Malformed JSON, wrong content type and oversized bodies get the typed error shape;
+        // parser messages are not returned because they can quote the body.
+        errorHandler: (error, _request, reply) => {
+          const status = typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 400;
+          return replyError(reply, status, "invalid_request", "Send a JSON body with an accessCode string.");
+        },
+      },
+      async (request, reply) => {
+        const parsed = credentialExchangeRequestSchema.safeParse(request.body);
+        if (!parsed.success) return replyError(reply, 400, "invalid_request", "Send a JSON body with an accessCode string.");
+        const result = await credentials.exchange.exchange(parsed.data.accessCode);
+        if (!result.ok) {
+          logger.info({ exchange: result.code }, "credential exchange rejected");
+          switch (result.code) {
+            case "invalid_access_code":
+              return replyError(reply, 401, result.code, "The access code is not valid.");
+            case "grant_expired":
+              return replyError(reply, 403, result.code, "This access code has expired.");
+            case "quota_exhausted":
+              return replyError(reply, 403, result.code, "This access code has used its audio quota.");
+          }
+        }
+        logger.info({ exchange: "issued" }, "credential exchange issued");
+        return reply
+          .code(201)
+          .header("cache-control", "no-store")
+          .send({ protocolVersion: PROTOCOL_VERSION, credential: result.credential, expiresAt: result.expiresAt } satisfies CredentialExchangeResponse);
+      },
+    );
+  }
 
   app.get(STREAM_PATH, { websocket: true, logLevel: "silent" }, (socket, request) => {
     const origin = request.headers.origin;

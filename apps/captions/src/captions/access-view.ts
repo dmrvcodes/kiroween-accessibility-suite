@@ -1,0 +1,47 @@
+/**
+ * Pure presentation logic for caption access (C-1, C-3): status text and actionable messages
+ * for each typed access failure. No code or credential ever reaches this module.
+ */
+import type { AccessFailureCode, AccessView } from "../access/access-state";
+
+const ACCESS_FAILURE_TEXT: Readonly<Record<AccessFailureCode, string>> = {
+  invalid_access_code: "That access code was not accepted. Check the code from your invitation and enter it again.",
+  grant_expired: "This access code has expired. Ask the project team for a new code.",
+  quota_exhausted: "This access code has used all of its caption time. Ask the project team for a new code.",
+  rate_limited: "Too many access code attempts. Wait one minute, then enter the code again.",
+  gateway_unreachable:
+    "Captions could not reach the caption gateway to check the code. Make sure the gateway is running, then enter the code again.",
+  exchange_rejected: "The caption gateway refused this request. Update Captions, then enter the code again.",
+  invalid_response: "The caption gateway sent an unexpected reply. Enter the code again; if this repeats, update Captions and the gateway.",
+  credential_expired: "Your caption access has expired. Enter the access code again to continue.",
+  credential_rejected: "The caption gateway no longer accepts your caption access. Enter the access code again.",
+};
+
+export function accessFailureText(code: AccessFailureCode): string {
+  return ACCESS_FAILURE_TEXT[code];
+}
+
+/** True when Start can proceed without asking for the code first. */
+export function hasAccess(view: AccessView | null, now: number): boolean {
+  return view !== null && view.status === "ready" && view.expiresAt > now;
+}
+
+export function accessStatusText(view: AccessView | null, now: number, formatTime: (epochMs: number) => string): string {
+  if (view === null) return "Checking caption access.";
+  switch (view.status) {
+    case "exchanging":
+      return "Checking the access code.";
+    case "ready":
+      return view.expiresAt > now
+        ? `Caption access is active until ${formatTime(view.expiresAt)}.`
+        : "Your caption access has expired. Enter the access code again to continue.";
+    case "none":
+      return view.reason === null ? "Enter your access code to use captions." : accessFailureText(view.reason);
+  }
+}
+
+/** The error to attach to the access-code field, or null when the last attempt did not fail. */
+export function accessFieldError(view: AccessView | null): string | null {
+  if (view === null || view.status !== "none" || view.reason === null) return null;
+  return accessFailureText(view.reason);
+}

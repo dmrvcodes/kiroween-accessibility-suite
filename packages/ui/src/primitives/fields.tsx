@@ -67,6 +67,33 @@ export function NumberField({ label, description, error, id, className, ref, ...
   );
 }
 
+export type TextFieldProps = FieldTextProps &
+  Omit<InputHTMLAttributes<HTMLInputElement>, ManagedInputAttributes> & {
+    /** Single-line text types only; use the dedicated fields for checkboxes and numbers. */
+    readonly type?: "text" | "password" | "email" | "url" | "search";
+    readonly ref?: Ref<HTMLInputElement>;
+  };
+
+/** A native single-line `<input>` with the same label, description and error wiring as the other fields. */
+export function TextField({ label, description, error, id, className, ref, type = "text", ...input }: TextFieldProps): ReactElement {
+  const ids = useFieldIds(id, description, error);
+  return (
+    <div className={joinClasses("a11y-field", className)}>
+      <label htmlFor={ids.control}>{label}</label>
+      <FieldMessages ids={ids} description={description} error={null} />
+      <input
+        {...input}
+        ref={ref}
+        id={ids.control}
+        type={type}
+        aria-invalid={ids.invalid ? true : undefined}
+        aria-describedby={ids.describedBy}
+      />
+      <FieldMessages ids={ids} description={null} error={error} />
+    </div>
+  );
+}
+
 export interface SelectOption {
   readonly value: string;
   readonly label: string;

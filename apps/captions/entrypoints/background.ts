@@ -3,14 +3,20 @@
  *
  * - Toolbar click opens the side panel. The click is the user invocation that grants
  *   activeTab, which is what allows `tabCapture.getMediaStreamId` for that tab later.
- * - The side panel connects over a named port, receives state snapshots and sends Start/Stop.
+ * - The side panel connects over a named port, receives session and access snapshots and sends
+ *   Start/Stop and the access code. The code is exchanged once for a short-lived credential,
+ *   which is stored in `storage.session`; neither is ever sent to the panel or logged.
  * - The offscreen document reports transcript, heartbeat and end events.
  * All inbound messages are validated before use.
  */
 import { browser, type Browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
+import { AccessController } from "../src/access/access-controller";
+import type { AccessView } from "../src/access/access-state";
+import { exchangeAccessCode } from "../src/access/credential-exchange-client";
+import { CredentialStore } from "../src/access/credential-store";
 import { createChromePorts } from "../src/background/chrome-ports";
-import { GATEWAY_STREAM_URL } from "../src/config";
+import { CREDENTIAL_EXCHANGE_TIMEOUT_MS, GATEWAY_CREDENTIALS_URL, GATEWAY_STREAM_URL } from "../src/config";
 import { reportError } from "../src/diagnostics";
 import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import { isAddressedTo } from "../src/protocol/common";
@@ -27,8 +33,7 @@ export default defineBackground(() => {
   const panels = new Set<Browser.runtime.Port>();
   const extensionOrigin = new URL(browser.runtime.getURL("/")).origin;
 
-  const send = (port: Browser.runtime.Port, snapshot: SessionSnapshot): void => {
-    const message: PanelEvent = { type: "session.snapshot", protocolVersion: PROTOCOL_VERSION, snapshot };
+  const post = (port: Browser.runtime.Port, message: PanelEvent): void => {
     try {
       port.postMessage(message);
     } catch (error: unknown) {
@@ -37,11 +42,34 @@ export default defineBackground(() => {
       reportError("background", error);
     }
   };
+  const send = (port: Browser.runtime.Port, snapshot: SessionSnapshot): void =>
+    post(port, { type: "session.snapshot", protocolVersion: PROTOCOL_VERSION, snapshot });
+  const sendAccess = (port: Browser.runtime.Port, access: AccessView): void =>
+    post(port, { type: "access.snapshot", protocolVersion: PROTOCOL_VERSION, access });
+
+  const access = new AccessController({
+    store: new CredentialStore(browser.storage.session, () => Date.now()),
+    exchange: (accessCode) =>
+      exchangeAccessCode(
+        { url: GATEWAY_CREDENTIALS_URL, fetch: (url, init) => fetch(url, init), timeoutMs: CREDENTIAL_EXCHANGE_TIMEOUT_MS },
+        accessCode,
+      ),
+    publish: (view) => {
+      for (const port of panels) sendAccess(port, view);
+    },
+    report: (error) => reportError("background", error),
+  });
 
   const coordinator = new SessionCoordinator(
-    createChromePorts((snapshot) => {
-      for (const port of panels) send(port, snapshot);
-    }),
+    createChromePorts(
+      (snapshot) => {
+        for (const port of panels) send(port, snapshot);
+      },
+      {
+        getCredential: () => access.credentialForStream(),
+        credentialRejected: () => access.credentialRejected(),
+      },
+    ),
     GATEWAY_STREAM_URL,
   );
 
@@ -69,11 +97,18 @@ export default defineBackground(() => {
         return;
       }
       const command = parsed.value;
-      const work = command.type === "session.start" ? coordinator.start(command.tabId) : coordinator.stop(command.sessionId);
+      const work =
+        command.type === "session.start"
+          ? coordinator.start(command.tabId)
+          : command.type === "session.stop"
+            ? coordinator.stop(command.sessionId)
+            : access.submit(command.accessCode);
       work.catch((error: unknown) => reportError("background", error));
     });
-    // A reopened panel immediately shows the live session (C-2).
+    // A reopened panel immediately shows the live session (C-2) and current access state.
     send(port, coordinator.getSnapshot());
+    sendAccess(port, access.view);
+    access.refresh().catch((error: unknown) => reportError("background", error));
   });
 
   browser.runtime.onMessage.addListener((raw: unknown, sender) => {

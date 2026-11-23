@@ -43,6 +43,16 @@ const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
   startup_failed: "Captions could not start, so nothing is being captured. Choose Start captions to try again.",
   cleanup_failed:
     "Captions stopped, but some capture resources may not have been released. Reload the extension to make sure capture has ended.",
+  credential_required:
+    "Captions needs your access code before it can start. Enter the access code in Caption access, then choose Start captions.",
+  unauthorized:
+    "The caption gateway did not accept your caption access, so nothing was captured. Enter the access code again, then choose Start captions.",
+  quota_exhausted:
+    "This access code has used all of its caption time, so capture was stopped. Ask the project team for a new code.",
+  concurrency_limit:
+    "This access code is already captioning in another tab or browser. Stop that session, then choose Start captions again.",
+  gateway_busy:
+    "The caption gateway is busy with other sessions, so capture was stopped. Wait a minute, then choose Start captions again.",
 };
 
 export function terminalNotice(reason: TerminalReason | null): Notice | null {

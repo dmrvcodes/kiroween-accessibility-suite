@@ -20,6 +20,7 @@ export {
   GATEWAY_END_CODES,
   MAX_GATEWAY_MESSAGE_BYTES,
   MAX_SCHEMA_SAMPLE_RATE_HZ,
+  MAX_STREAM_CREDENTIAL_LENGTH,
   audioFrameHeaderSchema,
   clientStreamEndMessageSchema,
   gatewayClientMessageSchema,
@@ -36,5 +37,19 @@ export type {
   GatewayServerMessage,
   StreamConfigureMessage,
 } from "./gateway-messages";
+export {
+  CREDENTIAL_EXCHANGE_ERROR_CODES,
+  CREDENTIAL_EXCHANGE_PATH,
+  MAX_ACCESS_CODE_LENGTH,
+  credentialExchangeErrorSchema,
+  credentialExchangeRequestSchema,
+  credentialExchangeResponseSchema,
+} from "./credential-exchange";
+export type {
+  CredentialExchangeError,
+  CredentialExchangeErrorCode,
+  CredentialExchangeRequest,
+  CredentialExchangeResponse,
+} from "./credential-exchange";
 export { INITIAL_SEQUENCE, acceptSequence, createSequenceCounter, createSequenceGuard } from "./sequence-guard";
 export type { SequenceGuard, SequenceRejection, SequenceState, SequenceVerdict } from "./sequence-guard";

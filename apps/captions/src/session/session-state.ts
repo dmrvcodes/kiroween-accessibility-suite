@@ -15,7 +15,17 @@ export type CaptionFailureCode =
   /** The gateway speaks a different protocol version (or rejected ours). */
   | "protocol_mismatch"
   | "startup_failed"
-  | "cleanup_failed";
+  | "cleanup_failed"
+  /** No valid stream credential is stored; the user must enter the access code (Task 6). */
+  | "credential_required"
+  /** The gateway rejected the credential (invalid or expired) or its grant expired. */
+  | "unauthorized"
+  /** The access grant has used its audio quota. */
+  | "quota_exhausted"
+  /** The access grant is already streaming at its concurrency limit. */
+  | "concurrency_limit"
+  /** The gateway process is at its overall stream limit. */
+  | "gateway_busy";
 
 export interface CaptionFailure {
   readonly code: CaptionFailureCode;

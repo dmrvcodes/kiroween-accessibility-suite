@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useMemo, useState, type ReactElement } from "rea
 import { createRoot } from "react-dom/client";
 import { CaptionsApp } from "../../src/captions/captions-app";
 import { getSelectedTabId, PanelConnection } from "../../src/captions/panel-connection";
+import type { AccessView } from "../../src/access/access-state";
 import { mergeSnapshot } from "../../src/captions/session-view";
 import type { SessionSnapshot } from "../../src/protocol/runtime-messages";
 import "@accessibility/ui/tokens.css";
@@ -10,8 +11,13 @@ import "./style.css";
 
 function Root(): ReactElement {
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
+  const [access, setAccess] = useState<AccessView | null>(null);
   const connection = useMemo(
-    () => new PanelConnection((next) => setSnapshot((previous) => mergeSnapshot(previous, next))),
+    () =>
+      new PanelConnection({
+        onSnapshot: (next) => setSnapshot((previous) => mergeSnapshot(previous, next)),
+        onAccess: setAccess,
+      }),
     [],
   );
 
@@ -31,6 +37,8 @@ function Root(): ReactElement {
   return (
     <CaptionsApp
       snapshot={snapshot}
+      access={access}
+      onSubmitAccessCode={(accessCode) => connection.send({ type: "access.submit", accessCode })}
       onStart={onStart}
       onStop={(sessionId) => connection.send({ type: "session.stop", sessionId })}
     />

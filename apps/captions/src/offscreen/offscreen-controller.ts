@@ -16,7 +16,7 @@ import type { TabAudio, TabAudioHandlers } from "./tab-audio";
 
 export type GatewayOpenOptions = Pick<
   GatewayConnectionOptions,
-  "url" | "sessionId" | "format" | "signal" | "onTranscript" | "onClosed"
+  "url" | "sessionId" | "credential" | "format" | "signal" | "onTranscript" | "onClosed"
 >;
 
 export interface OffscreenControllerDeps {
@@ -33,6 +33,8 @@ export interface OffscreenStartCommand {
   readonly sessionId: string;
   readonly streamId: string;
   readonly gatewayUrl: string;
+  /** Short-lived stream credential; passed to the gateway only, never emitted or reported. */
+  readonly credential: string;
 }
 
 type EndOutcome = { readonly kind: "capture_ended" } | { readonly kind: "error"; readonly failure: CaptionFailure };
@@ -134,6 +136,7 @@ export class OffscreenController {
       const gateway = await this.#deps.openGateway({
         url: command.gatewayUrl,
         sessionId,
+        credential: command.credential,
         format: audio.format,
         signal: slot.abort.signal,
         onTranscript: (event) => {

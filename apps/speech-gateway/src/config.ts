@@ -4,6 +4,8 @@
  */
 import { MAX_GATEWAY_MESSAGE_BYTES } from "@accessibility/core/speech-protocol";
 import { z } from "zod";
+import { parseAccessCodeHash } from "./auth/access-code-hash";
+import type { GrantPolicy } from "./auth/grant-store";
 
 export type ProviderName = "fake";
 
@@ -20,8 +22,29 @@ export interface GatewayLimits {
   readonly idleTimeoutMs: number;
   /** Time allowed between socket open and a valid `stream.configure`. */
   readonly configureTimeoutMs: number;
-  /** Process-wide concurrent stream slots. Per-grant concurrency is Task 6. */
+  /** Process-wide concurrent stream slots. Per-grant concurrency is `AccessConfig.grant`. */
   readonly maxConcurrentStreams: number;
+}
+
+/**
+ * Access grants (Task 6). Secrets live only here and are never logged: `credentialSecret`
+ * signs stream credentials, and `accessCodeHashes` are scrypt hashes, never the codes.
+ */
+export interface AccessConfig {
+  /**
+   * `grants`: streams need a credential from `POST /v1/session-credentials` (default).
+   * `dev-allow-all`: development-only, set by `SPEECH_GATEWAY_DEV_ALLOW_ALL=true`; refused in production.
+   */
+  readonly mode: "grants" | "dev-allow-all";
+  /** One grant per hash; produced by `pnpm --filter @accessibility/speech-gateway hash-code`. */
+  readonly accessCodeHashes: readonly string[];
+  /** HMAC key for stream credentials; null means a random key per process (development only). */
+  readonly credentialSecret: string | null;
+  readonly credentialTtlMs: number;
+  /** Policy applied to every configured grant. */
+  readonly grant: GrantPolicy;
+  readonly exchangeAttemptsPerMinute: number;
+  readonly exchangeBurst: number;
 }
 
 export interface GatewayConfig {
@@ -35,7 +58,18 @@ export interface GatewayConfig {
    */
   readonly allowedExtensionIds: readonly string[];
   readonly limits: GatewayLimits;
+  readonly access: AccessConfig;
 }
+
+export const DEFAULT_ACCESS: AccessConfig = {
+  mode: "grants",
+  accessCodeHashes: [],
+  credentialSecret: null,
+  credentialTtlMs: 30 * 60 * 1000,
+  grant: { expiresAt: null, maxConcurrentStreams: 1, audioQuotaMs: 60 * 60 * 1000 },
+  exchangeAttemptsPerMinute: 5,
+  exchangeBurst: 5,
+};
 
 export const DEFAULT_LIMITS: GatewayLimits = {
   maxFrameBytes: 64 * 1024,
@@ -74,6 +108,26 @@ const envSchema = z
     SPEECH_GATEWAY_MAX_SESSION_SECONDS: positiveInt(DEFAULT_LIMITS.maxSessionMs / 1000, 24 * 60 * 60),
     SPEECH_GATEWAY_IDLE_TIMEOUT_SECONDS: positiveInt(DEFAULT_LIMITS.idleTimeoutMs / 1000, 600),
     SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS: positiveInt(DEFAULT_LIMITS.maxConcurrentStreams, 1_000),
+    SPEECH_GATEWAY_DEV_ALLOW_ALL: z.enum(["true", "false"]).default("false"),
+    SPEECH_GATEWAY_ACCESS_CODE_HASHES: z
+      .string()
+      .default("")
+      .transform((value) =>
+        value
+          .split(",")
+          .map((hash) => hash.trim())
+          .filter((hash) => hash.length > 0),
+      )
+      .refine((hashes) => hashes.every((hash) => parseAccessCodeHash(hash) !== null), {
+        message: "must be comma-separated hashes produced by the hash-code script",
+      })
+      .refine((hashes) => new Set(hashes).size === hashes.length, { message: "must not repeat a hash" }),
+    SPEECH_GATEWAY_CREDENTIAL_SECRET: z.string().min(32).optional(),
+    SPEECH_GATEWAY_CREDENTIAL_TTL_SECONDS: positiveInt(DEFAULT_ACCESS.credentialTtlMs / 1000, 24 * 60 * 60),
+    SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS: positiveInt(DEFAULT_ACCESS.grant.maxConcurrentStreams, 100),
+    SPEECH_GATEWAY_GRANT_AUDIO_SECONDS: positiveInt(DEFAULT_ACCESS.grant.audioQuotaMs / 1000, 30 * 24 * 60 * 60),
+    SPEECH_GATEWAY_GRANT_EXPIRES_AT: z.iso.datetime({ offset: true }).optional(),
+    SPEECH_GATEWAY_EXCHANGE_ATTEMPTS_PER_MINUTE: positiveInt(DEFAULT_ACCESS.exchangeAttemptsPerMinute, 600),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && env.SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS.length === 0) {
@@ -82,6 +136,17 @@ const envSchema = z
         path: ["SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS"],
         message: "is required when NODE_ENV=production",
       });
+    }
+    if (env.NODE_ENV === "production") {
+      if (env.SPEECH_GATEWAY_DEV_ALLOW_ALL === "true") {
+        ctx.addIssue({ code: "custom", path: ["SPEECH_GATEWAY_DEV_ALLOW_ALL"], message: "is not allowed when NODE_ENV=production" });
+      }
+      if (env.SPEECH_GATEWAY_ACCESS_CODE_HASHES.length === 0) {
+        ctx.addIssue({ code: "custom", path: ["SPEECH_GATEWAY_ACCESS_CODE_HASHES"], message: "is required when NODE_ENV=production" });
+      }
+      if (env.SPEECH_GATEWAY_CREDENTIAL_SECRET === undefined) {
+        ctx.addIssue({ code: "custom", path: ["SPEECH_GATEWAY_CREDENTIAL_SECRET"], message: "is required when NODE_ENV=production" });
+      }
     }
   });
 
@@ -112,6 +177,19 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): G
       maxSessionMs: value.SPEECH_GATEWAY_MAX_SESSION_SECONDS * 1000,
       idleTimeoutMs: value.SPEECH_GATEWAY_IDLE_TIMEOUT_SECONDS * 1000,
       maxConcurrentStreams: value.SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS,
+    },
+    access: {
+      mode: value.SPEECH_GATEWAY_DEV_ALLOW_ALL === "true" ? "dev-allow-all" : "grants",
+      accessCodeHashes: value.SPEECH_GATEWAY_ACCESS_CODE_HASHES,
+      credentialSecret: value.SPEECH_GATEWAY_CREDENTIAL_SECRET ?? null,
+      credentialTtlMs: value.SPEECH_GATEWAY_CREDENTIAL_TTL_SECONDS * 1000,
+      grant: {
+        expiresAt: value.SPEECH_GATEWAY_GRANT_EXPIRES_AT === undefined ? null : Date.parse(value.SPEECH_GATEWAY_GRANT_EXPIRES_AT),
+        maxConcurrentStreams: value.SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS,
+        audioQuotaMs: value.SPEECH_GATEWAY_GRANT_AUDIO_SECONDS * 1000,
+      },
+      exchangeAttemptsPerMinute: value.SPEECH_GATEWAY_EXCHANGE_ATTEMPTS_PER_MINUTE,
+      exchangeBurst: DEFAULT_ACCESS.exchangeBurst,
     },
   };
 }

@@ -5,25 +5,42 @@
  * - Session status: polite `role="status"` (shared `StatusMessage`).
  * - Failures: `role="alert"` container that is always in the DOM (shared `ErrorMessage`).
  * - Consent: shared `CheckboxField`, which links its error through `aria-describedby`.
+ * - Caption access: shared `TextField` for the access code (error linked through
+ *   `aria-describedby`) and a polite status for the exchange result. The code is cleared from
+ *   the field once submitted and is never shown back.
  * - Final captions: `role="log"` (polite) announces each newly finalized segment once.
  * - Provisional captions: outside any live region (`aria-live="off"`), so revisions are not announced.
  * Focus is never moved by updates. Start/Stop use `aria-disabled` instead of `disabled`
  * so a focused button keeps focus when the session state changes.
  */
-import { CheckboxField, ErrorMessage, StatusMessage } from "@accessibility/ui";
+import { CheckboxField, ErrorMessage, StatusMessage, TextField } from "@accessibility/ui";
 import { useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import type { AccessView } from "../access/access-state";
 import type { SessionSnapshot } from "../protocol/runtime-messages";
+import { accessFieldError, accessStatusText, hasAccess } from "./access-view";
 import { canStart, statusText, stoppableSessionId, terminalNotice } from "./session-view";
 
 export interface CaptionsAppProps {
   readonly snapshot: SessionSnapshot | null;
+  readonly access: AccessView | null;
+  readonly onSubmitAccessCode: (accessCode: string) => void;
   readonly onStart: () => Promise<void>;
   readonly onStop: (sessionId: string) => void;
 }
 
-export function CaptionsApp({ snapshot, onStart, onStop }: CaptionsAppProps): ReactElement {
+const formatTime = (epochMs: number): string =>
+  new Date(epochMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+export function CaptionsApp({ snapshot, access, onSubmitAccessCode, onStart, onStop }: CaptionsAppProps): ReactElement {
   const ids = useId();
   const consentRef = useRef<HTMLInputElement>(null);
+  const accessCodeRef = useRef<HTMLInputElement>(null);
+  const [accessCode, setAccessCode] = useState("");
+  const [accessPrompt, setAccessPrompt] = useState<string | null>(null);
+  const now = Date.now();
+  const accessReady = hasAccess(access, now);
+  const exchanging = access?.status === "exchanging";
+  const accessError = accessPrompt ?? accessFieldError(access);
   const [consented, setConsented] = useState(false);
   const [consentError, setConsentError] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -40,9 +57,32 @@ export function CaptionsApp({ snapshot, onStart, onStop }: CaptionsAppProps): Re
   const finals = snapshot?.transcript.finals ?? [];
   const interim = snapshot?.transcript.interim ?? [];
 
+  const handleAccessSubmit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (exchanging) return;
+    const code = accessCode.trim();
+    if (code.length === 0) {
+      setAccessPrompt("Enter the access code from your invitation, then choose Unlock captions.");
+      accessCodeRef.current?.focus();
+      return;
+    }
+    setAccessPrompt(null);
+    setAccessCode(""); // the code is not kept in the panel after it is sent
+    try {
+      onSubmitAccessCode(code);
+    } catch (error: unknown) {
+      setAccessPrompt(error instanceof Error ? error.message : "Captions could not send the access code. Try again.");
+    }
+  };
+
   const handleStart = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!startAllowed) return;
+    if (!accessReady) {
+      setAccessPrompt("Enter your access code and choose Unlock captions before starting.");
+      accessCodeRef.current?.focus(); // user-initiated: move focus to the field that needs action
+      return;
+    }
     if (!consented) {
       setConsentError(true);
       consentRef.current?.focus(); // user-initiated: move focus to the field that needs action
@@ -82,6 +122,33 @@ export function CaptionsApp({ snapshot, onStart, onStop }: CaptionsAppProps): Re
             the Captions button in the browser toolbar while viewing that tab, then start here.
           </p>
         </div>
+      </section>
+
+      <section aria-labelledby={`${ids}-access`}>
+        <h2 id={`${ids}-access`}>Caption access</h2>
+        <StatusMessage>{accessStatusText(access, now, formatTime)}</StatusMessage>
+        {accessReady ? null : (
+          <form onSubmit={handleAccessSubmit} noValidate>
+            <TextField
+              ref={accessCodeRef}
+              id={`${ids}-access-code`}
+              label="Access code"
+              description="From your invitation. Captions exchanges it for temporary access and does not save the code."
+              value={accessCode}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              error={accessError}
+              onChange={(event) => {
+                setAccessCode(event.currentTarget.value);
+                setAccessPrompt(null);
+              }}
+            />
+            <button type="submit" aria-disabled={exchanging}>
+              Unlock captions
+            </button>
+          </form>
+        )}
       </section>
 
       <section aria-labelledby={`${ids}-session`}>

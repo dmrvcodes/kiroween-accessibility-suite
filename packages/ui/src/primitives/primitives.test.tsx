@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { CheckboxField, NumberField, SelectField } from "./fields";
+import { CheckboxField, NumberField, SelectField, TextField } from "./fields";
 import { ErrorMessage, StatusMessage } from "./messages";
 
 afterEach(cleanup);
@@ -93,6 +93,20 @@ describe("NumberField and SelectField", () => {
   });
 });
 
+describe("TextField", () => {
+  it("names the text input by its label and links description and error", () => {
+    const { rerender } = render(<TextField label="Access code" description="From your invitation." autoComplete="off" />);
+    const input = screen.getByRole("textbox", { name: "Access code" });
+    expect(input.getAttribute("type")).toBe("text");
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent).toBe("From your invitation.");
+    rerender(<TextField label="Access code" description="From your invitation." error="The access code is not valid." autoComplete="off" />);
+    const describedText = (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
+    expect(describedText).toEqual(["From your invitation.", "The access code is not valid."]);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
 describe("axe-core", () => {
   it("reports no WCAG A/AA violations for the primitives in valid and invalid states", async () => {
     const { container } = render(
@@ -107,6 +121,7 @@ describe("axe-core", () => {
         <CheckboxField label="Reduce motion" description="Also follows the system setting." />
         <NumberField label="Line height" min={1} max={3} step={0.1} defaultValue={1.5} />
         <SelectField label="Theme" options={[{ value: "light", label: "Light" }]} error="Choose a theme." />
+        <TextField label="Access code" error="The access code is not valid." />
       </main>,
     );
     await expectNoAxeViolations(container);

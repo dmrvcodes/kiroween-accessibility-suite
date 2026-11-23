@@ -1,6 +1,7 @@
 /**
  * WebSocket client for gateway protocol v1 (C-3, C-4). One connection per session, no reconnect
- * (task 10), no credentials (task 6).
+ * (task 10). The short-lived stream credential travels in `stream.configure` (browsers cannot
+ * set an Authorization header on a WebSocket) and is never logged or put in a diagnostic.
  *
  * Rejection policy: every gateway message is validated before use. A message that is not
  * accepted (non-text, malformed JSON or shape, unsupported version, another session's ID,
@@ -16,13 +17,14 @@ import {
   PROTOCOL_VERSION,
   type AudioFrameHeader,
   type ClientStreamEndMessage,
+  type GatewayEndCode,
   type GatewayEndReason,
   type Pcm16Format,
   type StreamConfigureMessage,
   type TranscriptEvent,
 } from "@accessibility/core/speech-protocol";
 import type { Pcm16AudioFrame } from "../audio/audio-frame";
-import { CaptionsError } from "../session/session-state";
+import { CaptionsError, type CaptionFailureCode } from "../session/session-state";
 
 export interface SocketHandlers {
   open(): void;
@@ -43,6 +45,8 @@ export type SocketFactory = (url: string) => SocketLike;
 export interface GatewayConnectionOptions {
   readonly url: string;
   readonly sessionId: string;
+  /** Short-lived stream credential (Task 6). */
+  readonly credential: string;
   readonly format: Pcm16Format;
   readonly timeoutMs: number;
   readonly createSocket: SocketFactory;
@@ -226,6 +230,7 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
           sampleRateHz: options.format.sampleRateHz,
           channels: options.format.channels,
           language: "en",
+          credential: options.credential,
         };
         try {
           socket.send(JSON.stringify(configure));
@@ -251,9 +256,27 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
   });
 }
 
+/** Gateway end codes with their own user-facing reason (C-3); every other code is `socket_failed`. */
+export function failureCodeForEnd(code: GatewayEndCode): CaptionFailureCode {
+  switch (code) {
+    case "unsupported_version":
+      return "protocol_mismatch";
+    case "unauthorized":
+      return "unauthorized";
+    case "quota_exhausted":
+      return "quota_exhausted";
+    case "concurrency_limit":
+      return "concurrency_limit";
+    case "server_busy":
+      return "gateway_busy";
+    default:
+      return "socket_failed";
+  }
+}
+
 function endReasonToError(reason: GatewayEndReason): CaptionsError {
   const diagnostic = `Gateway ended the stream: ${reason.code} (${reason.message})`;
-  return new CaptionsError(reason.code === "unsupported_version" ? "protocol_mismatch" : "socket_failed", diagnostic);
+  return new CaptionsError(failureCodeForEnd(reason.code), diagnostic);
 }
 
 /** Adapts the browser WebSocket to `SocketLike`. */

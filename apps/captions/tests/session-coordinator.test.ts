@@ -38,7 +38,19 @@ class FakePorts implements CoordinatorPorts {
   streamId: () => Promise<string> = () => Promise.resolve("stream-id");
   startResult: () => Promise<OffscreenResult> = () => Promise.resolve({ ok: true });
   stopResult: () => Promise<void> = () => Promise.resolve();
+  credential: string | null = "stream-credential-secret";
+  credentialRejections = 0;
   #ids = 0;
+
+  getCredential(): Promise<string | null> {
+    return Promise.resolve(this.credential);
+  }
+
+  credentialRejected(): Promise<void> {
+    this.credentialRejections += 1;
+    this.credential = null;
+    return Promise.resolve();
+  }
 
   getStreamId(): Promise<string> {
     return this.streamId();
@@ -126,7 +138,9 @@ describe("SessionCoordinator lifecycle (C-1, C-2)", () => {
     const { ports, coordinator } = setup();
     await coordinator.start(42);
     expect(ports.published.map((s) => s.state.phase)).toEqual(["requesting", "connecting", "streaming"]);
-    expect(ports.starts).toEqual([{ sessionId: "session-1", streamId: "stream-id", gatewayUrl: "ws://127.0.0.1:1/stream" }]);
+    expect(ports.starts).toEqual([
+      { sessionId: "session-1", streamId: "stream-id", gatewayUrl: "ws://127.0.0.1:1/stream", credential: "stream-credential-secret" },
+    ]);
     expect(coordinator.getSnapshot().state).toEqual({ phase: "streaming", sessionId: "session-1", tabId: 42 });
   });
 
@@ -408,5 +422,55 @@ describe("SessionCoordinator offscreen sequence guard (protocol v1)", () => {
     await coordinator.start(2);
     await coordinator.handleOffscreenEvent(transcript("session-2", "interim", 0, "two", 0));
     expect(coordinator.getSnapshot().transcript.interim.map((s) => s.text)).toEqual(["two"]);
+  });
+});
+
+describe("SessionCoordinator stream credential (C-3, C-12)", () => {
+  it("fails with credential_required before tab capture when no credential is stored", async () => {
+    const { ports, coordinator } = setup();
+    ports.credential = null;
+    let streamIdRequests = 0;
+    ports.streamId = () => {
+      streamIdRequests += 1;
+      return Promise.resolve("stream-id");
+    };
+    await coordinator.start(7);
+    expect(streamIdRequests).toBe(0);
+    expect(ports.starts).toEqual([]);
+    expect(coordinator.getSnapshot().state).toMatchObject({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "credential_required" } },
+    });
+  });
+
+  it("discards the credential when the gateway rejects it as unauthorized", async () => {
+    const { ports, coordinator } = setup();
+    ports.startResult = () =>
+      Promise.resolve({ ok: false, failure: { code: "unauthorized", diagnostic: "Gateway ended the stream: unauthorized" } });
+    await coordinator.start(7);
+    await flush();
+    expect(ports.credentialRejections).toBe(1);
+    expect(coordinator.getSnapshot().state).toMatchObject({ phase: "stopped", reason: { failure: { code: "unauthorized" } } });
+  });
+
+  it("keeps the credential for quota and concurrency failures", async () => {
+    for (const code of ["quota_exhausted", "concurrency_limit"] as const) {
+      const { ports, coordinator } = setup();
+      ports.startResult = () => Promise.resolve({ ok: false, failure: { code, diagnostic: code } });
+      await coordinator.start(7);
+      await flush();
+      expect(ports.credentialRejections).toBe(0);
+    }
+  });
+
+  it("never puts the credential in a snapshot or a diagnostic", async () => {
+    const { ports, coordinator } = setup();
+    ports.streamId = () => Promise.reject(new CaptionsError("capture_denied", "Chrome refused tab capture for this tab."));
+    await coordinator.start(7);
+    await coordinator.start(8);
+    await coordinator.stop("session-2");
+    const published = JSON.stringify([...ports.published, coordinator.getSnapshot()]);
+    expect(published).not.toContain("stream-credential-secret");
+    expect(ports.reported.map(String).join("\n")).not.toContain("stream-credential-secret");
   });
 });

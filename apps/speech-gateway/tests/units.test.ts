@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDevAllowAllAuthorizer } from "../src/auth/stream-authorizer";
-import { ConfigError, DEFAULT_LIMITS, loadConfig } from "../src/config";
+import { ConfigError, DEFAULT_ACCESS, DEFAULT_LIMITS, loadConfig } from "../src/config";
 import { createOriginPolicy } from "../src/protocol/origin-policy";
 import { createFakeSpeechProvider } from "../src/providers/fake-provider";
 import type { SpeechProviderEvent } from "../src/providers/speech-provider";
@@ -19,6 +19,7 @@ describe("loadConfig (C-3, C-12)", () => {
       provider: "fake",
       allowedExtensionIds: [],
       limits: DEFAULT_LIMITS,
+      access: DEFAULT_ACCESS,
     });
   });
 
@@ -35,7 +36,14 @@ describe("loadConfig (C-3, C-12)", () => {
 
   it("requires extension IDs in production and rejects unknown providers without echoing values", () => {
     expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(ConfigError);
-    expect(() => loadConfig({ NODE_ENV: "production", SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS: EXTENSION_ID })).not.toThrow();
+    const wellFormedHash = `scrypt:4:1:1:${Buffer.alloc(16).toString("base64url")}:${Buffer.alloc(32).toString("base64url")}`;
+    const production = {
+      NODE_ENV: "production",
+      SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS: EXTENSION_ID,
+      SPEECH_GATEWAY_ACCESS_CODE_HASHES: wellFormedHash,
+      SPEECH_GATEWAY_CREDENTIAL_SECRET: "s".repeat(32),
+    };
+    expect(() => loadConfig(production)).not.toThrow();
     expect(() => loadConfig({ SPEECH_PROVIDER: "secret-provider-value" })).toThrow(/SPEECH_PROVIDER/);
     try {
       loadConfig({ SPEECH_PROVIDER: "secret-provider-value" });

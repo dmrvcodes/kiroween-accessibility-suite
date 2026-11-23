@@ -4,9 +4,10 @@
  *
  * Lifecycle: awaiting_configure -> opening -> ready -> ended (any phase can end).
  * - awaiting_configure: only `stream.configure` is valid; a configure deadline applies.
- * - opening: slot reserved, authorizer and provider consulted; audio is not yet accepted.
- * - ready: `stream.ready` sent; audio frames are validated, mapped and written upstream;
- *   provider results are normalized and sent as `transcript`.
+ * - opening: authorizer (credential and grant capacity), process slot and provider consulted;
+ *   audio is not yet accepted.
+ * - ready: `stream.ready` sent; audio frames are validated, counted against the grant quota,
+ *   mapped and written upstream; provider results are normalized and sent as `transcript`.
  * - ended: terminal. Reached exactly once; cleanup then clears timers, closes the provider
  *   session once, and releases the grant lease and the process slot once each. Every
  *   gateway-initiated end sends a typed `stream.end` before closing the socket.
@@ -70,6 +71,7 @@ export function closeCodeFor(code: GatewayEndCode): number {
     case "frame_too_large":
       return 1009;
     case "server_busy":
+    case "concurrency_limit":
       return 1013;
     case "provider_error":
     case "provider_unavailable":
@@ -194,12 +196,19 @@ export class StreamSession {
     }
     const timeline = this.#timeline;
     const provider = this.#provider;
-    if (timeline === null || provider === null) return;
+    const lease = this.#lease;
+    const config = this.#config;
+    if (timeline === null || provider === null || lease === null || config === null) return;
     timeline.append(verdict.header.startSample, verdict.header.sampleCount);
     this.#counts.frames += 1;
     this.#counts.audioBytes += payload.byteLength;
     if (timeline.receivedSeconds * 1000 > this.#maxSessionMs) {
       this.#endWith("session_duration_exceeded", "The stream reached its maximum audio duration.");
+      return;
+    }
+    // Received audio counts against the grant even if this frame is the one that exhausts it.
+    if (!lease.consumeAudio((verdict.header.sampleCount * 1000) / config.sampleRateHz)) {
+      this.#endWith("quota_exhausted", "This access grant has used its audio quota.");
       return;
     }
     provider.write({ pcm: payload, sampleCount: verdict.header.sampleCount });
@@ -228,23 +237,23 @@ export class StreamSession {
       return;
     }
     this.#phase = "opening";
-    this.#config = negotiation.config;
-    this.#sessionId = negotiation.config.sessionId;
-    void this.#admit(negotiation.config).catch((cause: unknown) => {
+    // The credential is used once for admission and not kept on the session.
+    const { credential, ...config } = negotiation.config;
+    this.#config = config;
+    this.#sessionId = config.sessionId;
+    void this.#admit(config, credential).catch((cause: unknown) => {
       this.#deps.logger.warn({ error: cause instanceof Error ? cause.name : "unknown" }, "stream admission failed");
       this.#endWith("provider_unavailable", "The speech provider could not be started.");
     });
   }
 
-  async #admit(config: StreamConfigureMessage): Promise<void> {
-    const slot = this.#deps.registry.tryReserve();
-    if (slot === null) {
-      this.#endWith("server_busy", "The gateway is at its concurrent stream limit.");
-      return;
-    }
-    this.#slot = slot;
-
-    const authorization = await this.#deps.authorizer.authorize({ origin: this.#deps.origin ?? "", sessionId: config.sessionId });
+  async #admit(config: StreamConfigureMessage, credential: string | undefined): Promise<void> {
+    // Authorize before taking a process slot, so unauthenticated clients never hold one.
+    const authorization = await this.#deps.authorizer.authorize({
+      origin: this.#deps.origin ?? "",
+      sessionId: config.sessionId,
+      credential,
+    });
     if (!authorization.ok) {
       this.#endWith(authorization.code, authorization.message);
       return;
@@ -257,6 +266,13 @@ export class StreamSession {
     if (authorization.lease.maxSessionMs !== undefined) {
       this.#maxSessionMs = Math.min(this.#maxSessionMs, authorization.lease.maxSessionMs);
     }
+
+    const slot = this.#deps.registry.tryReserve();
+    if (slot === null) {
+      this.#endWith("server_busy", "The gateway is at its concurrent stream limit.");
+      return;
+    }
+    this.#slot = slot;
 
     const timeline = new CaptureTimeline(config.sampleRateHz);
     let provider: SpeechProviderSession;

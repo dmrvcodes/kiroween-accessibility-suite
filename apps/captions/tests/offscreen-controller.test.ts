@@ -71,7 +71,7 @@ function harness(openGateway?: (options: GatewayOpenOptions) => Promise<GatewayC
   };
 }
 
-const command = { sessionId: "s1", streamId: "id", gatewayUrl: "ws://127.0.0.1:1/stream" } as const;
+const command = { sessionId: "s1", streamId: "id", gatewayUrl: "ws://127.0.0.1:1/stream", credential: "cred" } as const;
 
 const audioFrame = (seq: number, sampleCount = 160): Pcm16AudioFrame => ({
   type: "pcm16.frame",

@@ -29,6 +29,7 @@ function open(overrides: { timeoutMs?: number; signal?: AbortSignal } = {}) {
   const promise = openGatewayConnection({
     url: "ws://127.0.0.1:1/stream",
     sessionId: "s1",
+    credential: "stream-credential-test",
     format: { encoding: "pcm_s16le", sampleRateHz: 16_000, channels: 1 },
     timeoutMs: overrides.timeoutMs ?? 1000,
     signal: overrides.signal ?? new AbortController().signal,
@@ -86,6 +87,7 @@ describe("openGatewayConnection (C-4)", () => {
       sampleRateHz: 16_000,
       channels: 1,
       language: "en",
+      credential: "stream-credential-test",
     });
     c.socket.h.message(ready(0));
     const connection = await c.promise;

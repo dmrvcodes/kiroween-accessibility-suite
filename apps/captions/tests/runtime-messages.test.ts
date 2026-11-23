@@ -36,7 +36,7 @@ const valid: readonly (readonly [string, z.ZodType<unknown>, Readonly<Record<str
   [
     "offscreen command",
     offscreenCommandSchema,
-    { target: "offscreen", type: "offscreen.start", protocolVersion: 1, sessionId: "s1", streamId: "x", gatewayUrl: "ws://h" },
+    { target: "offscreen", type: "offscreen.start", protocolVersion: 1, sessionId: "s1", streamId: "x", gatewayUrl: "ws://h", credential: "c" },
   ],
   ["offscreen response", offscreenResponseSchema, { protocolVersion: 1, ok: true }],
   [

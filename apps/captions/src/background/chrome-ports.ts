@@ -16,12 +16,17 @@ import { CaptionsError } from "../session/session-state";
 
 const OFFSCREEN_PATH = "offscreen.html";
 
-export function createChromePorts(publish: (snapshot: SessionSnapshot) => void): CoordinatorPorts {
+export function createChromePorts(
+  publish: (snapshot: SessionSnapshot) => void,
+  access: Pick<CoordinatorPorts, "getCredential" | "credentialRejected">,
+): CoordinatorPorts {
   return {
     getStreamId,
     startOffscreen,
     stopOffscreen,
     publish,
+    getCredential: () => access.getCredential(),
+    credentialRejected: () => access.credentialRejected(),
     newSessionId: () => crypto.randomUUID(),
     report: (error) => reportError("background", error),
   };

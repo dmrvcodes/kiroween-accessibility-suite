@@ -2,8 +2,8 @@
  * Extension runtime protocol v1 (C-2, C-4).
  *
  * Boundaries
- * - Side panel -> service worker (named port): `session.start`, `session.stop`.
- * - Service worker -> side panel (same port): `session.snapshot`.
+ * - Side panel -> service worker (named port): `session.start`, `session.stop`, `access.submit`.
+ * - Service worker -> side panel (same port): `session.snapshot`, `access.snapshot`.
  * - Service worker -> offscreen document (`runtime.sendMessage` with response):
  *   `offscreen.start`, `offscreen.stop`, answered by an `OffscreenResponse`.
  * - Offscreen document -> service worker (`runtime.sendMessage`): `offscreen.transcript`,
@@ -16,6 +16,7 @@
  * service-worker restart.
  */
 import { z } from "zod";
+import { ACCESS_FAILURE_CODES, type AccessView } from "../access/access-state";
 import type { AudioGap } from "../audio/bounded-audio-queue";
 import type { CaptionFailure, SessionState } from "../session/session-state";
 import type { CaptionSegment, LiveTranscript } from "../transcript/live-transcript";
@@ -26,6 +27,8 @@ import {
   sessionIdSchema,
   timeRangeSchema,
   transcriptEventSchema,
+  MAX_ACCESS_CODE_LENGTH,
+  MAX_STREAM_CREDENTIAL_LENGTH,
   type ProtocolVersion,
 } from "@accessibility/core/speech-protocol";
 import { failureSchema, terminalReasonSchema } from "./common";
@@ -72,6 +75,12 @@ export const PANEL_PORT_NAME = "captions-panel" as const;
 export const panelCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.start"), protocolVersion: protocolVersionSchema, tabId: tabIdSchema }),
   z.object({ type: z.literal("session.stop"), protocolVersion: protocolVersionSchema, sessionId: sessionIdSchema }),
+  // The access code goes to the service worker once, is exchanged and is then dropped.
+  z.object({
+    type: z.literal("access.submit"),
+    protocolVersion: protocolVersionSchema,
+    accessCode: z.string().trim().min(1).max(MAX_ACCESS_CODE_LENGTH),
+  }),
 ]);
 export type PanelCommand = z.infer<typeof panelCommandSchema>;
 
@@ -85,17 +94,20 @@ export const snapshotSchema = z.object({
   transcript: liveTranscriptSchema,
 }) satisfies z.ZodType<SessionSnapshot>;
 
-export interface PanelEvent {
-  readonly type: "session.snapshot";
-  readonly protocolVersion: ProtocolVersion;
-  readonly snapshot: SessionSnapshot;
-}
+export const accessViewSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("none"), reason: z.enum(ACCESS_FAILURE_CODES).nullable() }),
+  z.object({ status: z.literal("exchanging") }),
+  z.object({ status: z.literal("ready"), expiresAt: z.number().int().positive() }),
+]) satisfies z.ZodType<AccessView>;
 
-export const panelEventSchema = z.object({
-  type: z.literal("session.snapshot"),
-  protocolVersion: protocolVersionSchema,
-  snapshot: snapshotSchema,
-}) satisfies z.ZodType<PanelEvent>;
+export type PanelEvent =
+  | { readonly type: "session.snapshot"; readonly protocolVersion: ProtocolVersion; readonly snapshot: SessionSnapshot }
+  | { readonly type: "access.snapshot"; readonly protocolVersion: ProtocolVersion; readonly access: AccessView };
+
+export const panelEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("session.snapshot"), protocolVersion: protocolVersionSchema, snapshot: snapshotSchema }),
+  z.object({ type: z.literal("access.snapshot"), protocolVersion: protocolVersionSchema, access: accessViewSchema }),
+]) satisfies z.ZodType<PanelEvent>;
 
 // ---- Service worker -> offscreen document ------------------------------------------------
 
@@ -107,6 +119,7 @@ export const offscreenCommandSchema = z.discriminatedUnion("type", [
     sessionId: sessionIdSchema,
     streamId: z.string().min(1),
     gatewayUrl: z.string().min(1),
+    credential: z.string().min(1).max(MAX_STREAM_CREDENTIAL_LENGTH),
   }),
   z.object({
     target: z.literal("offscreen"),

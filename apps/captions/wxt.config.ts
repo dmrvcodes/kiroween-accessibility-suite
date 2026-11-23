@@ -1,4 +1,5 @@
 import { defineConfig } from "wxt";
+import { GATEWAY_HOST_PERMISSION } from "./src/config";
 
 export default defineConfig({
   manifest: {
@@ -10,13 +11,17 @@ export default defineConfig({
     // getUserMedia() in the offscreen document (same origin and render process).
     minimum_chrome_version: "116",
     action: { default_title: "Open Captions" },
-    // Every permission is used by the task-1 vertical slice (see README "Permissions"):
+    // Every permission is used (see README "Permissions"):
     // - activeTab:  temporary access to the tab the user clicked the toolbar button on; this
-    //               invocation is what allows tabCapture for that tab. No host permissions.
+    //               invocation is what allows tabCapture for that tab.
     // - tabCapture: obtain a media stream ID for the selected tab's audio.
     // - offscreen:  create the hidden document that owns the MediaStream, AudioContext and socket.
     // - sidePanel:  show the captions UI (WXT also adds it for the sidepanel entrypoint).
-    // `storage` is intentionally absent until a task persists data (task 6/11).
-    permissions: ["activeTab", "tabCapture", "offscreen", "sidePanel"],
+    // - storage:    keep the short-lived stream credential in storage.session (in memory,
+    //               cleared when the browser quits). The access code itself is never stored.
+    permissions: ["activeTab", "tabCapture", "offscreen", "sidePanel", "storage"],
+    // Only the configured gateway origin (src/config.ts), so the service worker can POST the
+    // access-code exchange without CORS. The WebSocket stream does not need it.
+    host_permissions: [GATEWAY_HOST_PERMISSION],
   },
 });
