@@ -316,6 +316,7 @@ describe("cleanup (C-2, C-12)", () => {
     let closeCalls = 0;
     const provider: SpeechProvider = {
       name: "slow",
+      supports: () => ({ ok: true }),
       open: () => new Promise((resolve) => (finishOpen = resolve)),
     };
     const h = await gateway({ provider });

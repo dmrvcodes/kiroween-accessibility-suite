@@ -15,6 +15,7 @@
 import {
   ProviderUnavailableError,
   type ProviderAudioFrame,
+  type ProviderFailureReason,
   type SpeechProvider,
   type SpeechProviderEvent,
   type SpeechProviderListener,
@@ -39,6 +40,8 @@ export interface FakeProviderOptions {
   readonly closeAfterSeconds?: number;
   /** Reject `open` as if the provider were unreachable. */
   readonly unavailable?: boolean;
+  /** Failure reason reported with `unavailable` (default `network_error`). */
+  readonly unavailableReason?: ProviderFailureReason;
 }
 
 /** Observable counters for tests and local diagnostics. Never contains audio or text. */
@@ -66,8 +69,12 @@ export function createFakeSpeechProvider(options: FakeProviderOptions = {}): Fak
   return {
     name: "fake",
     sessions,
+    // Accepts every format the gateway negotiates: it only counts samples.
+    supports: () => ({ ok: true }),
     async open(config, listener) {
-      if (options.unavailable === true) throw new ProviderUnavailableError("Fake provider configured as unavailable.");
+      if (options.unavailable === true) {
+        throw new ProviderUnavailableError(options.unavailableReason ?? "network_error", "Fake provider configured as unavailable.");
+      }
       const stats: FakeSessionStats = { config, framesWritten: 0, samplesWritten: 0, closeCalls: 0, eventsEmitted: 0 };
       sessions.push(stats);
       return createFakeSession(config, listener, stats, { segmentSeconds, interimEverySeconds, phrases, options });
@@ -128,7 +135,7 @@ function createFakeSession(
       const { failAfterSeconds, closeAfterSeconds } = script.options;
       if (failAfterSeconds !== undefined && seconds >= failAfterSeconds) {
         terminal = true;
-        emit({ type: "error", kind: "failed", message: "Fake provider injected a mid-stream failure." });
+        emit({ type: "error", kind: "failed", reason: "injected", message: "Fake provider injected a mid-stream failure." });
         return;
       }
       if (closeAfterSeconds !== undefined && seconds >= closeAfterSeconds) {

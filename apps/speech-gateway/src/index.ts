@@ -2,6 +2,7 @@
  * Speech gateway entry point. `pnpm dev:gateway` runs this with the deterministic fake
  * provider (`SPEECH_PROVIDER=fake`, the default) on ws://127.0.0.1:8787/stream, admitting
  * streams with credentials exchanged at POST /v1/session-credentials.
+ * `SPEECH_PROVIDER=deepgram` with `DEEPGRAM_API_KEY` selects the Deepgram adapter.
  */
 import { CREDENTIAL_EXCHANGE_PATH } from "@accessibility/core/speech-protocol";
 import { createGatewayAccess } from "./auth/create-access";
@@ -13,7 +14,7 @@ import { buildServer, HEALTH_PATH, STREAM_PATH } from "./server";
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
   const access = createGatewayAccess(config, () => systemScheduler.now());
-  const provider = createSpeechProvider(config.provider);
+  const provider = createSpeechProvider(config, systemScheduler);
   const app = await buildServer({
     config,
     provider,
@@ -57,6 +58,9 @@ async function main(): Promise<void> {
   );
   if (access.mode === "grants" && config.access.accessCodeHashes.length === 0) {
     app.log.warn("no access codes configured: every credential exchange will be rejected (see README, hash-code)");
+  }
+  if (config.production && config.provider === "fake") {
+    app.log.warn("SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER=true: production gateway serves scripted captions, not speech recognition");
   }
   if (access.mode === "dev-allow-all") {
     app.log.warn("SPEECH_GATEWAY_DEV_ALLOW_ALL=true: streams are admitted without credentials (development only)");

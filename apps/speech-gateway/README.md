@@ -2,7 +2,7 @@
 
 WebSocket boundary between Captions and the configured speech-to-text provider. Provider keys stay on the server and are never shipped in a browser extension.
 
-Implementation is driven by `.kiro/specs/captions/` (Task 5: endpoints, negotiation, limits, fake provider; Task 6: access grants, credentials and quotas). The first real provider is Task 7.
+Implementation is driven by `.kiro/specs/captions/` (Task 5: endpoints, negotiation, limits, fake provider; Task 6: access grants, credentials and quotas; Task 7: the Deepgram provider adapter).
 
 ## Run locally
 
@@ -18,6 +18,22 @@ pnpm --filter @accessibility/speech-gateway start   # runs the bundle
 ```
 
 The development gateway uses the **deterministic fake provider**: every 2 s of received audio becomes one scripted caption segment, with interim revisions every 0.5 s. No speech recognition runs and no audio leaves the machine.
+
+## Speech providers
+
+| `SPEECH_PROVIDER` | Behavior |
+|-------------------|----------|
+| `fake` (default) | Deterministic scripted captions for development and tests. Refused when `NODE_ENV=production` unless `SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER=true`, which logs a warning at startup (for a judged demo without a provider account). |
+| `deepgram` | Deepgram live streaming (`wss://api.deepgram.com/v1/listen`). Requires `DEEPGRAM_API_KEY`. Audio leaves the gateway for Deepgram, so the Captions disclosure applies. |
+
+Deepgram adapter (`src/providers/deepgram/`):
+
+- **Format.** Accepts `pcm_s16le` mono at 8,000–48,000 Hz, sent as `encoding=linear16&sample_rate=<negotiated>&channels=1&language=en&interim_results=true&punctuate=true&smart_format=true&model=<DEEPGRAM_MODEL>`. Other rates end with `unsupported_sample_rate` during negotiation, before any credential, slot or upstream connection is used.
+- **Key.** Held in a `Secret` that serializes and inspects as `[redacted]`; it is revealed only into the upstream `Authorization: Token …` header. It never appears in URLs, logs, `/health` or messages to clients.
+- **Results.** A non-final `Results` revises the current gateway segment (`interim`); `is_final: true` ends it (`final`) and the next result opens a new segment. Empty transcripts are dropped; an empty final after a shown interim is forwarded as an empty `final` so the client removes the provisional text. `start`/`duration` are seconds of received audio and are mapped to capture time by the same `CaptureTimeline` as the fake provider. `Metadata`, `UtteranceEnd`, `SpeechStarted` and unknown types are ignored.
+- **Failures.** Every message is validated with Zod. Malformed messages, `Error` messages, abnormal closes, send failures and upstream back-pressure (1 MiB unsent) end the stream with `provider_error`. A refused upgrade (401/403 `auth_rejected`, 402 `payment_required`, 429 `rate_limited`, 5xx `provider_server_error`, other `request_rejected`), network errors and a 10 s open timeout end it with `provider_unavailable`; a normal provider close also ends it with `provider_unavailable`. Only the reason code is logged; provider bodies, close reasons and descriptions are discarded.
+- **Silence and close.** `KeepAlive` is sent after 3 s without audio (Deepgram closes after 10 s). Ending a stream sends `CloseStream`, waits up to 1.5 s for the server to flush and close, then terminates the socket; the socket is released once. Results flushed after `CloseStream` are discarded because the client stream has already ended.
+- **Not verified live:** no Deepgram key was available during development. The adapter is tested only against the documented message shapes through a fake transport.
 
 ## Endpoints
 
@@ -67,7 +83,10 @@ Messages larger than the protocol maximum (1 MiB) are cut off by the WebSocket l
 |----------|---------|-------|
 | `SPEECH_GATEWAY_HOST` | `127.0.0.1` | Loopback by default. |
 | `SPEECH_GATEWAY_PORT` | `8787` | |
-| `SPEECH_PROVIDER` | `fake` | Only `fake` exists until Task 7. |
+| `SPEECH_PROVIDER` | `fake` | `fake` or `deepgram`; see [Speech providers](#speech-providers). |
+| `SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER` | `false` | `true` lets `NODE_ENV=production` run the fake provider. |
+| `DEEPGRAM_API_KEY` | empty | Required only for `deepgram`. Never logged or sent to clients. |
+| `DEEPGRAM_MODEL` | `nova-3` | Deepgram model name. |
 | `SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS` | empty | Comma-separated extension IDs. Empty allows any well-formed `chrome-extension://` origin, **only when `NODE_ENV` is not `production`**; production refuses to start without IDs. Web origins and missing origins are always rejected. |
 | `SPEECH_GATEWAY_MAX_FRAME_BYTES` | `65536` | At most 1 MiB. |
 | `SPEECH_GATEWAY_MAX_SESSION_SECONDS` | `1800` | Wall clock and received audio per stream. |
@@ -113,5 +132,7 @@ src/
   cli/hash-code.ts    `pnpm --filter @accessibility/speech-gateway hash-code`
   protocol/           origin policy, configure negotiation, frame validation
   sessions/           StreamSession lifecycle, slots, capture-time mapping, transcript normalization, scheduler
-  providers/          SpeechProvider port, deterministic fake provider, provider factory
+  providers/          SpeechProvider port, deterministic fake provider, provider factory,
+                      deepgram/ (adapter, message validation, upstream socket port)
+  secret.ts           redacting holder for the provider key
 ```

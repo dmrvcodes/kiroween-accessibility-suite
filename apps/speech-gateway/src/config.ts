@@ -6,8 +6,17 @@ import { MAX_GATEWAY_MESSAGE_BYTES } from "@accessibility/core/speech-protocol";
 import { z } from "zod";
 import { parseAccessCodeHash } from "./auth/access-code-hash";
 import type { GrantPolicy } from "./auth/grant-store";
+import { DEEPGRAM_DEFAULT_MODEL } from "./providers/deepgram/deepgram-provider";
+import { Secret } from "./secret";
 
-export type ProviderName = "fake";
+export type ProviderName = "fake" | "deepgram";
+
+/** Deepgram settings; present only when `SPEECH_PROVIDER=deepgram`. */
+export interface DeepgramSettings {
+  /** Redacted when serialized or logged; only the adapter calls `reveal()`. */
+  readonly apiKey: Secret;
+  readonly model: string;
+}
 
 export interface GatewayLimits {
   /** Largest accepted PCM payload per `audio.frame`; at most the protocol maximum. */
@@ -52,6 +61,7 @@ export interface GatewayConfig {
   readonly port: number;
   readonly production: boolean;
   readonly provider: ProviderName;
+  readonly deepgram: DeepgramSettings | null;
   /**
    * Allowed Chrome/Edge extension IDs. Empty means "any well-formed extension origin", which
    * is accepted only outside production.
@@ -93,7 +103,11 @@ const envSchema = z
     NODE_ENV: z.string().optional(),
     SPEECH_GATEWAY_HOST: z.string().min(1).default("127.0.0.1"),
     SPEECH_GATEWAY_PORT: z.coerce.number().int().min(0).max(65_535).default(8787),
-    SPEECH_PROVIDER: z.enum(["fake"]).default("fake"),
+    SPEECH_PROVIDER: z.enum(["fake", "deepgram"]).default("fake"),
+    // Validated for presence and shape only; issue messages never include the value.
+    DEEPGRAM_API_KEY: z.string().regex(/^\S{20,512}$/, { message: "must be a Deepgram API key" }).optional(),
+    DEEPGRAM_MODEL: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/).default(DEEPGRAM_DEFAULT_MODEL),
+    SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER: z.enum(["true", "false"]).default("false"),
     SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS: z
       .string()
       .default("")
@@ -137,7 +151,17 @@ const envSchema = z
         message: "is required when NODE_ENV=production",
       });
     }
+    if (env.SPEECH_PROVIDER === "deepgram" && env.DEEPGRAM_API_KEY === undefined) {
+      ctx.addIssue({ code: "custom", path: ["DEEPGRAM_API_KEY"], message: "is required when SPEECH_PROVIDER=deepgram" });
+    }
     if (env.NODE_ENV === "production") {
+      if (env.SPEECH_PROVIDER === "fake" && env.SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER !== "true") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["SPEECH_PROVIDER"],
+          message: "fake is not allowed when NODE_ENV=production unless SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER=true",
+        });
+      }
       if (env.SPEECH_GATEWAY_DEV_ALLOW_ALL === "true") {
         ctx.addIssue({ code: "custom", path: ["SPEECH_GATEWAY_DEV_ALLOW_ALL"], message: "is not allowed when NODE_ENV=production" });
       }
@@ -170,6 +194,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): G
     port: value.SPEECH_GATEWAY_PORT,
     production: value.NODE_ENV === "production",
     provider: value.SPEECH_PROVIDER,
+    deepgram:
+      value.SPEECH_PROVIDER === "deepgram" && value.DEEPGRAM_API_KEY !== undefined
+        ? { apiKey: new Secret(value.DEEPGRAM_API_KEY), model: value.DEEPGRAM_MODEL }
+        : null,
     allowedExtensionIds: value.SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS,
     limits: {
       ...DEFAULT_LIMITS,

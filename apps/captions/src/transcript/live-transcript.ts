@@ -56,9 +56,8 @@ export function reduceTranscript(state: LiveTranscript, event: TranscriptEvent):
     };
   }
 
-  return {
-    ...state,
-    interim: state.interim.filter((s) => s.segmentId !== event.segmentId),
-    finals: [...state.finals, segment],
-  };
+  const interim = state.interim.filter((s) => s.segmentId !== event.segmentId);
+  // An empty final retracts the provisional text of its segment; it is not a finalized segment.
+  if (event.text.trim() === "") return interim.length === state.interim.length ? state : { ...state, interim };
+  return { ...state, interim, finals: [...state.finals, segment] };
 }

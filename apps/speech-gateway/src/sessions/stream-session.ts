@@ -28,7 +28,12 @@ import type { StreamAuthorizer, StreamLease } from "../auth/stream-authorizer";
 import type { GatewayLimits } from "../config";
 import { AudioFrameValidator } from "../protocol/frame-validator";
 import { negotiateConfigure } from "../protocol/negotiation";
-import type { SpeechProvider, SpeechProviderEvent, SpeechProviderSession } from "../providers/speech-provider";
+import {
+  ProviderUnavailableError,
+  type SpeechProvider,
+  type SpeechProviderEvent,
+  type SpeechProviderSession,
+} from "../providers/speech-provider";
 import { CaptureTimeline } from "./capture-timeline";
 import type { CancelTimer, Scheduler } from "./scheduler";
 import type { SessionRegistry, SessionSlot } from "./session-registry";
@@ -236,6 +241,13 @@ export class StreamSession {
       this.#endWith(negotiation.reason.code, negotiation.reason.message);
       return;
     }
+    // The provider's format check runs before any credential, slot or upstream connection is used.
+    const { encoding, sampleRateHz, channels, language } = negotiation.config;
+    const support = this.#deps.provider.supports({ encoding, sampleRateHz, channels, language });
+    if (!support.ok) {
+      this.#endWith(support.code, support.message);
+      return;
+    }
     this.#phase = "opening";
     // The credential is used once for admission and not kept on the session.
     const { credential, ...config } = negotiation.config;
@@ -282,7 +294,9 @@ export class StreamSession {
         (event) => this.#onProviderEvent(event),
       );
     } catch (cause: unknown) {
-      this.#deps.logger.warn({ error: cause instanceof Error ? cause.name : "unknown" }, "provider open failed");
+      // The reason is a fixed code (e.g. auth_rejected); the error message is not logged.
+      const reason = cause instanceof ProviderUnavailableError ? cause.reason : "unknown";
+      this.#deps.logger.warn({ error: cause instanceof Error ? cause.name : "unknown", reason }, "provider open failed");
       this.#endWith("provider_unavailable", "The speech provider is unavailable.");
       return;
     }
@@ -353,6 +367,7 @@ export class StreamSession {
         return;
       }
       case "error":
+        this.#deps.logger.warn({ kind: event.kind, reason: event.reason }, "provider stream failed");
         this.#endWith(
           event.kind === "unavailable" ? "provider_unavailable" : "provider_error",
           event.kind === "unavailable" ? "The speech provider is unavailable." : "The speech provider failed.",

@@ -17,6 +17,7 @@ describe("loadConfig (C-3, C-12)", () => {
       port: 8787,
       production: false,
       provider: "fake",
+      deepgram: null,
       allowedExtensionIds: [],
       limits: DEFAULT_LIMITS,
       access: DEFAULT_ACCESS,
@@ -43,7 +44,10 @@ describe("loadConfig (C-3, C-12)", () => {
       SPEECH_GATEWAY_ACCESS_CODE_HASHES: wellFormedHash,
       SPEECH_GATEWAY_CREDENTIAL_SECRET: "s".repeat(32),
     };
-    expect(() => loadConfig(production)).not.toThrow();
+    // Production refuses the scripted fake provider unless it is explicitly allowed.
+    expect(() => loadConfig(production)).toThrow(/SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER/);
+    expect(() => loadConfig({ ...production, SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER: "true" })).not.toThrow();
+    expect(loadConfig({ ...production, SPEECH_PROVIDER: "deepgram", DEEPGRAM_API_KEY: "k".repeat(40) }).provider).toBe("deepgram");
     expect(() => loadConfig({ SPEECH_PROVIDER: "secret-provider-value" })).toThrow(/SPEECH_PROVIDER/);
     try {
       loadConfig({ SPEECH_PROVIDER: "secret-provider-value" });

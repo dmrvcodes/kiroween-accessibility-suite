@@ -75,6 +75,8 @@ export interface HarnessOptions {
   readonly limits?: Partial<GatewayLimits>;
   readonly allowedExtensionIds?: readonly string[];
   readonly provider?: SpeechProvider;
+  /** Shares one fake clock between the gateway and a provider built by the test. */
+  readonly scheduler?: FakeScheduler;
   readonly fake?: FakeProviderOptions;
   readonly authorizer?: StreamAuthorizer;
   /** Runs the real grants mode with this access configuration (merged over the defaults). */
@@ -87,11 +89,12 @@ export async function startGateway(options: HarnessOptions = {}): Promise<Harnes
     port: 0,
     production: false,
     provider: "fake",
+    deepgram: null,
     allowedExtensionIds: options.allowedExtensionIds ?? [],
     limits: { ...DEFAULT_LIMITS, ...options.limits },
     access: { ...DEFAULT_ACCESS, ...options.access },
   };
-  const scheduler = new FakeScheduler();
+  const scheduler = options.scheduler ?? new FakeScheduler();
   const access = options.access === undefined ? null : createGatewayAccess(config, () => scheduler.now());
   const provider = options.provider ?? createFakeSpeechProvider(options.fake);
   const sessions: StreamSession[] = [];

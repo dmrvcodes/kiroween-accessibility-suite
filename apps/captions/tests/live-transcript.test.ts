@@ -37,6 +37,13 @@ describe("reduceTranscript (C-4)", () => {
     expect(reduceTranscript(t, ev("interim", "1", 9, "Reverted"))).toBe(t);
   });
 
+  it("treats an empty final as a retraction of provisional text, not a finalized segment", () => {
+    let t = reduceTranscript(newTranscript("s"), ev("interim", "1", 0, "uh"));
+    t = reduceTranscript(t, ev("final", "1", 1, ""));
+    expect(t.interim).toEqual([]);
+    expect(t.finals).toEqual([]);
+  });
+
   it("ignores events from another session", () => {
     const t = newTranscript("new");
     expect(reduceTranscript(t, ev("interim", "1", 0, "old", "old"))).toBe(t);

@@ -190,6 +190,7 @@ describe("access configuration", () => {
       port: 0,
       production: true,
       provider: "fake",
+      deepgram: null,
       allowedExtensionIds: [],
       limits: DEFAULT_LIMITS,
       access: { ...DEFAULT_ACCESS, mode: "dev-allow-all" },
