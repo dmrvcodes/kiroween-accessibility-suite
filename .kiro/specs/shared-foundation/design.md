@@ -120,11 +120,18 @@ Zod schemas are the runtime source of truth at boundaries. Derive TypeScript typ
 Each application constructs a Dexie database with its own name and the following version-1 tables:
 
 - `documents`: primary key `id`, indexes `updatedAt` and `title`;
-- `bookmarks`: primary key `id`, compound lookup `[documentId+blockId]`;
+- `bookmarks`: primary key `id`, index `documentId`, compound lookup `[documentId+blockId]`;
 - `preferences`: primary key `profileId` with one `default` record;
 - `metadata`: migration and import bookkeeping.
 
 Repositories expose domain values and typed errors. Import uses one Dexie transaction spanning all affected tables. Validate the full payload and reference integrity before starting the transaction.
+
+Implementation (`packages/browser/src/storage/`): `createApplicationDatabase(name)` accepts only `kiroween-reader` or `kiroween-captions` and throws a `TypeError` otherwise. `createApplicationStorage(name)` composes the document, bookmark and preference repositories and `importBundle` (`dexie-bundle-importer.ts`). Every method returns a `Result` whose error is a core `DomainError`, a `PersistenceError` or a `StorageQuotaError` (`QuotaExceededError`, including one wrapped by Dexie). The thrown cause is attached as a non-enumerable property, so it never serializes. Records are rebuilt from allowlisted fields on write and validated with the core validators on read. A damaged record is returned as an error, not skipped.
+
+- Documents: `put`, `get`, `list` (`updatedAt` descending) and `remove`, which deletes the document's bookmarks in the same transaction. When `put` saves a version that no longer contains a bookmarked block, it deletes those bookmarks in the same transaction and returns their IDs in `removedBookmarkIds`, so the caller can report the loss.
+- Bookmarks: `put` checks the stored document and block inside the write transaction. `listByDocument` and `listByBlock` order results by `createdAt`, then `id`. `remove` deletes by ID.
+- Preferences: `get` returns the core defaults when nothing is saved. `save` and `update` are validated, and an invalid change leaves the saved profile unchanged.
+- Import: the bundle is validated again with `validateTransferBundle`. Inside one transaction over all four tables, the importer rejects a bookmark ID already used by another document's bookmark (`ValidationError` at `["bookmarks", i, "id"]`) before its first write. It then writes the document, removes local bookmarks the imported version cannot resolve, writes the bundle bookmarks and optional preferences, and records a `last-import` metadata entry containing only IDs and timestamps.
 
 ## Search
 
