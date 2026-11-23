@@ -2,13 +2,15 @@
  * Captions side panel (C-1, C-6, C-11 subset for task 1).
  *
  * Screen-reader behavior
- * - Session status: polite `role="status"`.
- * - Failures: `role="alert"` container that is always in the DOM.
+ * - Session status: polite `role="status"` (shared `StatusMessage`).
+ * - Failures: `role="alert"` container that is always in the DOM (shared `ErrorMessage`).
+ * - Consent: shared `CheckboxField`, which links its error through `aria-describedby`.
  * - Final captions: `role="log"` (polite) announces each newly finalized segment once.
  * - Provisional captions: outside any live region (`aria-live="off"`), so revisions are not announced.
  * Focus is never moved by updates. Start/Stop use `aria-disabled` instead of `disabled`
  * so a focused button keeps focus when the session state changes.
  */
+import { CheckboxField, ErrorMessage, StatusMessage } from "@accessibility/ui";
 import { useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { SessionSnapshot } from "../protocol/runtime-messages";
 import { canStart, statusText, stoppableSessionId, terminalNotice } from "./session-view";
@@ -58,8 +60,6 @@ export function CaptionsApp({ snapshot, onStart, onStop }: CaptionsAppProps): Re
     if (stopSessionId !== null) onStop(stopSessionId);
   };
 
-  const consentId = `${ids}-consent`;
-  const consentErrorId = `${ids}-consent-error`;
 
   return (
     <main>
@@ -86,32 +86,23 @@ export function CaptionsApp({ snapshot, onStart, onStop }: CaptionsAppProps): Re
 
       <section aria-labelledby={`${ids}-session`}>
         <h2 id={`${ids}-session`}>Session</h2>
-        <p role="status" className="status">
+        <StatusMessage>
           <strong>Status: </strong>
           {state === null ? "Connecting to Captions." : statusText(state)}
-        </p>
+        </StatusMessage>
 
         <form onSubmit={handleStart} noValidate>
-          <div className="field">
-            <input
-              ref={consentRef}
-              id={consentId}
-              type="checkbox"
-              checked={consented}
-              aria-invalid={consentError && !consented}
-              aria-describedby={consentError && !consented ? consentErrorId : undefined}
-              onChange={(event) => {
-                setConsented(event.currentTarget.checked);
-                if (event.currentTarget.checked) setConsentError(false);
-              }}
-            />
-            <label htmlFor={consentId}>I understand that this tab's audio will be sent to the caption gateway.</label>
-          </div>
-          {consentError && !consented ? (
-            <p id={consentErrorId} className="field-error">
-              Select the checkbox above to confirm, then choose Start captions.
-            </p>
-          ) : null}
+          <CheckboxField
+            ref={consentRef}
+            id={`${ids}-consent`}
+            label="I understand that this tab's audio will be sent to the caption gateway."
+            checked={consented}
+            error={consentError && !consented ? "Select the checkbox above to confirm, then choose Start captions." : null}
+            onChange={(event) => {
+              setConsented(event.currentTarget.checked);
+              if (event.currentTarget.checked) setConsentError(false);
+            }}
+          />
 
           <div className="controls" role="group" aria-label="Capture controls">
             <button type="submit" aria-disabled={!startAllowed}>
@@ -123,9 +114,7 @@ export function CaptionsApp({ snapshot, onStart, onStop }: CaptionsAppProps): Re
           </div>
         </form>
 
-        <div role="alert" className={errorText === null ? "alert alert-empty" : "alert"}>
-          {errorText === null ? null : <p>{errorText}</p>}
-        </div>
+        <ErrorMessage message={errorText} />
         {infoText === null ? null : <p className="info">{infoText}</p>}
       </section>
 

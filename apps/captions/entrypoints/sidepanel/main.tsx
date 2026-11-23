@@ -4,6 +4,8 @@ import { CaptionsApp } from "../../src/captions/captions-app";
 import { getSelectedTabId, PanelConnection } from "../../src/captions/panel-connection";
 import { mergeSnapshot } from "../../src/captions/session-view";
 import type { SessionSnapshot } from "../../src/protocol/runtime-messages";
+import "@accessibility/ui/tokens.css";
+import "@accessibility/ui/primitives.css";
 import "./style.css";
 
 function Root(): ReactElement {

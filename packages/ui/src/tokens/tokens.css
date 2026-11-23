@@ -1,0 +1,120 @@
+/*
+ * Shared accessible design tokens (SF-7). Import once per extension page:
+ *   import "@accessibility/ui/tokens.css";
+ *
+ * - Relative units only, so text reflows at 200–400% browser zoom.
+ * - Themes follow the core `Theme` values through `data-theme` (default: light).
+ * - `--a11y-font-scale` and `--a11y-line-height` come from core preferences through
+ *   `preferencesToStyle`; the derived size tokens are declared on every `[data-theme]`
+ *   element so a scale set on a nested container takes effect there.
+ * - Motion is reduced for `prefers-reduced-motion: reduce` and for `data-reduce-motion="true"`.
+ *
+ * Every colour pair used for text, controls and focus is checked by
+ * `src/tokens/contrast.test.ts`, which parses this file. Ratios are listed in that test.
+ */
+:root {
+  --a11y-font-scale: 1;
+  --a11y-line-height: 1.5;
+}
+:root,
+[data-theme] {
+  --a11y-font-family: system-ui, sans-serif;
+  --a11y-font-size-sm: calc(0.875rem * var(--a11y-font-scale));
+  --a11y-font-size-md: calc(1rem * var(--a11y-font-scale));
+  --a11y-font-size-lg: calc(1.125rem * var(--a11y-font-scale));
+  --a11y-font-size-xl: calc(1.25rem * var(--a11y-font-scale));
+  --a11y-font-size-2xl: calc(1.5rem * var(--a11y-font-scale));
+
+  --a11y-space-1: 0.25rem;
+  --a11y-space-2: 0.5rem;
+  --a11y-space-3: 0.75rem;
+  --a11y-space-4: 1rem;
+  --a11y-space-5: 1.25rem;
+  --a11y-space-6: 1.5rem;
+
+  --a11y-radius: 0.375rem;
+  --a11y-border-width: 0.125rem;
+  --a11y-target-size: 2.75rem;
+  --a11y-focus-width: 0.1875rem;
+  --a11y-focus-offset: 0.125rem;
+  --a11y-motion-duration: 150ms;
+}
+
+/* Light (default). */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --a11y-color-fg: #1a1a1a;
+  --a11y-color-bg: #ffffff;
+  --a11y-color-muted: #4d4d4d;
+  --a11y-color-border: #4d4d4d;
+  --a11y-color-accent: #0b57d0;
+  --a11y-color-on-accent: #ffffff;
+  --a11y-color-status-bg: #eef3fc;
+  --a11y-color-error-fg: #8c1d18;
+  --a11y-color-error-bg: #fdecea;
+  --a11y-color-disabled-bg: #f1f1f1;
+  --a11y-color-focus: #0b57d0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --a11y-color-fg: #f1f1f1;
+  --a11y-color-bg: #121212;
+  --a11y-color-muted: #bdbdbd;
+  --a11y-color-border: #bdbdbd;
+  --a11y-color-accent: #8ab4f8;
+  --a11y-color-on-accent: #0b1d3a;
+  --a11y-color-status-bg: #1b2a41;
+  --a11y-color-error-fg: #ffb4ab;
+  --a11y-color-error-bg: #3b1210;
+  --a11y-color-disabled-bg: #2a2a2a;
+  --a11y-color-focus: #8ab4f8;
+}
+
+[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --a11y-color-fg: #ffffff;
+  --a11y-color-bg: #000000;
+  --a11y-color-muted: #e6e6e6;
+  --a11y-color-border: #ffffff;
+  --a11y-color-accent: #ffff00;
+  --a11y-color-on-accent: #000000;
+  --a11y-color-status-bg: #000000;
+  --a11y-color-error-fg: #ffffff;
+  --a11y-color-error-bg: #5c0000;
+  --a11y-color-disabled-bg: #000000;
+  --a11y-color-focus: #ffff00;
+}
+
+/* A visible focus ring at least as strong as the browser default (≥ 3:1 on every theme surface). */
+:focus-visible {
+  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
+  outline-offset: var(--a11y-focus-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme] {
+    --a11y-motion-duration: 0s;
+  }
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-reduce-motion="true"] {
+  --a11y-motion-duration: 0s;
+}
+[data-reduce-motion="true"],
+[data-reduce-motion="true"] *,
+[data-reduce-motion="true"] *::before,
+[data-reduce-motion="true"] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}

@@ -1,0 +1,64 @@
+/* Styles for @accessibility/ui primitives. Requires tokens.css. Relative units only. */
+.a11y-status {
+  margin: 0 0 var(--a11y-space-2);
+  padding: var(--a11y-space-2) var(--a11y-space-3);
+  border-left: calc(var(--a11y-border-width) * 2) solid var(--a11y-color-accent);
+  background: var(--a11y-color-status-bg);
+  color: var(--a11y-color-fg);
+}
+/* Never hide the live region itself (display: none would stop announcements). */
+
+/* The alert container stays mounted; only a present message draws a box. */
+.a11y-alert__message {
+  margin: var(--a11y-space-2) 0;
+  padding: var(--a11y-space-2) var(--a11y-space-3);
+  color: var(--a11y-color-error-fg);
+  background: var(--a11y-color-error-bg);
+  border: var(--a11y-border-width) solid var(--a11y-color-error-fg);
+  border-radius: var(--a11y-radius);
+  overflow-wrap: anywhere;
+}
+
+.a11y-field {
+  margin: var(--a11y-space-2) 0;
+}
+.a11y-field > label {
+  display: block;
+  font-weight: 600;
+}
+.a11y-field__row {
+  display: flex;
+  gap: var(--a11y-space-2);
+  align-items: flex-start;
+}
+.a11y-field__row > input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+  flex: none;
+}
+.a11y-field > input,
+.a11y-field > select {
+  font: inherit;
+  max-width: 100%;
+  min-height: var(--a11y-target-size);
+  padding: var(--a11y-space-1) var(--a11y-space-2);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-bg);
+  border: var(--a11y-border-width) solid var(--a11y-color-border);
+  border-radius: var(--a11y-radius);
+}
+.a11y-field__description {
+  margin: 0 0 var(--a11y-space-2);
+  color: var(--a11y-color-muted);
+}
+.a11y-field__error {
+  margin: 0 0 var(--a11y-space-2);
+  color: var(--a11y-color-error-fg);
+  font-weight: 600;
+}
+/* Invalid state is not colour-only: the error text is shown and the border thickens. */
+.a11y-field [aria-invalid="true"] {
+  border-width: calc(var(--a11y-border-width) * 2);
+  border-color: var(--a11y-color-error-fg);
+}
