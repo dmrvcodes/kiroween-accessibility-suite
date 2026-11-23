@@ -9,17 +9,20 @@
  * the stream can no longer be trusted. A version mismatch fails with `protocol_mismatch`;
  * every other violation with `socket_failed`.
  */
-import { parseMessage, PROTOCOL_VERSION } from "../protocol/common";
-import type { Pcm16AudioFrame, Pcm16Format } from "../audio/audio-frame";
 import {
+  createSequenceGuard,
   gatewayServerMessageSchema,
+  parseMessage,
+  PROTOCOL_VERSION,
   type AudioFrameHeader,
+  type ClientStreamEndMessage,
   type GatewayEndReason,
+  type Pcm16Format,
   type StreamConfigureMessage,
-} from "../protocol/gateway-messages";
-import { createSequenceGuard } from "../protocol/sequence-guard";
+  type TranscriptEvent,
+} from "@accessibility/core/speech-protocol";
+import type { Pcm16AudioFrame } from "../audio/audio-frame";
 import { CaptionsError } from "../session/session-state";
-import type { TranscriptEvent } from "../transcript/live-transcript";
 
 export interface SocketHandlers {
   open(): void;
@@ -122,8 +125,24 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       },
       close() {
         if (phase === "closed") return;
+        const wasReady = phase === "ready";
         phase = "closed";
         clearTimer();
+        if (wasReady) {
+          // Typed, deliberate end so the gateway can tell Stop from a lost connection.
+          const end: ClientStreamEndMessage = {
+            type: "stream.end",
+            protocolVersion: PROTOCOL_VERSION,
+            sessionId: options.sessionId,
+            reason: { code: "client_stop" },
+          };
+          try {
+            socket.send(JSON.stringify(end));
+          } catch (cause: unknown) {
+            // The socket is closed next either way; record why the typed end was not delivered.
+            console.error("Gateway stream.end send failed", cause instanceof Error ? cause.name : cause);
+          }
+        }
         closeSocket();
       },
     };

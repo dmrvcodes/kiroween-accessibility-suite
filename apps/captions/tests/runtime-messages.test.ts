@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
-import { parseMessage, terminalReasonSchema } from "../src/protocol/common";
-import { gatewayClientMessageSchema, gatewayServerMessageSchema } from "../src/protocol/gateway-messages";
+import { gatewayClientMessageSchema, gatewayServerMessageSchema, parseMessage } from "@accessibility/core/speech-protocol";
+import { terminalReasonSchema } from "../src/protocol/common";
 import {
   offscreenCommandSchema,
   offscreenEventSchema,

@@ -3,7 +3,7 @@
  * touches `tabs`, `tabCapture`, `offscreen` and offscreen messaging.
  */
 import { browser } from "wxt/browser";
-import { parseMessage, PROTOCOL_VERSION } from "../protocol/common";
+import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import {
   offscreenResponseSchema,
   type OffscreenCommand,

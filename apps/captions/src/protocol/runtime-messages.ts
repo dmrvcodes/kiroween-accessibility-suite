@@ -20,16 +20,15 @@ import type { AudioGap } from "../audio/bounded-audio-queue";
 import type { CaptionFailure, SessionState } from "../session/session-state";
 import type { CaptionSegment, LiveTranscript } from "../transcript/live-transcript";
 import {
-  failureSchema,
   protocolVersionSchema,
   segmentIdSchema,
   sequenceSchema,
   sessionIdSchema,
-  terminalReasonSchema,
   timeRangeSchema,
   transcriptEventSchema,
   type ProtocolVersion,
-} from "./common";
+} from "@accessibility/core/speech-protocol";
+import { failureSchema, terminalReasonSchema } from "./common";
 
 const tabIdSchema = z.number().int().nonnegative();
 

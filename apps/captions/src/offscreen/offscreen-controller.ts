@@ -7,10 +7,9 @@
  * A Stop that races with Start aborts the pending gateway connection, waits for the start
  * attempt to settle and resolves only after everything the attempt opened is released.
  */
-import { PROTOCOL_VERSION } from "../protocol/common";
+import { createSequenceCounter, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import { BoundedAudioQueue, type AudioQueueLimits } from "../audio/bounded-audio-queue";
 import type { OffscreenEvent, OffscreenEventBody, OffscreenResult } from "../protocol/runtime-messages";
-import { createSequenceCounter } from "../protocol/sequence-guard";
 import { CaptionsError, type CaptionFailure } from "../session/session-state";
 import type { GatewayConnection, GatewayConnectionOptions } from "./gateway-connection";
 import type { TabAudio, TabAudioHandlers } from "./tab-audio";

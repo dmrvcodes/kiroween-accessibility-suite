@@ -1,25 +1,26 @@
 /**
- * Gateway WebSocket protocol v1 (C-3, C-4, C-12). One socket carries exactly one session.
+ * Gateway WebSocket protocol v1 (C-3, C-4, C-5, C-12). One socket carries exactly one session.
+ * Shared by the Captions offscreen client and `apps/speech-gateway`; neither forks it.
  *
  * Client -> gateway
  * 1. `stream.configure` (text) once, right after the socket opens.
  * 2. After `stream.ready`, each audio chunk is sent as an `audio.frame` text header followed
  *    immediately by exactly one binary message of `byteLength` bytes. Header `seq` values
- *    start at 0 and increase by 1 per frame; the gateway rejects a binary message without a
- *    pending header, a size mismatch, and a duplicate or decreasing `seq`.
+ *    increase per frame (gaps allowed after client-side loss); the gateway rejects a binary
+ *    message without a pending header, a size mismatch, a duplicate or decreasing `seq`, and
+ *    capture timing that overlaps an accepted frame.
+ * 3. Optionally `stream.end` (text) as a typed, deliberate end before the client closes.
  *
  * Gateway -> client (text only)
  * - `stream.ready`, `transcript`, `stream.end`. Each carries `seq`, starting at 0 and
  *   increasing per message of the session. `stream.end` is the typed terminal message the
- *   gateway sends before it closes the socket.
+ *   gateway sends before it closes the socket for any rejection or limit.
  *
- * Client rejection policy (see `gateway-connection.ts`): any gateway message that is not
- * accepted (malformed, unsupported version, other session, duplicate or out-of-order `seq`,
- * wrong phase) is never applied and fails the connection closed. A version mismatch becomes
- * `protocol_mismatch`; everything else becomes `socket_failed`.
+ * Client rejection policy (see the Captions `gateway-connection.ts`): any gateway message that
+ * is not accepted (malformed, unsupported version, other session, duplicate or out-of-order
+ * `seq`, wrong phase) is never applied and fails the connection closed.
  */
 import { z } from "zod";
-import { PCM16_BYTES_PER_SAMPLE, PCM16_CHANNELS, PCM16_ENCODING } from "../audio/audio-frame";
 import {
   protocolVersionSchema,
   sequenceSchema,
@@ -27,9 +28,12 @@ import {
   transcriptEventSchema,
   type ProtocolVersion,
 } from "./common";
+import { PCM16_BYTES_PER_SAMPLE, PCM16_CHANNELS, PCM16_ENCODING } from "./pcm16";
 
-/** Largest WebSocket message either peer accepts. */
+/** Largest WebSocket message either peer accepts. A gateway may configure a lower frame limit. */
 export const MAX_GATEWAY_MESSAGE_BYTES = 1024 * 1024;
+/** Highest sample rate the schema admits; a gateway narrows this to its supported range. */
+export const MAX_SCHEMA_SAMPLE_RATE_HZ = 384_000;
 
 // ---- Client -> gateway ------------------------------------------------------------------
 
@@ -53,17 +57,28 @@ export interface AudioFrameHeader {
   readonly sampleCount: number;
 }
 
-const configureMessageSchema = z.object({
+/** Typed reasons a client gives in `stream.end`. */
+export const CLIENT_END_CODES = ["client_stop"] as const;
+export type ClientEndCode = (typeof CLIENT_END_CODES)[number];
+
+export interface ClientStreamEndMessage {
+  readonly type: "stream.end";
+  readonly protocolVersion: ProtocolVersion;
+  readonly sessionId: string;
+  readonly reason: { readonly code: ClientEndCode };
+}
+
+export const streamConfigureMessageSchema = z.object({
   type: z.literal("stream.configure"),
   protocolVersion: protocolVersionSchema,
   sessionId: sessionIdSchema,
   encoding: z.literal(PCM16_ENCODING),
-  sampleRateHz: z.number().int().positive().max(384_000),
+  sampleRateHz: z.number().int().positive().max(MAX_SCHEMA_SAMPLE_RATE_HZ),
   channels: z.literal(PCM16_CHANNELS),
   language: z.literal("en"),
 }) satisfies z.ZodType<StreamConfigureMessage>;
 
-const audioFrameHeaderSchema = z
+export const audioFrameHeaderSchema = z
   .object({
     type: z.literal("audio.frame"),
     protocolVersion: protocolVersionSchema,
@@ -78,13 +93,25 @@ const audioFrameHeaderSchema = z
     path: ["byteLength"],
   }) satisfies z.ZodType<AudioFrameHeader>;
 
-export const gatewayClientMessageSchema = z.discriminatedUnion("type", [configureMessageSchema, audioFrameHeaderSchema]);
+export const clientStreamEndMessageSchema = z.object({
+  type: z.literal("stream.end"),
+  protocolVersion: protocolVersionSchema,
+  sessionId: sessionIdSchema,
+  reason: z.object({ code: z.enum(CLIENT_END_CODES) }),
+}) satisfies z.ZodType<ClientStreamEndMessage>;
+
+export const gatewayClientMessageSchema = z.discriminatedUnion("type", [
+  streamConfigureMessageSchema,
+  audioFrameHeaderSchema,
+  clientStreamEndMessageSchema,
+]);
 export type GatewayClientMessage = z.infer<typeof gatewayClientMessageSchema>;
 
 // ---- Gateway -> client ------------------------------------------------------------------
 
 /** Typed reasons a gateway gives in `stream.end` before closing. */
 export const GATEWAY_END_CODES = [
+  // Protocol violations (Task 2).
   "unsupported_version",
   "malformed_message",
   "invalid_configuration",
@@ -92,6 +119,18 @@ export const GATEWAY_END_CODES = [
   "stale_session",
   "bad_sequence",
   "frame_too_large",
+  // Negotiation and admission (Task 5).
+  "unsupported_encoding",
+  "unsupported_sample_rate",
+  "origin_not_allowed",
+  "unauthorized",
+  "server_busy",
+  // Limits and lifecycle (Task 5).
+  "idle_timeout",
+  "session_duration_exceeded",
+  "provider_unavailable",
+  "provider_error",
+  "server_shutdown",
 ] as const;
 export type GatewayEndCode = (typeof GATEWAY_END_CODES)[number];
 

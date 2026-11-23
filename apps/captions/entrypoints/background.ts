@@ -10,9 +10,10 @@
 import { browser, type Browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { createChromePorts } from "../src/background/chrome-ports";
-import { FAKE_GATEWAY_URL } from "../src/config";
+import { GATEWAY_STREAM_URL } from "../src/config";
 import { reportError } from "../src/diagnostics";
-import { isAddressedTo, parseMessage, PROTOCOL_VERSION } from "../src/protocol/common";
+import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
+import { isAddressedTo } from "../src/protocol/common";
 import {
   PANEL_PORT_NAME,
   offscreenEventSchema,
@@ -41,7 +42,7 @@ export default defineBackground(() => {
     createChromePorts((snapshot) => {
       for (const port of panels) send(port, snapshot);
     }),
-    FAKE_GATEWAY_URL,
+    GATEWAY_STREAM_URL,
   );
 
   browser.action.onClicked.addListener((tab) => {

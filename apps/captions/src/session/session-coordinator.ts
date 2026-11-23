@@ -13,7 +13,7 @@
  * Browser APIs are reached only through `CoordinatorPorts`, which keeps this class testable.
  */
 import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../protocol/runtime-messages";
-import { acceptSequence, INITIAL_SEQUENCE, type SequenceState } from "../protocol/sequence-guard";
+import { acceptSequence, INITIAL_SEQUENCE, type SequenceState } from "@accessibility/core/speech-protocol";
 import { EMPTY_TRANSCRIPT, newTranscript, reduceTranscript, type LiveTranscript } from "../transcript/live-transcript";
 import {
   CaptionsError,

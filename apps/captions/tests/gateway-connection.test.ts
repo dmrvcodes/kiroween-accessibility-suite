@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openGatewayConnection, type SocketHandlers, type SocketLike } from "../src/offscreen/gateway-connection";
-import { gatewayClientMessageSchema } from "../src/protocol/gateway-messages";
-import type { TranscriptEvent } from "../src/transcript/live-transcript";
+import { gatewayClientMessageSchema, type TranscriptEvent } from "@accessibility/core/speech-protocol";
 import type { Pcm16AudioFrame } from "../src/audio/audio-frame";
 
 class FakeSocket implements SocketLike {
@@ -96,6 +95,11 @@ describe("openGatewayConnection (C-4)", () => {
     connection.close();
     connection.close();
     expect(c.socket.closeCalls).toBe(1);
+    const sentText = c.socket.sent.filter((data): data is string => typeof data === "string").map((data) => JSON.parse(data));
+    expect(sentText.filter((message) => message.type === "stream.end")).toEqual([
+      { type: "stream.end", protocolVersion: 1, sessionId: "s1", reason: { code: "client_stop" } },
+    ]);
+    expect(gatewayClientMessageSchema.safeParse(sentText.at(-1)).success).toBe(true);
     c.socket.h.close();
     expect(c.closed).toEqual([]); // a deliberate close is not reported as a failure
   });

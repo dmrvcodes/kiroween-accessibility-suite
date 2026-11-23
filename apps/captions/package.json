@@ -8,8 +8,7 @@
     "build": "wxt build",
     "prepare": "wxt prepare",
     "typecheck": "wxt prepare && tsc --noEmit",
-    "test": "vitest run",
-    "fake-gateway": "node fake-gateway/server.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@accessibility/browser": "workspace:*",

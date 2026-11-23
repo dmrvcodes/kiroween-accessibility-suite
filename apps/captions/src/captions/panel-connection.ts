@@ -4,7 +4,7 @@
  * the *view* only; it never restarts capture.
  */
 import { browser, type Browser } from "wxt/browser";
-import { parseMessage, PROTOCOL_VERSION } from "../protocol/common";
+import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import { PANEL_PORT_NAME, panelEventSchema, type PanelCommand, type SessionSnapshot } from "../protocol/runtime-messages";
 
 /** A panel intent without the protocol envelope. */

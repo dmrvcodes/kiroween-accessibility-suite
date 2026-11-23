@@ -14,7 +14,8 @@ import { browserTabAudioDeps } from "../../src/offscreen/browser-adapters";
 import { createBrowserSocket, openGatewayConnection } from "../../src/offscreen/gateway-connection";
 import { OffscreenController } from "../../src/offscreen/offscreen-controller";
 import { openTabAudio } from "../../src/offscreen/tab-audio";
-import { isAddressedTo, parseMessage, PROTOCOL_VERSION } from "../../src/protocol/common";
+import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
+import { isAddressedTo } from "../../src/protocol/common";
 import {
   offscreenCommandSchema,
   type OffscreenEvent,

@@ -1,14 +1,8 @@
-/** PCM transport values shared by the AudioWorklet, queue and gateway client (C-2, C-5, C-12). */
+/** AudioWorklet frame contract (C-2, C-5, C-12). PCM transport values are shared with the gateway. */
+import { PCM16_BYTES_PER_SAMPLE } from "@accessibility/core/speech-protocol";
 
-export const PCM16_ENCODING = "pcm_s16le" as const;
-export const PCM16_CHANNELS = 1 as const;
-export const PCM16_BYTES_PER_SAMPLE = 2 as const;
-
-export interface Pcm16Format {
-  readonly encoding: typeof PCM16_ENCODING;
-  readonly sampleRateHz: number;
-  readonly channels: typeof PCM16_CHANNELS;
-}
+export { PCM16_BYTES_PER_SAMPLE, PCM16_CHANNELS, PCM16_ENCODING } from "@accessibility/core/speech-protocol";
+export type { Pcm16Format } from "@accessibility/core/speech-protocol";
 
 /** Relative capture timing is integer sample based, avoiding floating-point clock drift. */
 export interface Pcm16AudioFrame {

@@ -4,7 +4,7 @@ import {
   createSequenceCounter,
   createSequenceGuard,
   INITIAL_SEQUENCE,
-} from "../src/protocol/sequence-guard";
+} from "./sequence-guard";
 
 describe("acceptSequence (protocol v1)", () => {
   it("accepts any first seq, then only greater ones (gaps allowed)", () => {

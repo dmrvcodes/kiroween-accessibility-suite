@@ -4,29 +4,10 @@
  * Task 8 replaces this with the full property-tested reducer and persistence.
  * Nothing here is persisted; interim text is never durable.
  */
+import type { TimeRange, TranscriptEvent } from "@accessibility/core/speech-protocol";
 
-export interface TimeRange {
-  readonly startSeconds: number;
-  readonly endSeconds: number;
-}
-
-export type TranscriptEvent =
-  | {
-      readonly type: "interim";
-      readonly sessionId: string;
-      readonly segmentId: string;
-      readonly revision: number;
-      readonly text: string;
-      readonly range: TimeRange;
-    }
-  | {
-      readonly type: "final";
-      readonly sessionId: string;
-      readonly segmentId: string;
-      readonly revision: number;
-      readonly text: string;
-      readonly range: TimeRange;
-    };
+/** Transcript event types are part of the shared speech protocol. */
+export type { TimeRange, TranscriptEvent } from "@accessibility/core/speech-protocol";
 
 export interface CaptionSegment {
   readonly segmentId: string;
