@@ -1,6 +1,2 @@
-export interface AccessibilityPreferences {
-  readonly fontScale: number;
-  readonly lineHeight: number;
-  readonly theme: "light" | "dark" | "high-contrast";
-  readonly reduceMotion: boolean;
-}
+// The preference profile is a domain type owned by @accessibility/core; UI components consume it.
+export type { AccessibilityPreferences, Theme } from "@accessibility/core";

@@ -88,6 +88,12 @@ describe("portable transfer bundles (SF-2, SF-4, SF-6, SF-9, SF-10)", () => {
 
     expect(
       validateTransferBundle(
+        bundleFixture({ preferences: { fontScale: 5, lineHeight: 1.5, theme: "dark", reduceMotion: false } }),
+      ),
+    ).toMatchObject({ ok: false, error: { kind: "ValidationError", path: ["preferences", "fontScale"] } });
+
+    expect(
+      validateTransferBundle(
         bundleFixture({
           document: documentFixture({
             blocks: [
@@ -147,8 +153,23 @@ describe("portable transfer bundles (SF-2, SF-4, SF-6, SF-9, SF-10)", () => {
       duration: fc.integer({ min: 0, max: 600 }),
     });
 
+    const labelArbitrary = fc.option(fc.stringMatching(/^[A-Za-z0-9](?:[ A-Za-z0-9.-]{0,30}[A-Za-z0-9])?$/), { nil: undefined });
+    const preferencesArbitrary = fc.option(
+      fc.record({
+        fontScale: fc.double({ min: 0.8, max: 3, noNaN: true }),
+        lineHeight: fc.double({ min: 1, max: 3, noNaN: true }),
+        theme: fc.constantFrom<"light" | "dark" | "high-contrast">("light", "dark", "high-contrast"),
+        reduceMotion: fc.boolean(),
+      }),
+      { nil: undefined },
+    );
+
     fc.assert(
-      fc.property(fc.uniqueArray(blockArbitrary, { selector: (block) => block.id, minLength: 1, maxLength: 8 }), (blocks) => {
+      fc.property(
+        fc.uniqueArray(blockArbitrary, { selector: (block) => block.id, minLength: 1, maxLength: 8 }),
+        fc.array(fc.tuple(fc.nat(), labelArbitrary), { maxLength: 4 }),
+        preferencesArbitrary,
+        (blocks, bookmarkSeeds, preferences) => {
         const document: AccessibleDocument = {
           schemaVersion: 1,
           id: "generated-document",
@@ -167,22 +188,33 @@ describe("portable transfer bundles (SF-2, SF-4, SF-6, SF-9, SF-10)", () => {
             },
           })),
         };
+        const bookmarks: Bookmark[] = bookmarkSeeds.map(([seed, label], index) => ({
+          id: `bookmark-${index}`,
+          documentId: document.id,
+          blockId: document.blocks[seed % document.blocks.length]!.id,
+          createdAt: timestamp,
+          ...(label === undefined ? {} : { label }),
+        }));
         const exported = createTransferBundle({
           exportedAt: timestamp,
           sourceApp: "captions",
           document,
-          bookmarks: [{ id: "bookmark", documentId: document.id, blockId: document.blocks[0]!.id, createdAt: timestamp }],
+          bookmarks,
+          ...(preferences === undefined ? {} : { preferences }),
           resumeTarget: { blockId: document.blocks.at(-1)!.id },
         });
         expect(exported.ok).toBe(true);
         if (!exported.ok) return;
+        expect(exported.value.bookmarks).toEqual(bookmarks);
+        expect(exported.value.preferences).toEqual(preferences);
 
         const serialized = serializeTransferBundle(exported.value);
         expect(serialized.ok).toBe(true);
         if (!serialized.ok) return;
 
         expect(deserializeTransferBundle(serialized.value)).toEqual(exported);
-      }),
+        },
+      ),
       { numRuns: 100 },
     );
   });

@@ -84,6 +84,33 @@ Document invariants enforced by `documents/document.schema.ts`:
 
 Creation operations are `createDocument` and `updateDocument`. `updateDocument` keeps the document ID and `createdAt`, sets `updatedAt` from the clock, keeps explicit draft IDs and otherwise reuses the ID of the first unclaimed existing block with the same kind, normalized text and source reference. All other blocks receive generated IDs.
 
+### Bookmarks
+
+```ts
+interface Bookmark {
+  readonly id: string;
+  readonly documentId: string;
+  readonly blockId: string;
+  readonly createdAt: string; // ISO-8601 UTC
+  readonly label?: string;
+}
+```
+
+`bookmarks/bookmark.schema.ts` requires non-blank IDs, a `Z` UTC `createdAt`, rejects unknown fields and accepts a label only when it is already trimmed, non-blank and at most 200 code points. `createBookmark` trims the user label, takes its ID and time from the injected `IdGenerator` and `Clock`, and rejects a block that is not in the given document. `resolveBookmark(document, bookmark)` looks up the block by `documentId` and `blockId` only, so inserting or removing other blocks cannot change the result. A missing document or block is a `ReferenceIntegrityError` with path `["documentId"]` or `["blockId"]`; `validateBookmarkReferences` prefixes that path (for example `["bookmarks", 2, "blockId"]` in a bundle). Captions bookmarks only finalized transcript blocks; interim caption text is never a document block and cannot be bookmarked.
+
+### Accessibility preferences
+
+Schema-v1 profile in `preferences/preferences.schema.ts` (unknown fields rejected):
+
+| Field | Type | Allowed | Default |
+| --- | --- | --- | --- |
+| `fontScale` | number | finite, 0.8–3 inclusive | 1 |
+| `lineHeight` | unitless number | finite, 1–3 inclusive | 1.5 (WCAG 2.2 SC 1.4.12) |
+| `theme` | enum | `light`, `dark`, `high-contrast` | `light` |
+| `reduceMotion` | boolean | `true`, `false` | `false` |
+
+`reduceMotion` is an explicit opt-in; applications reduce motion when it is `true` or when the system reports `prefers-reduced-motion: reduce`. `updatePreferences(current, patch)` validates the patch and the merged profile and returns a `ValidationError` naming the offending field without changing `current`. App-specific settings such as Reader content width or Captions colours are not part of the shared v1 profile. `packages/ui` re-exports the core type instead of defining its own.
+
 ## Validation
 
 Zod schemas are the runtime source of truth at boundaries. Derive TypeScript types from schemas where doing so keeps the public model readable. Validation functions accept `unknown` and return a discriminated result or throw a typed domain error according to the calling layer's convention. Do not mix both conventions inside one module.

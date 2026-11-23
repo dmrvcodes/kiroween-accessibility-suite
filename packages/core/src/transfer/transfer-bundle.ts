@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { copyBookmark, validateBookmarkReferences } from "../bookmarks/bookmark";
 import { copyDocument } from "../documents/document";
 import {
   referenceIntegrityError,
@@ -7,6 +8,7 @@ import {
   validationError,
   type FieldPath,
 } from "../documents/document.errors";
+import { copyPreferences } from "../preferences/preferences";
 import { transferBundleSchema } from "./schemas";
 import type { ExportTransferBundleInput, ImportResult, TransferBundleV1, TransferResult } from "./types";
 
@@ -18,15 +20,7 @@ type ParsedTransferBundle = z.infer<typeof transferBundleSchema>;
  * cannot be copied into an export by accident.
  */
 export function createTransferBundle(input: ExportTransferBundleInput): TransferResult<TransferBundleV1> {
-  const bookmarks = input.bookmarks
-    .filter((bookmark) => bookmark.documentId === input.document.id)
-    .map((bookmark) => ({
-      id: bookmark.id,
-      documentId: bookmark.documentId,
-      blockId: bookmark.blockId,
-      createdAt: bookmark.createdAt,
-      ...(bookmark.label === undefined ? {} : { label: bookmark.label }),
-    }));
+  const bookmarks = input.bookmarks.filter((bookmark) => bookmark.documentId === input.document.id).map(copyBookmark);
 
   const candidate = {
     format: "kiroween-accessibility-bundle" as const,
@@ -35,16 +29,7 @@ export function createTransferBundle(input: ExportTransferBundleInput): Transfer
     sourceApp: input.sourceApp,
     document: copyDocument(input.document),
     bookmarks,
-    ...(input.preferences === undefined
-      ? {}
-      : {
-          preferences: {
-            fontScale: input.preferences.fontScale,
-            lineHeight: input.preferences.lineHeight,
-            theme: input.preferences.theme,
-            reduceMotion: input.preferences.reduceMotion,
-          },
-        }),
+    ...(input.preferences === undefined ? {} : { preferences: copyPreferences(input.preferences) }),
     ...(input.resumeTarget === undefined ? {} : { resumeTarget: { blockId: input.resumeTarget.blockId } }),
   };
 
@@ -90,17 +75,16 @@ export function validateTransferBundle(input: unknown): ImportResult {
 }
 
 function validateReferences(bundle: ParsedTransferBundle): ImportResult {
-  const blockIds = new Set(bundle.document.blocks.map((block) => block.id));
-
-  for (const [index, bookmark] of bundle.bookmarks.entries()) {
-    if (bookmark.documentId !== bundle.document.id) {
-      return referenceError(["bookmarks", index, "documentId"], "Bookmark must reference the exported document");
-    }
-    if (!blockIds.has(bookmark.blockId)) {
-      return referenceError(["bookmarks", index, "blockId"], "Bookmark references a missing document block");
-    }
+  const bookmarkReferences = validateBookmarkReferences(
+    copyDocument(bundle.document),
+    bundle.bookmarks.map(copyBookmark),
+    ["bookmarks"],
+  );
+  if (!bookmarkReferences.ok) {
+    return bookmarkReferences;
   }
 
+  const blockIds = new Set(bundle.document.blocks.map((block) => block.id));
   if (bundle.resumeTarget !== undefined && !blockIds.has(bundle.resumeTarget.blockId)) {
     return referenceError(["resumeTarget", "blockId"], "Resume target references a missing document block");
   }
@@ -115,23 +99,8 @@ function toTransferBundle(bundle: ParsedTransferBundle): TransferBundleV1 {
     exportedAt: bundle.exportedAt,
     sourceApp: bundle.sourceApp,
     document: copyDocument(bundle.document),
-    bookmarks: bundle.bookmarks.map((bookmark) => ({
-      id: bookmark.id,
-      documentId: bookmark.documentId,
-      blockId: bookmark.blockId,
-      createdAt: bookmark.createdAt,
-      ...(bookmark.label === undefined ? {} : { label: bookmark.label }),
-    })),
-    ...(bundle.preferences === undefined
-      ? {}
-      : {
-          preferences: {
-            fontScale: bundle.preferences.fontScale,
-            lineHeight: bundle.preferences.lineHeight,
-            theme: bundle.preferences.theme,
-            reduceMotion: bundle.preferences.reduceMotion,
-          },
-        }),
+    bookmarks: bundle.bookmarks.map(copyBookmark),
+    ...(bundle.preferences === undefined ? {} : { preferences: copyPreferences(bundle.preferences) }),
     ...(bundle.resumeTarget === undefined ? {} : { resumeTarget: { blockId: bundle.resumeTarget.blockId } }),
   };
 }

@@ -36,10 +36,40 @@ export type {
   ValidationError,
 } from "./documents/document.errors";
 export {
+  copyBookmark,
+  createBookmark,
+  resolveBookmark,
+  validateBookmark,
+  validateBookmarkReferences,
+} from "./bookmarks/bookmark";
+export type {
+  Bookmark,
+  BookmarkDependencies,
+  BookmarkError,
+  BookmarkResult,
+  CreateBookmarkInput,
+  ResolvedBookmark,
+} from "./bookmarks/bookmark";
+export { BOOKMARK_LABEL_MAX_LENGTH, bookmarkSchema } from "./bookmarks/bookmark.schema";
+export {
+  copyPreferences,
+  defaultPreferences,
+  updatePreferences,
+  validatePreferences,
+} from "./preferences/preferences";
+export type {
+  AccessibilityPreferences,
+  PreferencesPatch,
+  PreferencesResult,
+  Theme,
+} from "./preferences/preferences";
+export {
   accessibilityPreferencesSchema,
-  bookmarkSchema,
-  transferBundleSchema,
-} from "./transfer/schemas";
+  preferenceRanges,
+  preferencesPatchSchema,
+  themes,
+} from "./preferences/preferences.schema";
+export { transferBundleSchema } from "./transfer/schemas";
 export {
   createTransferBundle,
   deserializeTransferBundle,
@@ -47,9 +77,7 @@ export {
   validateTransferBundle,
 } from "./transfer/transfer-bundle";
 export type {
-  AccessibilityPreferences,
   AppId,
-  Bookmark,
   DocumentRepository,
   ExportTransferBundleInput,
   ImportResult,

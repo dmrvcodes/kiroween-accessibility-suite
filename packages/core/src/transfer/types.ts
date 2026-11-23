@@ -1,5 +1,7 @@
+import type { Bookmark } from "../bookmarks/bookmark";
 import type { AccessibleDocument } from "../documents/document";
 import type { DomainError, Result } from "../documents/document.errors";
+import type { AccessibilityPreferences } from "../preferences/preferences";
 
 export type { AccessibleDocument, DocumentBlock, SourceReference } from "../documents/document";
 export type {
@@ -9,22 +11,10 @@ export type {
   ValidationError,
 } from "../documents/document.errors";
 
+export type { Bookmark } from "../bookmarks/bookmark";
+export type { AccessibilityPreferences } from "../preferences/preferences";
+
 export type AppId = "reader" | "captions";
-
-export interface Bookmark {
-  readonly id: string;
-  readonly documentId: string;
-  readonly blockId: string;
-  readonly createdAt: string;
-  readonly label?: string;
-}
-
-export interface AccessibilityPreferences {
-  readonly fontScale: number;
-  readonly lineHeight: number;
-  readonly theme: "light" | "dark" | "high-contrast";
-  readonly reduceMotion: boolean;
-}
 
 export interface ResumeTarget {
   readonly blockId: string;

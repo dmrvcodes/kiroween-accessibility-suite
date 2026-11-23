@@ -12,7 +12,7 @@
   - Add injected clock and ID generator contracts for creation operations.
   - _Requirements: SF-1, SF-2_
 
-- [ ] 3. Implement bookmarks and preferences
+- [x] 3. Implement bookmarks and preferences
   - Add schemas and domain operations for bookmarks and accessibility preferences.
   - Validate bookmark reference integrity and preference ranges.
   - _Requirements: SF-4, SF-7_
@@ -74,3 +74,12 @@ Add dated notes here when evidence changes the design or task order.
 - Design deviation, documented in design.md: added the additive block kind `gap` (positive time range required) because Captions C-5/C-7/C-8 require explicit gaps in the shared document and export. Existing v1 documents remain valid. Tightened two Task 5 rules: timestamps were accepted with any offset and are now UTC-only, and source URLs were any scheme and are now http(s)-only. No persisted data predates this.
 - `Clock { now(): Date }` and `IdGenerator { next(): string }` ports drive `createDocument` and `updateDocument`. `updateDocument` keeps the document ID and `createdAt`, and keeps explicit draft IDs. A draft without an ID reuses the first unclaimed existing block ID with identical kind, normalized text and source. `packages/core/tsconfig.json` now uses `lib: ["ES2024"]`, so DOM globals fail type checking in core.
 - Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 20 tests: 4 transfer + 16 document, including 200-run properties for "created documents validate and round-trip through transfer losslessly" and "updates preserve retained unchanged block IDs"; browser 2; Captions 109), `pnpm build` 0, `git diff --check` 0.
+
+### 2026-11-23 — Task 3 complete
+
+- Bookmark and preference schemas moved out of `transfer/schemas.ts` into `packages/core/src/bookmarks/{bookmark.ts,bookmark.schema.ts}` and `packages/core/src/preferences/{preferences.ts,preferences.schema.ts}`. Transfer imports them and uses `copyBookmark`, `copyPreferences` and `validateBookmarkReferences`, so there is one definition of each. The resume-target schema stays in `transfer/schemas.ts` because it is a transfer-only concept.
+- Bookmarks: `validateBookmark`, `createBookmark` (injected `Clock`/`IdGenerator`, label trimmed), `resolveBookmark(document, bookmark)` and `validateBookmarkReferences(document, bookmarks, basePath)`. Labels must be trimmed, non-blank and at most 200 code points. A missing document or block is a `ReferenceIntegrityError` with path `["documentId"]` or `["blockId"]`, prefixed by the caller's base path. Transfer's error message for a bookmark on another document changed to "Bookmark references a missing document"; its path is unchanged.
+- Preferences: kept the existing field name `reduceMotion` (core, transfer and ui already agreed). Ranges: `fontScale` 0.8–3 (was 0.8–2 in Task 5; widened for low-vision large text, no persisted data predates this), `lineHeight` 1–3. Defaults: 1, 1.5, `light`, `false`. `updatePreferences` validates the patch and merged profile and returns a `ValidationError` naming the field without changing the current profile. Ranges and defaults are documented in design.md.
+- `packages/ui` now depends on `@accessibility/core` and re-exports `AccessibilityPreferences` and `Theme` instead of its own copy.
+- Known limitation from Task 2: `updateDocument` reuses IDs by content for drafts without an ID, so if two blocks have identical content and the earlier one is removed, a bookmark on the later block loses its ID: the surviving block takes the removed block's ID. The stability property therefore generates unique block texts; Captions avoids this by supplying explicit segment-derived IDs.
+- Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 46 tests in 4 files, including 200-run "bookmark resolution remains stable when unrelated blocks are inserted or removed", 300-run "preference update never yields an invalid profile", and the 100-run transfer round trip now generating labelled bookmarks and preferences; browser 2; Captions 109), `pnpm build` 0, `git diff --check` 0.

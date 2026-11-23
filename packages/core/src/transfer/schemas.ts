@@ -1,31 +1,10 @@
 import { z } from "zod";
-import {
-  documentSchema,
-  identifierSchema,
-  nonBlankTextSchema,
-  utcTimestampSchema,
-} from "../documents/document.schema";
+import { bookmarkSchema } from "../bookmarks/bookmark.schema";
+import { documentSchema, identifierSchema, utcTimestampSchema } from "../documents/document.schema";
+import { accessibilityPreferencesSchema } from "../preferences/preferences.schema";
 
-// Document, block and source schemas are owned by `documents/document.schema.ts`.
-
-export const bookmarkSchema = z
-  .object({
-    id: identifierSchema,
-    documentId: identifierSchema,
-    blockId: identifierSchema,
-    createdAt: utcTimestampSchema,
-    label: nonBlankTextSchema.optional(),
-  })
-  .strict();
-
-export const accessibilityPreferencesSchema = z
-  .object({
-    fontScale: z.number().finite().min(0.8).max(2),
-    lineHeight: z.number().finite().min(1).max(3),
-    theme: z.enum(["light", "dark", "high-contrast"]),
-    reduceMotion: z.boolean(),
-  })
-  .strict();
+// Document, bookmark and preference schemas are owned by their domain modules. The resume
+// target is a transfer-only concept and stays here.
 
 export const resumeTargetSchema = z.object({ blockId: identifierSchema }).strict();
 
