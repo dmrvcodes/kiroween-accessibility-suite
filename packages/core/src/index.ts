@@ -1,8 +1,43 @@
 export {
+  copyDocument,
+  createDocument,
+  updateDocument,
+  validateDocument,
+} from "./documents/document";
+export type {
+  AccessibleDocument,
+  BlockDraft,
+  BlockKind,
+  Clock,
+  CreateDocumentInput,
+  DocumentBlock,
+  DocumentDependencies,
+  IdGenerator,
+  SourceReference,
+  SourceType,
+  UpdateDocumentInput,
+} from "./documents/document";
+export {
+  blockKinds,
+  documentBlockSchema,
+  documentSchema,
+  normalizeText,
+  sourceReferenceSchema,
+  sourceTypes,
+} from "./documents/document.schema";
+export type {
+  DocumentError,
+  DocumentResult,
+  DomainError,
+  FieldPath,
+  ReferenceIntegrityError,
+  Result,
+  UnsupportedSchemaError,
+  ValidationError,
+} from "./documents/document.errors";
+export {
   accessibilityPreferencesSchema,
   bookmarkSchema,
-  documentSchema,
-  sourceReferenceSchema,
   transferBundleSchema,
 } from "./transfer/schemas";
 export {
@@ -13,19 +48,12 @@ export {
 } from "./transfer/transfer-bundle";
 export type {
   AccessibilityPreferences,
-  AccessibleDocument,
   AppId,
   Bookmark,
-  DocumentBlock,
   DocumentRepository,
-  DomainError,
   ExportTransferBundleInput,
   ImportResult,
-  ReferenceIntegrityError,
   ResumeTarget,
-  SourceReference,
   TransferBundleV1,
   TransferResult,
-  UnsupportedSchemaError,
-  ValidationError,
 } from "./transfer/types";

@@ -1,14 +1,15 @@
 import type { z } from "zod";
+import { copyDocument } from "../documents/document";
+import {
+  referenceIntegrityError,
+  toSafePath,
+  unsupportedSchemaError,
+  validationError,
+  type FieldPath,
+} from "../documents/document.errors";
 import { transferBundleSchema } from "./schemas";
-import type {
-  ExportTransferBundleInput,
-  ImportResult,
-  TransferBundleV1,
-  TransferResult,
-  ValidationError,
-} from "./types";
+import type { ExportTransferBundleInput, ImportResult, TransferBundleV1, TransferResult } from "./types";
 
-type PathSegment = string | number;
 type ParsedTransferBundle = z.infer<typeof transferBundleSchema>;
 
 /**
@@ -32,24 +33,7 @@ export function createTransferBundle(input: ExportTransferBundleInput): Transfer
     schemaVersion: 1 as const,
     exportedAt: input.exportedAt,
     sourceApp: input.sourceApp,
-    document: {
-      schemaVersion: 1 as const,
-      id: input.document.id,
-      title: input.document.title,
-      createdAt: input.document.createdAt,
-      updatedAt: input.document.updatedAt,
-      blocks: input.document.blocks.map((block) => ({
-        id: block.id,
-        kind: block.kind,
-        text: block.text,
-        source: {
-          sourceUrl: block.source.sourceUrl,
-          sourceType: block.source.sourceType,
-          ...(block.source.startSeconds === undefined ? {} : { startSeconds: block.source.startSeconds }),
-          ...(block.source.endSeconds === undefined ? {} : { endSeconds: block.source.endSeconds }),
-        },
-      })),
-    },
+    document: copyDocument(input.document),
     bookmarks,
     ...(input.preferences === undefined
       ? {}
@@ -90,15 +74,7 @@ export function deserializeTransferBundle(json: string): ImportResult {
 export function validateTransferBundle(input: unknown): ImportResult {
   const unsupportedSchema = findUnsupportedSchema(input);
   if (unsupportedSchema !== undefined) {
-    return {
-      ok: false,
-      error: {
-        kind: "UnsupportedSchemaError",
-        code: "unsupported_schema",
-        message: `Schema version ${unsupportedSchema} is not supported`,
-        schemaVersion: unsupportedSchema,
-      },
-    };
+    return { ok: false, error: unsupportedSchemaError(unsupportedSchema) };
   }
 
   const parsed = transferBundleSchema.safeParse(input);
@@ -138,24 +114,7 @@ function toTransferBundle(bundle: ParsedTransferBundle): TransferBundleV1 {
     schemaVersion: bundle.schemaVersion,
     exportedAt: bundle.exportedAt,
     sourceApp: bundle.sourceApp,
-    document: {
-      schemaVersion: bundle.document.schemaVersion,
-      id: bundle.document.id,
-      title: bundle.document.title,
-      createdAt: bundle.document.createdAt,
-      updatedAt: bundle.document.updatedAt,
-      blocks: bundle.document.blocks.map((block) => ({
-        id: block.id,
-        kind: block.kind,
-        text: block.text,
-        source: {
-          sourceUrl: block.source.sourceUrl,
-          sourceType: block.source.sourceType,
-          ...(block.source.startSeconds === undefined ? {} : { startSeconds: block.source.startSeconds }),
-          ...(block.source.endSeconds === undefined ? {} : { endSeconds: block.source.endSeconds }),
-        },
-      })),
-    },
+    document: copyDocument(bundle.document),
     bookmarks: bundle.bookmarks.map((bookmark) => ({
       id: bookmark.id,
       documentId: bookmark.documentId,
@@ -197,17 +156,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function validationError(path: readonly PathSegment[], message: string): ValidationError {
-  return { kind: "ValidationError", code: "validation_error", message, path };
-}
-
-function toSafePath(path: readonly PropertyKey[] | undefined): readonly PathSegment[] {
-  return path?.filter((segment): segment is PathSegment => typeof segment === "string" || typeof segment === "number") ?? [];
-}
-
-function referenceError(path: readonly PathSegment[], message: string): ImportResult {
-  return {
-    ok: false,
-    error: { kind: "ReferenceIntegrityError", code: "reference_integrity_error", message, path },
-  };
+function referenceError(path: FieldPath, message: string): ImportResult {
+  return { ok: false, error: referenceIntegrityError(path, message) };
 }

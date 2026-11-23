@@ -6,7 +6,7 @@
   - Ensure `pnpm typecheck` and `pnpm test` succeed from a clean checkout.
   - _Requirements: SF-2, SF-8_
 
-- [ ] 2. Implement versioned document schemas
+- [x] 2. Implement versioned document schemas
   - Add Zod schemas and exported types for documents, blocks and source references.
   - Validate unique block IDs, non-empty normalized text and valid media ranges.
   - Add injected clock and ID generator contracts for creation operations.
@@ -66,3 +66,11 @@ Add dated notes here when evidence changes the design or task order.
 - Clean checkout: Reader and Captions `typecheck` now run `wxt prepare && tsc --noEmit`, so the gitignored `.wxt/tsconfig.json` is regenerated even when install scripts were skipped or `.wxt` was deleted.
 - Tests: every project that holds or will hold tests has a Vitest `test` script (`--passWithNoTests` only for Reader, speech gateway and UI, which have no tests yet). `packages/browser` gains `fake-indexeddb` and `vitest` dev dependencies and a `vitest.config.ts` that loads `fake-indexeddb/auto`; `src/storage/indexeddb-environment.test.ts` proves IndexedDB is available and that two differently named databases do not see each other's records (SF-8 groundwork for Task 6). Dexie is deferred to Task 6.
 - Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 4, browser 2, Captions 109 tests), `pnpm build` 0, `git diff --check` 0. Clean clone in `/tmp` with the change applied: `pnpm install --frozen-lockfile` 0, then `.wxt` deleted, `pnpm typecheck` 0 and `pnpm test` 0 with the same counts.
+
+### 2026-11-23 — Task 2 complete
+
+- Canonical document, block and source-reference schemas, types and errors now live in `packages/core/src/documents/{document.ts,document.schema.ts,document.errors.ts}`. Transfer bundles import them (`transfer/schemas.ts`, `transfer/types.ts` re-exports, `copyDocument` replaces the two hand-written document copies in `transfer-bundle.ts`), so there is one source of truth. Bookmark, preference and resume-target schemas stay in `transfer/schemas.ts` until Task 3.
+- `validateDocument(unknown)` returns a discriminated result (`ValidationError` with safe field path, or `UnsupportedSchemaError`); the module never throws. Rules: non-blank IDs, unique block IDs, text/title non-empty after NFKC + whitespace collapse + trim (stored text is not rewritten), finite non-negative ranges with both bounds or none and `start <= end`, http(s)-only source URLs, `Z` UTC timestamps, unknown fields rejected.
+- Design deviation, documented in design.md: added the additive block kind `gap` (positive time range required) because Captions C-5/C-7/C-8 require explicit gaps in the shared document and export. Existing v1 documents remain valid. Tightened two Task 5 rules: timestamps were accepted with any offset and are now UTC-only, and source URLs were any scheme and are now http(s)-only. No persisted data predates this.
+- `Clock { now(): Date }` and `IdGenerator { next(): string }` ports drive `createDocument` and `updateDocument`. `updateDocument` keeps the document ID and `createdAt`, and keeps explicit draft IDs. A draft without an ID reuses the first unclaimed existing block ID with identical kind, normalized text and source. `packages/core/tsconfig.json` now uses `lib: ["ES2024"]`, so DOM globals fail type checking in core.
+- Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 20 tests: 4 transfer + 16 document, including 200-run properties for "created documents validate and round-trip through transfer losslessly" and "updates preserve retained unchanged block IDs"; browser 2; Captions 109), `pnpm build` 0, `git diff --check` 0.

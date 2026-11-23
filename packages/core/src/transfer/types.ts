@@ -1,27 +1,15 @@
+import type { AccessibleDocument } from "../documents/document";
+import type { DomainError, Result } from "../documents/document.errors";
+
+export type { AccessibleDocument, DocumentBlock, SourceReference } from "../documents/document";
+export type {
+  DomainError,
+  ReferenceIntegrityError,
+  UnsupportedSchemaError,
+  ValidationError,
+} from "../documents/document.errors";
+
 export type AppId = "reader" | "captions";
-
-export interface SourceReference {
-  readonly sourceUrl: string;
-  readonly sourceType: "web-page" | "media" | "transcript";
-  readonly startSeconds?: number;
-  readonly endSeconds?: number;
-}
-
-export interface DocumentBlock {
-  readonly id: string;
-  readonly kind: "heading" | "paragraph" | "list-item" | "quote" | "caption";
-  readonly text: string;
-  readonly source: SourceReference;
-}
-
-export interface AccessibleDocument {
-  readonly schemaVersion: 1;
-  readonly id: string;
-  readonly title: string;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-  readonly blocks: readonly DocumentBlock[];
-}
 
 export interface Bookmark {
   readonly id: string;
@@ -69,30 +57,7 @@ export interface DocumentRepository {
   delete(documentId: string): Promise<void>;
 }
 
-export interface ValidationError {
-  readonly kind: "ValidationError";
-  readonly code: "validation_error";
-  readonly message: string;
-  readonly path: readonly (string | number)[];
-}
-
-export interface UnsupportedSchemaError {
-  readonly kind: "UnsupportedSchemaError";
-  readonly code: "unsupported_schema";
-  readonly message: string;
-  readonly schemaVersion: number;
-}
-
-export interface ReferenceIntegrityError {
-  readonly kind: "ReferenceIntegrityError";
-  readonly code: "reference_integrity_error";
-  readonly message: string;
-  readonly path: readonly (string | number)[];
-}
-
-export type DomainError = ValidationError | UnsupportedSchemaError | ReferenceIntegrityError;
-
-export type TransferResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: DomainError };
+export type TransferResult<T> = Result<T, DomainError>;
 
 /** Parsed bundle is safe to hand to a persistence adapter for one atomic write. */
 export type ImportResult = TransferResult<TransferBundleV1>;

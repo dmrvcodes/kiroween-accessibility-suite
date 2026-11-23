@@ -56,7 +56,7 @@ interface AccessibleDocument {
 
 interface DocumentBlock {
   readonly id: string;
-  readonly kind: "heading" | "paragraph" | "list-item" | "quote" | "caption";
+  readonly kind: "heading" | "paragraph" | "list-item" | "quote" | "caption" | "gap";
   readonly text: string;
   readonly source: SourceReference;
 }
@@ -70,6 +70,19 @@ interface SourceReference {
 ```
 
 Use ISO-8601 UTC strings at serialization boundaries. Accept a `Clock` dependency in operations that create values so tests remain deterministic. Generate identifiers through an injected `IdGenerator`.
+
+`kind: "gap"` is an additive schema-v1 kind that records known missing source content, such as caption audio dropped by Captions (C-5, C-7, C-8). Its `text` is a human-readable description and its source must carry a positive time range. Consumers that do not special-case it can still render its text, so the distinction between captured and missing content survives export and Reader import.
+
+Document invariants enforced by `documents/document.schema.ts`:
+
+- block IDs and the document ID are non-blank and block IDs are unique within a document;
+- block text and title are non-empty after NFKC normalization, whitespace collapsing and trimming (stored text is not rewritten);
+- `startSeconds` and `endSeconds` are finite, non-negative, present together or not at all, and `startSeconds <= endSeconds`;
+- `sourceUrl` is an absolute `http` or `https` URL;
+- timestamps are ISO-8601 UTC with the `Z` designator;
+- unknown fields are rejected.
+
+Creation operations are `createDocument` and `updateDocument`. `updateDocument` keeps the document ID and `createdAt`, sets `updatedAt` from the clock, keeps explicit draft IDs and otherwise reuses the ID of the first unclaimed existing block with the same kind, normalized text and source reference. All other blocks receive generated IDs.
 
 ## Validation
 
