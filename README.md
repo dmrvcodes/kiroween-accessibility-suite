@@ -44,11 +44,13 @@ Reader and Captions remain separate applications and packages. They may share pa
 ## Useful commands
 
 ```bash
-pnpm typecheck       # Type-check every workspace that exposes the script
-pnpm test            # Run unit and property-based tests
+pnpm typecheck       # Run `tsc --noEmit` in every workspace project (fails if one lacks the script)
+pnpm test            # Run unit and property-based tests (Vitest) in every project with tests
 pnpm test:e2e        # Run browser scenarios after extension scaffolding exists
 pnpm build           # Build all applications and libraries
 ```
+
+Type checking is per project rather than through TypeScript project references: packages export TypeScript source, so each project checks its own sources and the shared sources it imports with strict settings (`tsconfig.base.json`, or the WXT-generated config for extensions). The WXT extensions run `wxt prepare` before `tsc` so their generated `.wxt/tsconfig.json` exists in a clean checkout. `packages/browser` tests run against an in-memory IndexedDB provided by `fake-indexeddb`.
 
 ## Submission constraints
 

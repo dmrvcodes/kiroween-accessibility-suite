@@ -8,9 +8,13 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
     "@accessibility/core": "workspace:*"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.8",
+    "vitest": "5.1.1"
   }
 }

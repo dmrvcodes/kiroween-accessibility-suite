@@ -1,6 +1,6 @@
 # Shared Foundation Tasks
 
-- [ ] 1. Establish workspace quality baseline
+- [x] 1. Establish workspace quality baseline
   - Add root and package TypeScript project references or an equivalent workspace type-check strategy.
   - Configure Vitest and fake IndexedDB for package tests.
   - Ensure `pnpm typecheck` and `pnpm test` succeed from a clean checkout.
@@ -59,3 +59,10 @@ Add dated notes here when evidence changes the design or task order.
 - Import validates JSON, schema versions, duplicate block IDs, finite ordered media ranges, bookmark references and `resumeTarget.blockId` before it exposes a bundle to any persistence adapter. Errors are safe, typed domain values with a field path; unsupported schema versions have a distinct error type.
 - A `resumeTarget` is intentionally portable: it contains only an included block ID. Reader can derive the optional media range from that document block after a valid import. Reader UI behavior and the future atomic IndexedDB write remain Tasks 6 and Reader 8.
 - Evidence: `pnpm typecheck`, `pnpm test` (core: 4 tests including 100 property-based round trips; Captions: 51 tests), `pnpm build`, and `git diff --check` passed. No import write occurs in this pure core slice, so Task 6 still owns transaction/rollback verification.
+
+### 2026-11-23 — Task 1 complete
+
+- Strategy: per-project `tsc --noEmit` run by root `pnpm typecheck` (`pnpm -r typecheck`, without `--if-present`, so a project that lacks the script fails the gate). TypeScript project references were not added: packages export `.ts` source, so each project already checks the shared sources it imports, and references would require emitting declarations for no current benefit. Documented in the root README.
+- Clean checkout: Reader and Captions `typecheck` now run `wxt prepare && tsc --noEmit`, so the gitignored `.wxt/tsconfig.json` is regenerated even when install scripts were skipped or `.wxt` was deleted.
+- Tests: every project that holds or will hold tests has a Vitest `test` script (`--passWithNoTests` only for Reader, speech gateway and UI, which have no tests yet). `packages/browser` gains `fake-indexeddb` and `vitest` dev dependencies and a `vitest.config.ts` that loads `fake-indexeddb/auto`; `src/storage/indexeddb-environment.test.ts` proves IndexedDB is available and that two differently named databases do not see each other's records (SF-8 groundwork for Task 6). Dexie is deferred to Task 6.
+- Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 4, browser 2, Captions 109 tests), `pnpm build` 0, `git diff --check` 0. Clean clone in `/tmp` with the change applied: `pnpm install --frozen-lockfile` 0, then `.wxt` deleted, `pnpm typecheck` 0 and `pnpm test` 0 with the same counts.

@@ -7,7 +7,8 @@
     "dev": "wxt",
     "build": "wxt build",
     "prepare": "wxt prepare",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@accessibility/browser": "workspace:*",
