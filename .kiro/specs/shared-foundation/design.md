@@ -21,26 +21,34 @@ packages/core/src/
   search/
     search-document.ts
   transfer/
-    transfer.schema.ts
-    export-document.ts
-    import-document.ts
+    schemas.ts
+    transfer-bundle.ts
+    types.ts
   index.ts
 
 packages/browser/src/
   storage/
+    application-storage.ts
+    database.ts
     dexie-document-repository.ts
     dexie-bookmark-repository.ts
     dexie-preference-repository.ts
-    database.ts
-  navigation/
-    source-navigator.ts
+    dexie-bundle-importer.ts
+    storage.errors.ts
   index.ts
 
 packages/ui/src/
   primitives/
+    fields.tsx
+    messages.tsx
+    primitives.css
   tokens/
+    tokens.css
+    preferences-style.ts
   index.ts
 ```
+
+`packages/browser/src/navigation/source-navigator.ts` is not part of the foundation build: no SF requirement needs it, and the verified media adapter belongs to Captions Task 12 (controlled media time mapping).
 
 ## Domain model
 
@@ -82,7 +90,7 @@ Document invariants enforced by `documents/document.schema.ts`:
 - timestamps are ISO-8601 UTC with the `Z` designator;
 - unknown fields are rejected.
 
-Creation operations are `createDocument` and `updateDocument`. `updateDocument` keeps the document ID and `createdAt`, sets `updatedAt` from the clock, keeps explicit draft IDs and otherwise reuses the ID of the first unclaimed existing block with the same kind, normalized text and source reference. All other blocks receive generated IDs.
+Creation operations are `createDocument` and `updateDocument`. `updateDocument` keeps the document ID and `createdAt`, sets `updatedAt` from the clock, keeps explicit draft IDs and otherwise reuses the ID of the first unclaimed existing block with the same kind, normalized text and source reference. All other blocks receive generated IDs. Known limitation: when two blocks have identical content and the earlier one is removed, a draft without an ID takes the removed block's ID, so a bookmark on the later block moves or is lost. Callers that need stable bookmarks on repeated text (Captions segments) must supply explicit block IDs.
 
 ### Bookmarks
 
@@ -154,10 +162,11 @@ interface TransferBundleV1 {
   readonly document: AccessibleDocument;
   readonly bookmarks: readonly Bookmark[];
   readonly preferences?: AccessibilityPreferences;
+  readonly resumeTarget?: { readonly blockId: string }; // must reference an included block (SF-10)
 }
 ```
 
-Export serializes a newly constructed allowlisted object. Never serialize an IndexedDB record wholesale. Import checks bundle schema, unique block IDs, bookmark references and time-range validity.
+Export serializes a newly constructed allowlisted object. Never serialize an IndexedDB record wholesale. Import checks bundle schema, unique block IDs, bookmark references, resume-target reference and time-range validity. The importer returns the validated `resumeTarget` without changing the document; Reader derives the block's time range from the document.
 
 ## Errors
 
@@ -169,7 +178,19 @@ Expose a discriminated error union:
 - `PersistenceError`
 - `StorageQuotaError`
 
-Each error contains a stable code and safe message. Adapters may attach a non-serialized cause for local diagnostics.
+Each error contains a stable code and safe message. Adapters may attach a non-serialized cause for local diagnostics. Schema issues become errors through `issueToValidationError` in `documents/document.errors.ts`; an unknown-field issue uses a fixed message because the schema library's message quotes the payload-controlled key name.
+## Accepted design deviations
+Each was accepted in the task noted and is reflected in the sections above.
+- Additive block kind `gap` with a required positive time range (Task 2), for Captions C-5, C-7 and C-8.
+- Timestamps are UTC with the `Z` designator only, and source URLs are `http`/`https` only (Task 2; Task 5 had accepted any offset and any scheme).
+- `fontScale` range widened from 0.8–2 to 0.8–3 for low-vision large text (Task 3); the preference field is `reduceMotion`.
+- `updateDocument` reuses IDs by content for drafts without an ID; see the known limitation under Domain model (Tasks 2–3).
+- `createApplicationDatabase` accepts only `kiroween-reader` and `kiroween-captions` (Task 6).
+- Document `put` and import delete local bookmarks the new version cannot resolve and return their IDs as `removedBookmarkIds` (Task 6); `bookmarks` has an extra `documentId` index.
+- Import overwrites the default preference profile when the bundle carries one (Task 6).
+- `packages/ui` display styling clamps out-of-range preference numbers; persistence still rejects them (Task 7).
+- Unknown-field validation messages are fixed text (Task 8).
+- `navigation/source-navigator.ts` is deferred to Captions Task 12 (Task 8).
 
 ## Testing strategy
 

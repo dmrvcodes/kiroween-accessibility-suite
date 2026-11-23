@@ -134,6 +134,30 @@ describe("portable transfer bundles (SF-2, SF-4, SF-6, SF-9, SF-10)", () => {
     });
   });
 
+  it("reports validation errors with a safe path and message that never echo payload values (SF-2, SF-9)", () => {
+    const secret = "SECRET-transcript-token";
+    const block = documentFixture().blocks[0]!;
+    const invalidInputs: unknown[] = [
+      { ...bundleFixture(), sourceApp: secret },
+      { ...bundleFixture(), exportedAt: secret },
+      bundleFixture({ document: documentFixture({ blocks: [{ ...block, kind: secret as "caption" }] }) }),
+      bundleFixture({ document: documentFixture({ blocks: [{ ...block, source: { ...block.source, sourceUrl: secret } }] }) }),
+      bundleFixture({ document: documentFixture({ blocks: [{ ...block, id: secret }, { ...block, id: secret, text: secret }] }) }),
+      bundleFixture({ resumeTarget: { blockId: secret } }),
+      bundleFixture({ bookmarks: [{ id: "b", documentId: "document-1", blockId: secret, createdAt: timestamp }] }),
+      { ...bundleFixture(), document: { ...documentFixture(), [secret]: secret } },
+    ];
+    for (const input of invalidInputs) {
+      const result = validateTransferBundle(input);
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.error.kind).not.toBe("UnsupportedSchemaError");
+      if (result.error.kind === "UnsupportedSchemaError") continue;
+      expect(result.error.path.every((part) => typeof part === "number" || /^[A-Za-z]+$/.test(part))).toBe(true);
+      expect(result.error.message.length).toBeGreaterThan(0);
+      expect(JSON.stringify(result.error)).not.toContain(secret);
+    }
+  });
   it("round-trips generated valid documents without losing identifiers, timestamps, sources, or resume targets", () => {
     const identifier = fc.stringMatching(/^[a-z][a-z0-9-]{0,15}$/);
     const text = fc.stringMatching(/^[A-Za-z0-9][ A-Za-z0-9.,!?-]{0,30}$/);

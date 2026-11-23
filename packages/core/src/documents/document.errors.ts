@@ -48,6 +48,23 @@ export function referenceIntegrityError(path: FieldPath, message: string): Refer
   return { kind: "ReferenceIntegrityError", code: "reference_integrity_error", message, path };
 }
 
+/** The subset of a schema issue needed to build a safe `ValidationError`. */
+export interface SchemaIssue {
+  readonly code?: string;
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+}
+/**
+ * Converts the first schema issue to a `ValidationError` with a safe path and message.
+ * Unknown-field messages would quote payload-controlled key names, so they use a fixed message.
+ */
+export function issueToValidationError(issue: SchemaIssue | undefined, fallback: string): ValidationError {
+  if (issue === undefined) {
+    return validationError([], fallback);
+  }
+  const message = issue.code === "unrecognized_keys" ? "The payload contains an unsupported field" : issue.message;
+  return validationError(toSafePath(issue.path), message);
+}
 /** Keeps only string and number segments so symbols never leak into a serialized error. */
 export function toSafePath(path: readonly PropertyKey[] | undefined): FieldPath {
   return path?.filter((segment): segment is string | number => typeof segment === "string" || typeof segment === "number") ?? [];

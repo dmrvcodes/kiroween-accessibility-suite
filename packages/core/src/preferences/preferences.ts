@@ -1,4 +1,4 @@
-import { toSafePath, validationError, type Result, type ValidationError } from "../documents/document.errors";
+import { issueToValidationError, type Result, type SchemaIssue, type ValidationError } from "../documents/document.errors";
 import {
   accessibilityPreferencesSchema,
   preferencesPatchSchema,
@@ -74,6 +74,6 @@ export function copyPreferences(preferences: AccessibilityPreferences | ParsedAc
   };
 }
 
-function toValidationError(issue: { readonly path: readonly PropertyKey[]; readonly message: string } | undefined, fallback: string) {
-  return validationError(toSafePath(issue?.path), issue?.message ?? fallback);
+function toValidationError(issue: SchemaIssue | undefined, fallback: string): ValidationError {
+  return issueToValidationError(issue, fallback);
 }

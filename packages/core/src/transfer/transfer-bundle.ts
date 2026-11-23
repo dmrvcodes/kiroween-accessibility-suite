@@ -2,8 +2,8 @@ import type { z } from "zod";
 import { copyBookmark, validateBookmarkReferences } from "../bookmarks/bookmark";
 import { copyDocument } from "../documents/document";
 import {
+  issueToValidationError,
   referenceIntegrityError,
-  toSafePath,
   unsupportedSchemaError,
   validationError,
   type FieldPath,
@@ -64,11 +64,7 @@ export function validateTransferBundle(input: unknown): ImportResult {
 
   const parsed = transferBundleSchema.safeParse(input);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return {
-      ok: false,
-      error: validationError(toSafePath(issue?.path), issue?.message ?? "The transfer bundle is invalid"),
-    };
+    return { ok: false, error: issueToValidationError(parsed.error.issues[0], "The transfer bundle is invalid") };
   }
 
   return validateReferences(parsed.data);

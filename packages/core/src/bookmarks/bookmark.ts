@@ -1,7 +1,7 @@
 import type { AccessibleDocument, DocumentBlock, DocumentDependencies } from "../documents/document";
 import {
+  issueToValidationError,
   referenceIntegrityError,
-  toSafePath,
   validationError,
   type FieldPath,
   type ReferenceIntegrityError,
@@ -50,8 +50,7 @@ export type BookmarkResult<T> = Result<T, BookmarkError>;
 export function validateBookmark(input: unknown): Result<Bookmark, ValidationError> {
   const parsed = bookmarkSchema.safeParse(input);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return { ok: false, error: validationError(toSafePath(issue?.path), issue?.message ?? "The bookmark is invalid") };
+    return { ok: false, error: issueToValidationError(parsed.error.issues[0], "The bookmark is invalid") };
   }
   return { ok: true, value: copyBookmark(parsed.data) };
 }

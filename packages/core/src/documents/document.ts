@@ -1,4 +1,4 @@
-import { unsupportedSchemaError, validationError, toSafePath, type DocumentResult } from "./document.errors";
+import { issueToValidationError, unsupportedSchemaError, validationError, type DocumentResult } from "./document.errors";
 import { blockKinds, documentSchema, normalizeText, sourceTypes, type ParsedAccessibleDocument } from "./document.schema";
 
 export type BlockKind = (typeof blockKinds)[number];
@@ -79,8 +79,7 @@ export function validateDocument(input: unknown): DocumentResult<AccessibleDocum
 
   const parsed = documentSchema.safeParse(input);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return { ok: false, error: validationError(toSafePath(issue?.path), issue?.message ?? "The document is invalid") };
+    return { ok: false, error: issueToValidationError(parsed.error.issues[0], "The document is invalid") };
   }
 
   return { ok: true, value: copyDocument(parsed.data) };
