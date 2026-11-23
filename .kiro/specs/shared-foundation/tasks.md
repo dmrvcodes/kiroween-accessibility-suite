@@ -17,7 +17,7 @@
   - Validate bookmark reference integrity and preference ranges.
   - _Requirements: SF-4, SF-7_
 
-- [ ] 4. Implement deterministic document search
+- [x] 4. Implement deterministic document search
   - Normalize query and document text.
   - Return ordered results with stable block references and bounded excerpts.
   - Add Unicode, empty-query and ordering tests.
@@ -83,3 +83,8 @@ Add dated notes here when evidence changes the design or task order.
 - `packages/ui` now depends on `@accessibility/core` and re-exports `AccessibilityPreferences` and `Theme` instead of its own copy.
 - Known limitation from Task 2: `updateDocument` reuses IDs by content for drafts without an ID, so if two blocks have identical content and the earlier one is removed, a bookmark on the later block loses its ID: the surviving block takes the removed block's ID. The stability property therefore generates unique block texts; Captions avoids this by supplying explicit segment-derived IDs.
 - Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 46 tests in 4 files, including 200-run "bookmark resolution remains stable when unrelated blocks are inserted or removed", 300-run "preference update never yields an invalid profile", and the 100-run transfer round trip now generating labelled bookmarks and preferences; browser 2; Captions 109), `pnpm build` 0, `git diff --check` 0.
+### 2026-11-23 — Task 4 complete
+- `packages/core/src/search/search-document.ts` adds `searchDocument(document, query, { includeGaps?, limit? })`, `normalizeSearchText` and `SEARCH_EXCERPT_MAX_LENGTH` (160), exported from the core index. Behaviour is documented in design.md "Search".
+- Normalization is per grapheme (`NFKC → toUpperCase → toLowerCase → NFKC`, whitespace collapsed like `normalizeText`). Per-grapheme folding keeps an exact map from normalized offsets back to original offsets, so ranges and excerpt highlights index the original block text. Fallback: when the query covers only part of a grapheme that folds to several characters (`"f"` inside `"ﬁ"`), the whole grapheme is the range and overlapping ranges merge. Case folding is locale-independent; Turkish dotted/dotless i and accent-insensitive search are not supported.
+- Decisions: gap blocks are excluded by default (`includeGaps: true` opts in, for Captions recovery views); occurrences are non-overlapping left to right; hits include `kind` and the block's `timeRange` when present; `truncated` means another matching block exists beyond `limit`; an invalid `limit` is a programmer error (`RangeError`). The excerpt contains only original text, and the view draws the ellipsis from `truncatedStart`/`truncatedEnd`.
+- Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 66 tests in 5 files, 20 new in `search/search-document.test.ts`, including four 300-run properties: document order and completeness, range search form equals the query, grapheme-aligned containment fallback over arbitrary Unicode, and case/NFC/NFD/NFKD/full-width query variants give identical results; browser 2; Captions 109), `pnpm build` 0, `git diff --check` 0. The empty-query test passes a document whose `blocks` getter throws, which shows that no scan happens.

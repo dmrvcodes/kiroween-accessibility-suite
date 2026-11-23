@@ -129,6 +129,12 @@ Repositories expose domain values and typed errors. Import uses one Dexie transa
 ## Search
 
 MVP search is an in-memory pure function over one document. Normalize both query and text with Unicode NFKC and locale-independent lowercasing. Return block ID, block index, match ranges and a bounded text excerpt. Preserve document order.
+`search/search-document.ts` exports `searchDocument(document, query, { includeGaps?, limit? })` and `normalizeSearchText`:
+- Comparison form: each grapheme (`Intl.Segmenter`, locale `und`) becomes `NFKC → toUpperCase → toLowerCase → NFKC`, which also folds `ß` to `ss` and final sigma to `σ`; whitespace runs collapse to one space and edge whitespace is dropped, as in `normalizeText`. No locale-specific rules (Turkish `İ` folds to `i̇`) and no accent-insensitive matching.
+- A query empty in that form returns `{ query: "", hits: [], truncated: false }` without reading `document.blocks`.
+- Occurrences are found left to right without overlap (`"aaa"`/`"aa"` gives one match). Ranges are half-open UTF-16 offsets into the original block text. Each occurrence maps to the smallest run of whole original graphemes that contains it. When a grapheme folds to several characters and the query covers only part of it (`"f"` in `"ﬁ"`), the whole grapheme is highlighted and overlapping expanded ranges merge; otherwise the range's comparison form equals the query.
+- Each hit carries `blockId`, `blockIndex`, `kind`, sorted ranges, `timeRange` when the source has one, and an excerpt of at most `SEARCH_EXCERPT_MAX_LENGTH` (160) UTF-16 code units of original text centred on the first match. The excerpt is snapped inward to grapheme boundaries (or a code point boundary for a single over-long grapheme), edge-trimmed, and reports `truncatedStart`/`truncatedEnd` so views add the ellipsis, plus highlights relative to the excerpt.
+- Gap blocks describe missing audio rather than captured text and are excluded unless `includeGaps` is true. `limit` must be a positive integer (otherwise `RangeError`); `truncated` is true when another matching block exists beyond it.
 
 ## Portable transfer format
 

@@ -69,6 +69,15 @@ export {
   preferencesPatchSchema,
   themes,
 } from "./preferences/preferences.schema";
+export { SEARCH_EXCERPT_MAX_LENGTH, normalizeSearchText, searchDocument } from "./search/search-document";
+export type {
+  BlockSearchHit,
+  DocumentSearchResult,
+  SearchExcerpt,
+  SearchOptions,
+  SearchRange,
+  SearchTimeRange,
+} from "./search/search-document";
 export { transferBundleSchema } from "./transfer/schemas";
 export {
   createTransferBundle,
