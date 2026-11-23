@@ -54,11 +54,11 @@ describe("session view (C-1, C-6)", () => {
   it("keeps the last stopped view when a restarted service worker reports an empty state", () => {
     const failed: SessionSnapshot = {
       state: { phase: "stopped", reason: { kind: "error", failure: { code: "socket_failed", diagnostic: "" } } },
-      transcript: { sessionId: "s", interim: [], finals: [] },
+      transcript: { sessionId: "s", interim: [], entries: [], omittedEntryCount: 0 },
     };
-    const fresh: SessionSnapshot = { state: { phase: "stopped", reason: null }, transcript: { sessionId: null, interim: [], finals: [] } };
+    const fresh: SessionSnapshot = { state: { phase: "stopped", reason: null }, transcript: { sessionId: null, interim: [], entries: [], omittedEntryCount: 0 } };
     expect(mergeSnapshot(failed, fresh)).toBe(failed);
-    const active: SessionSnapshot = { state: { phase: "requesting", sessionId: "t", tabId: 1 }, transcript: { sessionId: "t", interim: [], finals: [] } };
+    const active: SessionSnapshot = { state: { phase: "requesting", sessionId: "t", tabId: 1 }, transcript: { sessionId: "t", interim: [], entries: [], omittedEntryCount: 0 } };
     expect(mergeSnapshot(failed, active)).toBe(active);
   });
 });

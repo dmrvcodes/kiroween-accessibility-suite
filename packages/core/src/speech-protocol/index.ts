@@ -11,8 +11,18 @@ export {
   sessionIdSchema,
   timeRangeSchema,
   transcriptEventSchema,
+  transcriptGapEventSchema,
+  TRANSCRIPT_GAP_REASONS,
 } from "./common";
-export type { MessageRejection, ParseResult, ProtocolVersion, TimeRange, TranscriptEvent } from "./common";
+export type {
+  MessageRejection,
+  ParseResult,
+  ProtocolVersion,
+  TimeRange,
+  TranscriptEvent,
+  TranscriptGapEvent,
+  TranscriptGapReason,
+} from "./common";
 export { PCM16_BYTES_PER_SAMPLE, PCM16_CHANNELS, PCM16_ENCODING } from "./pcm16";
 export type { Pcm16Format } from "./pcm16";
 export {

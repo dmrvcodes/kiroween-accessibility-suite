@@ -49,7 +49,7 @@
   - Keep provider credentials and provider-specific payloads server-side.
   - _Requirements: C-3, C-4, C-5, C-12_
 
-- [ ] 8. Implement deterministic transcript reduction
+- [x] 8. Implement deterministic transcript reduction
   - Replace provisional text only with newer revisions.
   - Finalize each segment once and ignore duplicate or older events.
   - Convert finalized segments and explicit gaps into shared document blocks.
@@ -449,3 +449,28 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - The built bundle with `SPEECH_PROVIDER=deepgram` and a fake key answered `/health` with `"provider":"deepgram"`; the key did not appear in its log. `NODE_ENV=production` with the fake provider refused to start with the `SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER` message.
 
 **Not verified:** any live Deepgram session (latency, actual result cadence, close codes, `Token` auth, rates other than 16 kHz); the real `ws` socket factory against a server (only the injected fake transport is tested); the extension against a Deepgram-backed gateway in Chrome/Edge.
+
+### 2026-11-23 — Task 8 deterministic transcript reduction
+
+**Scope:** the property-tested transcript reducer, explicit gaps and conversion to shared document blocks (C-4, C-5, C-7). Not included: reconnect gaps (Task 10), persistence and search (Task 11), media-time mapping (Task 12), export (Task 13). No browser run was performed.
+
+**Reducer (`apps/captions/src/transcript/transcript-reducer.ts`, replaces `live-transcript.ts`)**
+- Pure and browser-free. State belongs to one session; events of another session are ignored, so segments are keyed by `(sessionId, segmentId)`. `reduceTranscript(state, input)` returns `{state, outcome}` with `applied`, `ignored` (`other_session | stale_revision | duplicate | after_final | empty_gap`) or `conflict`. An ignored event returns the same state object.
+- Interim: replaces the shown revision only when its revision is newer; an equal revision is a duplicate. A final with a revision older than the shown interim is ignored.
+- Final: terminal. Removes the segment's provisional text and records the segment as closed. An empty (after NFKC/whitespace normalization) final is kept as the Task 7 retraction: it removes provisional text, closes the segment and creates no caption. Later events for a closed segment are ignored; a final with different text, or any revision newer than the accepted one, increments `conflicts` and returns outcome `conflict`. Accepted text never changes. The coordinator reports a conflict with the segment ID and running count only, never text.
+- Gaps: new core protocol type `TranscriptGapEvent {type: "gap", sessionId, range, reason}` with `transcriptGapEventSchema` and `TRANSCRIPT_GAP_REASONS` (`buffer_overflow`, `connection_lost`, `provider_unavailable`) in `@accessibility/core/speech-protocol`. The existing validated `offscreen.audio-gap` message (Task 4) is mapped by the coordinator to a `buffer_overflow` gap in `connecting`, `streaming` and `reconnecting`; the timing-only diagnostic report was removed because the gap is now visible. Zero-length gaps are ignored. Overlapping or touching gaps merge into their union with the union of reasons, so the result does not depend on arrival order. The gateway does not send gaps in protocol v1: provider loss currently ends the session; Task 10 emits `connection_lost` gaps through the same reducer path.
+- Order: finalized captions and gaps are kept sorted by capture start, then end; gaps sort before a caption with an identical range; then segment ID. Arrival order has no effect.
+- Memory: provisional segments are capped at `MAX_INTERIM_SEGMENTS` = 8 (earliest dropped). Finalized captions grow with the session, bounded in practice by the gateway's 1,800 s session limit. Closed-segment records (revision and normalized text) are kept for the session to reject late events.
+
+**Snapshot size decision:** snapshots stay whole (no delta protocol; a port is ordered and a new port receives the current snapshot), but the side-panel view (`TranscriptView`) now carries at most `MAX_VIEW_ENTRIES` = 200 recent finalized captions and gaps plus `omittedEntryCount`, and the provisional segments. The schema enforces both caps. The full transcript stays in the coordinator (`getTranscript()`) for Tasks 11 and 13. The panel renders captions and gaps in one `role="log"` list; a gap has a visible "Gap:" label and a solid rule, not color alone; an omitted-entries note appears when the cap applies. Task 9 owns the full panel.
+
+**Document conversion:** `toAccessibleDocument(state, {title, sourceUrl, clock, previous?})` returns a core `DocumentResult`. Blocks: `caption` with the caption text, and `gap` with text such as "Audio unavailable from 0:12 to 0:19" (start floored, end ceiled). Both use `sourceType: "transcript"` and the capture time range; `media` is reserved for Task 12 mapped times. IDs: document `captions-session:<sessionId>`, caption `<sessionId>:caption:<segmentId>`, gap `<sessionId>:gap:<start>-<end>`. A merged gap gets a new ID because its range changed; bookmarks apply only to finalized captions (C-8). With `previous`, core `updateDocument` keeps the document ID and `createdAt`, and explicit IDs keep finalized blocks stable. Provisional text is never included. A non-http(s) `sourceUrl` returns the core validation error.
+
+**Tests:** `apps/captions/tests/transcript-reducer.test.ts` (fast-check, resolved from the root dev dependency because an offline `pnpm add` to the Captions package could not resolve registry metadata): unit tests for revisions, duplicates, delayed interims, conflicts, retraction, other sessions, chronological order, interim cap, gap merge/ignore/schema, gap text and time format, view cap, document shape and invalid URL. Properties over canonical gateway-style streams with random duplication and permutation: (1) the delivered stream reduces to the same entries and provisional segments as the canonical stream, with no conflicts; (2) each non-empty final appears exactly once and accepted text never reverts or disappears; (3) entries are chronological and gaps disjoint with positive duration; (4) conversion validates with `validateDocument`, is pure, excludes provisional text, and an update from an earlier document keeps its ID, `createdAt` and every earlier caption block unchanged. Coordinator tests cover the audio-gap entry and conflict reporting without text. Task 8 is not flagged as a PBT task in the spec tooling, so no PBT status was recorded.
+
+**Automated evidence (2026-11-23, repository root)**
+- `pnpm typecheck`: exit 0.
+- `pnpm test`: exit 0. Captions 12 files / 128 tests (was 113). Core 6 / 71, Speech gateway 4 / 102, Browser 4 / 39, UI 3 / 17 unchanged.
+- `pnpm build`: exit 0. `git diff --check`: exit 0.
+
+**Not verified:** the gap and capped-view rendering in a real side panel, screen-reader announcement of gap entries, and transcript size and memory over a 20-minute run (Task 14).

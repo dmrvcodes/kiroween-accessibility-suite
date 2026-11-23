@@ -19,8 +19,15 @@ import { z } from "zod";
 import { ACCESS_FAILURE_CODES, type AccessView } from "../access/access-state";
 import type { AudioGap } from "../audio/bounded-audio-queue";
 import type { CaptionFailure, SessionState } from "../session/session-state";
-import type { CaptionSegment, LiveTranscript } from "../transcript/live-transcript";
 import {
+  MAX_INTERIM_SEGMENTS,
+  MAX_VIEW_ENTRIES,
+  type CaptionSegment,
+  type TranscriptEntry,
+  type TranscriptView,
+} from "../transcript/transcript-reducer";
+import {
+  TRANSCRIPT_GAP_REASONS,
   protocolVersionSchema,
   segmentIdSchema,
   sequenceSchema,
@@ -55,18 +62,39 @@ export const sessionStateSchema = z.discriminatedUnion("phase", [
   }),
 ]) satisfies z.ZodType<SessionState>;
 
+const revisionSchema = z.number().int().nonnegative();
+
 const captionSegmentSchema = z.object({
   segmentId: segmentIdSchema,
-  revision: z.number().int().nonnegative(),
+  revision: revisionSchema,
   text: z.string(),
   range: timeRangeSchema,
 }) satisfies z.ZodType<CaptionSegment>;
 
-export const liveTranscriptSchema = z.object({
+const transcriptEntrySchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("caption"),
+    id: z.string().min(1),
+    segmentId: segmentIdSchema,
+    revision: revisionSchema,
+    text: z.string(),
+    range: timeRangeSchema,
+  }),
+  z.object({
+    kind: z.literal("gap"),
+    id: z.string().min(1),
+    text: z.string(),
+    range: timeRangeSchema,
+    reasons: z.array(z.enum(TRANSCRIPT_GAP_REASONS)),
+  }),
+]) satisfies z.ZodType<TranscriptEntry>;
+
+export const transcriptViewSchema = z.object({
   sessionId: sessionIdSchema.nullable(),
-  interim: z.array(captionSegmentSchema),
-  finals: z.array(captionSegmentSchema),
-}) satisfies z.ZodType<LiveTranscript>;
+  interim: z.array(captionSegmentSchema).max(MAX_INTERIM_SEGMENTS),
+  entries: z.array(transcriptEntrySchema).max(MAX_VIEW_ENTRIES),
+  omittedEntryCount: z.number().int().nonnegative(),
+}) satisfies z.ZodType<TranscriptView>;
 
 // ---- Side panel <-> service worker (long-lived port) --------------------------------------
 
@@ -86,12 +114,12 @@ export type PanelCommand = z.infer<typeof panelCommandSchema>;
 
 export interface SessionSnapshot {
   readonly state: SessionState;
-  readonly transcript: LiveTranscript;
+  readonly transcript: TranscriptView;
 }
 
 export const snapshotSchema = z.object({
   state: sessionStateSchema,
-  transcript: liveTranscriptSchema,
+  transcript: transcriptViewSchema,
 }) satisfies z.ZodType<SessionSnapshot>;
 
 export const accessViewSchema = z.discriminatedUnion("status", [

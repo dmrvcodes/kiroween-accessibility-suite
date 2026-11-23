@@ -70,6 +70,11 @@ button[aria-disabled="true"] {
   margin-bottom: var(--a11y-space-1);
   font-size: var(--a11y-font-size-lg);
 }
+/* Known missing audio: a visible "Gap:" label and a solid rule — not color alone. */
+.finals li.gap {
+  border-left: calc(var(--a11y-border-width) * 2) solid currentColor;
+  padding-left: var(--a11y-space-2);
+}
 /* Provisional text: italic, dashed border and a visible "Provisional:" label — not color alone. */
 .interim {
   font-style: italic;

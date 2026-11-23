@@ -44,6 +44,22 @@ export type TranscriptEvent =
       readonly range: TimeRange;
     };
 
+/** Why a capture time range has no transcript (C-5, C-7). */
+export const TRANSCRIPT_GAP_REASONS = ["buffer_overflow", "connection_lost", "provider_unavailable"] as const;
+export type TranscriptGapReason = (typeof TRANSCRIPT_GAP_REASONS)[number];
+
+/**
+ * Known missing audio in capture time. Gaps are explicit transcript content: a later result is
+ * never presented as continuous across one. Produced by the Captions client (audio queue
+ * overflow today, reconnect loss in Task 10); not sent by the gateway in protocol v1.
+ */
+export interface TranscriptGapEvent {
+  readonly type: "gap";
+  readonly sessionId: string;
+  readonly range: TimeRange;
+  readonly reason: TranscriptGapReason;
+}
+
 export const timeRangeSchema = z
   .object({
     startSeconds: z.number().finite().nonnegative(),
@@ -59,6 +75,13 @@ export const transcriptEventSchema = z.object({
   text: z.string(),
   range: timeRangeSchema,
 }) satisfies z.ZodType<TranscriptEvent>;
+
+export const transcriptGapEventSchema = z.object({
+  type: z.literal("gap"),
+  sessionId: sessionIdSchema,
+  range: timeRangeSchema,
+  reason: z.enum(TRANSCRIPT_GAP_REASONS),
+}) satisfies z.ZodType<TranscriptGapEvent>;
 
 // ---- Parsing ----------------------------------------------------------------------------
 

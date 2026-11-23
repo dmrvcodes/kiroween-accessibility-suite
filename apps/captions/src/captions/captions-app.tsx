@@ -54,7 +54,8 @@ export function CaptionsApp({ snapshot, access, onSubmitAccessCode, onStart, onS
       : null;
   const errorText = localError ?? (notice?.severity === "error" ? notice.text : null);
   const infoText = localError === null && notice?.severity === "info" ? notice.text : null;
-  const finals = snapshot?.transcript.finals ?? [];
+  const entries = snapshot?.transcript.entries ?? [];
+  const omittedEntryCount = snapshot?.transcript.omittedEntryCount ?? 0;
   const interim = snapshot?.transcript.interim ?? [];
 
   const handleAccessSubmit = (event: FormEvent<HTMLFormElement>): void => {
@@ -189,12 +190,26 @@ export function CaptionsApp({ snapshot, access, onSubmitAccessCode, onStart, onS
         <h2 id={`${ids}-captions`}>Captions</h2>
 
         <h3 id={`${ids}-final`}>Final captions</h3>
-        {finals.length === 0 ? <p className="empty">No final captions yet.</p> : null}
+        {entries.length === 0 ? <p className="empty">No final captions yet.</p> : null}
+        {omittedEntryCount === 0 ? null : (
+          <p className="info">
+            {omittedEntryCount === 1
+              ? "1 earlier entry is not shown here."
+              : `${omittedEntryCount} earlier entries are not shown here.`}
+          </p>
+        )}
         <div role="log" aria-labelledby={`${ids}-final`} aria-relevant="additions">
           <ol className="finals">
-            {finals.map((segment) => (
-              <li key={segment.segmentId}>{segment.text}</li>
-            ))}
+            {entries.map((entry) =>
+              entry.kind === "caption" ? (
+                <li key={entry.id}>{entry.text}</li>
+              ) : (
+                <li key={entry.id} className="gap">
+                  <strong>Gap: </strong>
+                  {entry.text}.
+                </li>
+              ),
+            )}
           </ol>
         </div>
 

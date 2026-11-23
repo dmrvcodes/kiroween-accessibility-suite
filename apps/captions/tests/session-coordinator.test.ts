@@ -8,7 +8,7 @@ import {
   type SessionCoordinatorOptions,
 } from "../src/session/session-coordinator";
 import { CaptionsError } from "../src/session/session-state";
-import type { TranscriptEvent } from "../src/transcript/live-transcript";
+import type { TranscriptEvent } from "../src/transcript/transcript-reducer";
 
 interface Deferred<T> {
   readonly promise: Promise<T>;
@@ -150,9 +150,9 @@ describe("SessionCoordinator lifecycle (C-1, C-2)", () => {
     await coordinator.handleOffscreenEvent(transcript("session-1", "interim", 0, "Hello"));
     expect(coordinator.getSnapshot().transcript.interim.map((s) => s.text)).toEqual(["Hello"]);
     await coordinator.handleOffscreenEvent(transcript("session-1", "final", 1, "Hello there."));
-    const { interim, finals } = coordinator.getSnapshot().transcript;
+    const { interim, entries } = coordinator.getSnapshot().transcript;
     expect(interim).toEqual([]);
-    expect(finals.map((s) => s.text)).toEqual(["Hello there."]);
+    expect(entries.map((s) => s.text)).toEqual(["Hello there."]);
   });
 
   it("makes repeated Stop safe: one cleanup, all callers wait for it", async () => {
@@ -411,7 +411,7 @@ describe("SessionCoordinator offscreen sequence guard (protocol v1)", () => {
 
     // A gap is accepted; the session continues normally.
     await coordinator.handleOffscreenEvent(transcript("session-1", "final", 2, "Hello.", 9));
-    expect(coordinator.getSnapshot().transcript.finals.map((s) => s.text)).toEqual(["Hello."]);
+    expect(coordinator.getSnapshot().transcript.entries.map((s) => s.text)).toEqual(["Hello."]);
   });
 
   it("starts a fresh sequence for each session", async () => {
@@ -472,5 +472,46 @@ describe("SessionCoordinator stream credential (C-3, C-12)", () => {
     const published = JSON.stringify([...ports.published, coordinator.getSnapshot()]);
     expect(published).not.toContain("stream-credential-secret");
     expect(ports.reported.map(String).join("\n")).not.toContain("stream-credential-secret");
+  });
+});
+
+describe("SessionCoordinator transcript reduction (C-4, C-5, C-7)", () => {
+  const audioGap = (sessionId: string, startSeconds: number, endSeconds: number): OffscreenEvent => ({
+    target: "background",
+    type: "offscreen.audio-gap",
+    protocolVersion: 1,
+    sessionId,
+    seq: nextSeq(),
+    gap: { reason: "buffer_overflow", startSeconds, endSeconds, firstSeq: 0, lastSeq: 3 },
+  });
+
+  it("turns dropped audio into a visible gap entry ordered before later captions", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(1);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 0, "After the gap."));
+    await coordinator.handleOffscreenEvent(audioGap("session-1", 0, 0.5));
+    expect(coordinator.getSnapshot().transcript.entries).toEqual([
+      expect.objectContaining({ kind: "gap", text: "Audio unavailable from 0:00 to 0:01", reasons: ["buffer_overflow"] }),
+      expect.objectContaining({ kind: "caption", text: "After the gap." }),
+    ]);
+    const published = ports.published.length;
+    await coordinator.handleOffscreenEvent(audioGap("session-1", 0.1, 0.4)); // already covered
+    expect(ports.published).toHaveLength(published);
+  });
+
+  it("reports a conflicting final by segment ID and count without its text and keeps the accepted text", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(1);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 0, "Accepted text."));
+    const published = ports.published.length;
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 0, "Secret rewrite."));
+    expect(coordinator.getSnapshot().transcript.entries.map((entry) => entry.text)).toEqual(["Accepted text."]);
+    expect(ports.published).toHaveLength(published);
+    expect(coordinator.getTranscript()?.conflicts).toBe(1);
+    const reports = ports.reported.map(String).join("\n");
+    expect(reports).toContain("seg-1");
+    expect(reports).toContain("1 so far");
+    expect(reports).not.toContain("Secret rewrite");
+    expect(reports).not.toContain("Accepted text");
   });
 });

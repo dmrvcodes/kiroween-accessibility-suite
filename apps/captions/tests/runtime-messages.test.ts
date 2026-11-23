@@ -17,7 +17,17 @@ const snapshot: SessionSnapshot = {
   transcript: {
     sessionId: "s1",
     interim: [],
-    finals: [{ segmentId: "seg-1", revision: 2, text: "Hello.", range: { startSeconds: 0, endSeconds: 1 } }],
+    entries: [
+      { kind: "caption", id: "s1:caption:seg-1", segmentId: "seg-1", revision: 2, text: "Hello.", range: { startSeconds: 0, endSeconds: 1 } },
+      {
+        kind: "gap",
+        id: "s1:gap:1-2.5",
+        text: "Audio unavailable from 0:01 to 0:03",
+        range: { startSeconds: 1, endSeconds: 2.5 },
+        reasons: ["buffer_overflow"],
+      },
+    ],
+    omittedEntryCount: 0,
   },
 };
 const transcriptEvent = {

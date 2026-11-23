@@ -17,7 +17,15 @@
  */
 import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../protocol/runtime-messages";
 import { acceptSequence, INITIAL_SEQUENCE, type SequenceState } from "@accessibility/core/speech-protocol";
-import { EMPTY_TRANSCRIPT, newTranscript, reduceTranscript, type LiveTranscript } from "../transcript/live-transcript";
+import {
+  EMPTY_TRANSCRIPT_VIEW,
+  newTranscript,
+  reduceTranscript,
+  toTranscriptView,
+  type TranscriptInput,
+  type TranscriptState,
+  type TranscriptView,
+} from "../transcript/transcript-reducer";
 import {
   CaptionsError,
   INITIAL_SESSION_STATE,
@@ -77,7 +85,10 @@ export class SessionCoordinator {
   readonly #ports: CoordinatorPorts;
   readonly #gatewayUrl: string;
   #state: SessionState = INITIAL_SESSION_STATE;
-  #transcript: LiveTranscript = EMPTY_TRANSCRIPT;
+  /** Full transcript of the current (or last) session; null before the first Start. */
+  #transcript: TranscriptState | null = null;
+  /** Bounded panel view of `#transcript`, recomputed only when the transcript changes. */
+  #transcriptView: TranscriptView = EMPTY_TRANSCRIPT_VIEW;
   /** Sequence state of the current session's offscreen events. Reset on every Start. */
   #offscreenSequence: SequenceState = INITIAL_SEQUENCE;
   /** In-flight cleanup of the current session; shared by repeated Stop calls. */
@@ -96,7 +107,12 @@ export class SessionCoordinator {
   }
 
   getSnapshot(): SessionSnapshot {
-    return { state: this.#state, transcript: this.#transcript };
+    return { state: this.#state, transcript: this.#transcriptView };
+  }
+
+  /** The complete transcript (finalized captions, gaps, provisional text) for export and storage. */
+  getTranscript(): TranscriptState | null {
+    return this.#transcript;
   }
 
   /** Start intent. Ignored unless stopped, so nothing restarts or reconnects implicitly (C-1). */
@@ -105,6 +121,7 @@ export class SessionCoordinator {
 
     const sessionId = this.#ports.newSessionId();
     this.#transcript = newTranscript(sessionId);
+    this.#transcriptView = toTranscriptView(this.#transcript);
     this.#offscreenSequence = INITIAL_SEQUENCE;
     this.#dispatch({ type: "start_requested", sessionId, tabId });
 
@@ -190,23 +207,19 @@ export class SessionCoordinator {
       case "offscreen.heartbeat":
         return;
       case "offscreen.audio-gap":
-        // Task 4 preserves the loss boundary as a validated event. Task 10 turns it into a
-        // visible transcript gap; until then record timing-only diagnostics, never audio.
-        this.#ports.report(
-          new Error(
-            `Audio queue overflowed from ${event.gap.startSeconds.toFixed(3)}s to ${event.gap.endSeconds.toFixed(3)}s.`,
-          ),
-        );
+        // Dropped audio becomes an explicit transcript gap (C-5, C-7), also while reconnecting.
+        if (state.phase !== "connecting" && state.phase !== "streaming" && state.phase !== "reconnecting") return;
+        this.#applyTranscript({
+          type: "gap",
+          sessionId: event.sessionId,
+          range: { startSeconds: event.gap.startSeconds, endSeconds: event.gap.endSeconds },
+          reason: event.gap.reason,
+        });
         return;
-      case "offscreen.transcript": {
+      case "offscreen.transcript":
         if (state.phase !== "connecting" && state.phase !== "streaming") return;
-        const next = reduceTranscript(this.#transcript, event.event);
-        if (next !== this.#transcript) {
-          this.#transcript = next;
-          this.#publish();
-        }
+        this.#applyTranscript(event.event);
         return;
-      }
       case "offscreen.ended": {
         if (event.outcome.kind === "capture_ended") {
           await this.#beginStop(event.sessionId, { kind: "capture_ended" });
@@ -219,6 +232,24 @@ export class SessionCoordinator {
   }
 
   // ---- internals ------------------------------------------------------------------------
+
+  #applyTranscript(input: TranscriptInput): void {
+    if (this.#transcript === null) return;
+    const { state, outcome } = reduceTranscript(this.#transcript, input);
+    this.#transcript = state;
+    if (outcome.kind === "conflict") {
+      // Segment ID and count only: transcript text never reaches diagnostics.
+      this.#ports.report(
+        new Error(
+          `Ignored a conflicting transcript event for closed segment ${outcome.segmentId} (${state.conflicts} so far).`,
+        ),
+      );
+      return;
+    }
+    if (outcome.kind !== "applied") return;
+    this.#transcriptView = toTranscriptView(state);
+    this.#publish();
+  }
 
   #beginStop(sessionId: string, reason: TerminalReason): Promise<void> {
     if (this.#dispatch({ type: "stop_requested", sessionId, reason })) {
