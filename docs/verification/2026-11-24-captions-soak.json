@@ -1,0 +1,398 @@
+{
+  "plannedMinutes": 20,
+  "startedAt": "2026-11-24T11:48:33.094Z",
+  "samples": [
+    {
+      "minute": 1,
+      "elapsedSeconds": 60,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 29,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 6.75,
+        "serviceWorker": 3.26,
+        "sidePanel": 9.89
+      }
+    },
+    {
+      "minute": 2,
+      "elapsedSeconds": 120,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 59,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.34,
+        "serviceWorker": 3.73,
+        "sidePanel": 10.48
+      }
+    },
+    {
+      "minute": 3,
+      "elapsedSeconds": 180,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 89,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.27,
+        "serviceWorker": 4.99,
+        "sidePanel": 10.86
+      }
+    },
+    {
+      "minute": 4,
+      "elapsedSeconds": 240,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 119,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 9.13,
+        "serviceWorker": 5.92,
+        "sidePanel": 11.17
+      }
+    },
+    {
+      "minute": 5,
+      "elapsedSeconds": 300,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 149,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.44,
+        "serviceWorker": 4.09,
+        "sidePanel": 8.01
+      }
+    },
+    {
+      "minute": 6,
+      "elapsedSeconds": 360,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 179,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.27,
+        "serviceWorker": 5.34,
+        "sidePanel": 9.58
+      }
+    },
+    {
+      "minute": 7,
+      "elapsedSeconds": 420,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.69,
+        "serviceWorker": 4.1,
+        "sidePanel": 8.26
+      }
+    },
+    {
+      "minute": 8,
+      "elapsedSeconds": 480,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.4,
+        "serviceWorker": 6.2,
+        "sidePanel": 9.15
+      }
+    },
+    {
+      "minute": 9,
+      "elapsedSeconds": 540,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.44,
+        "serviceWorker": 5.32,
+        "sidePanel": 9.2
+      }
+    },
+    {
+      "minute": 10,
+      "elapsedSeconds": 600,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 6.97,
+        "serviceWorker": 7.12,
+        "sidePanel": 7.54
+      }
+    },
+    {
+      "minute": 11,
+      "elapsedSeconds": 660,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.54,
+        "serviceWorker": 9.9,
+        "sidePanel": 9.29
+      }
+    },
+    {
+      "minute": 12,
+      "elapsedSeconds": 720,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.73,
+        "serviceWorker": 5.29,
+        "sidePanel": 9.48
+      }
+    },
+    {
+      "minute": 13,
+      "elapsedSeconds": 780,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.52,
+        "serviceWorker": 13.42,
+        "sidePanel": 9.28
+      }
+    },
+    {
+      "minute": 14,
+      "elapsedSeconds": 840,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.6,
+        "serviceWorker": 10.59,
+        "sidePanel": 9.35
+      }
+    },
+    {
+      "minute": 15,
+      "elapsedSeconds": 900,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.75,
+        "serviceWorker": 7.16,
+        "sidePanel": 8.5
+      }
+    },
+    {
+      "minute": 16,
+      "elapsedSeconds": 960,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 9.26,
+        "serviceWorker": 28.54,
+        "sidePanel": 10.2
+      }
+    },
+    {
+      "minute": 17,
+      "elapsedSeconds": 1020,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.82,
+        "serviceWorker": 21.89,
+        "sidePanel": 8.39
+      }
+    },
+    {
+      "minute": 18,
+      "elapsedSeconds": 1080,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.82,
+        "serviceWorker": 23.33,
+        "sidePanel": 8.39
+      }
+    },
+    {
+      "minute": 19,
+      "elapsedSeconds": 1140,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.58,
+        "serviceWorker": 20.92,
+        "sidePanel": 9.33
+      }
+    },
+    {
+      "minute": 20,
+      "elapsedSeconds": 1200,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 9.63,
+        "serviceWorker": 9.33,
+        "sidePanel": 10.57
+      }
+    }
+  ],
+  "browser": "Chrome/158.0.8127.37",
+  "platform": "darwin arm64",
+  "node": "v22.22.2",
+  "events": [
+    {
+      "at": "2026-11-24T12:08:36.471Z",
+      "elapsedSeconds": 1200,
+      "event": "target destroyed: background_page /offscreen.html"
+    },
+    {
+      "at": "2026-11-24T12:08:36.543Z",
+      "elapsedSeconds": 1200,
+      "event": "side panel page closed (Playwright)"
+    }
+  ],
+  "actualCaptureSeconds": 1200,
+  "transcript": {
+    "exportedAtCaptureSeconds": 1200,
+    "maxCaptionsFromAudio": 600,
+    "consecutiveIdenticalCaptions": 0,
+    "blocks": 599,
+    "captions": 599,
+    "gaps": 0,
+    "uniqueBlockIds": 599,
+    "duplicateBlockIds": 0,
+    "captionsOnCaptureClock": 13,
+    "repeatedCaptureRanges": 0,
+    "overlappingCaptureRanges": 0,
+    "mediaMappedCaptions": 586,
+    "exportBytes": 157578
+  },
+  "stopCleanupMs": {
+    "captureStopped": 140,
+    "offscreenClosed": 140,
+    "gatewayStreamEnded": 138,
+    "panelStopped": 182
+  },
+  "gatewayLog": [
+    {
+      "at": 1795520913906,
+      "msg": "Server listening at http://127.0.0.1:8788"
+    },
+    {
+      "at": 1795520913906,
+      "provider": "fake",
+      "stream": "/stream",
+      "health": "/health",
+      "originPolicy": "any-extension (development)",
+      "authorizer": "grants",
+      "credentials": "/v1/session-credentials",
+      "grants": 1,
+      "credentialSecret": "random-per-process",
+      "msg": "speech gateway ready"
+    },
+    {
+      "at": 1795520915939,
+      "exchange": "issued",
+      "msg": "credential exchange issued"
+    },
+    {
+      "at": 1795522116462,
+      "end": "client_stop",
+      "configured": true,
+      "frames": 60012,
+      "audioBytes": 115223040,
+      "transcripts": 2400,
+      "droppedProviderEvents": 0,
+      "streamMs": 1200312,
+      "msg": "stream ended"
+    }
+  ],
+  "finishedAt": "2026-11-24T12:08:36.530Z"
+}

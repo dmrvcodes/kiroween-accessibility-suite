@@ -1,0 +1,140 @@
+{
+  "format": "kiroween-accessibility-bundle",
+  "schemaVersion": 1,
+  "exportedAt": "2026-11-24T12:17:13.477Z",
+  "sourceApp": "captions",
+  "document": {
+    "schemaVersion": 1,
+    "id": "captions-session:bb1095c3-81c2-498f-8534-349b0fd148a3",
+    "title": "Captions — Accessibility Suite Demo Lesson — 2026-11-24 12:16 UTC",
+    "createdAt": "2026-11-24T12:16:53.183Z",
+    "updatedAt": "2026-11-24T12:17:13.476Z",
+    "blocks": [
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-1",
+        "kind": "caption",
+        "text": "Welcome to today's lesson.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 0.426412,
+          "endSeconds": 2.426412
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-2",
+        "kind": "caption",
+        "text": "These captions come from the deterministic test provider.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 2.426412,
+          "endSeconds": 4.426412
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-3",
+        "kind": "caption",
+        "text": "Each segment covers two seconds of received audio.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 4.426412,
+          "endSeconds": 6.426412
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:gap:6-8.14",
+        "kind": "gap",
+        "text": "Audio unavailable from 0:06 to 0:09",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "transcript",
+          "startSeconds": 6,
+          "endSeconds": 8.14
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:c1:seg-1",
+        "kind": "caption",
+        "text": "Welcome to today's lesson.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 8.566412,
+          "endSeconds": 10.566412
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:c1:seg-2",
+        "kind": "caption",
+        "text": "These captions come from the deterministic test provider.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 10.566412,
+          "endSeconds": 12.566412
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:c1:seg-3",
+        "kind": "caption",
+        "text": "Each segment covers two seconds of received audio.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 12.566412,
+          "endSeconds": 14.566412
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:c1:seg-4",
+        "kind": "caption",
+        "text": "No speech recognition runs in this mode.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 14.566412,
+          "endSeconds": 16.566412000000003
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:c1:seg-5",
+        "kind": "caption",
+        "text": "Welcome to today's lesson.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 16.566412000000003,
+          "endSeconds": 18.566412000000003
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:c1:seg-6",
+        "kind": "caption",
+        "text": "These captions come from the deterministic test provider.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 18.566412000000003,
+          "endSeconds": 20.566412000000003
+        }
+      },
+      {
+        "id": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:c1:seg-7",
+        "kind": "caption",
+        "text": "Each segment covers two seconds of received audio.",
+        "source": {
+          "sourceUrl": "http://127.0.0.1:5173/",
+          "sourceType": "media",
+          "startSeconds": 20.566412000000003,
+          "endSeconds": 22.566412000000003
+        }
+      }
+    ]
+  },
+  "bookmarks": [],
+  "resumeTarget": {
+    "blockId": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-2"
+  }
+}

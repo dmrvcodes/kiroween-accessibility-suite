@@ -1,0 +1,259 @@
+[
+  {
+    "view": "captions-recovery",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 360,
+      "height": 712
+    },
+    "cssViewportWidth": 180,
+    "scrollWidth": 180,
+    "clientWidth": 180,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/captions-recovery-200pct.png"
+  },
+  {
+    "view": "captions-recovery",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 360,
+      "height": 712
+    },
+    "cssViewportWidth": 90,
+    "scrollWidth": 179,
+    "clientWidth": 90,
+    "horizontalOverflow": true,
+    "overflowingElements": [
+      {
+        "element": "label",
+        "width": 83,
+        "text": "I understand that this tab's audio will be sent to the capti"
+      },
+      {
+        "element": "button",
+        "width": 98,
+        "text": "Start captions"
+      },
+      {
+        "element": "button",
+        "width": 98,
+        "text": "Stop captions"
+      },
+      {
+        "element": "span.tag",
+        "width": 118,
+        "text": "Provisional:"
+      },
+      {
+        "element": "button",
+        "width": 98,
+        "text": "Return to live captions"
+      },
+      {
+        "element": "span.source-navigation",
+        "width": 95,
+        "text": "Go to first mapped caption at 0:00 in video"
+      },
+      {
+        "element": "fieldset",
+        "width": 150,
+        "text": "Captions in this window. Choose one to continue from it late"
+      },
+      {
+        "element": "button",
+        "width": 98,
+        "text": "Export selected moment to Reader"
+      },
+      {
+        "element": "button",
+        "width": 106,
+        "text": "Open transcript"
+      },
+      {
+        "element": "label",
+        "width": 55,
+        "text": "Reduce motion"
+      },
+      {
+        "element": "label",
+        "width": 78,
+        "text": "Announce provisional captions"
+      }
+    ],
+    "screenshot": "screenshots/captions-recovery-400pct.png"
+  },
+  {
+    "view": "captions-panel",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 360,
+      "height": 712
+    },
+    "cssViewportWidth": 180,
+    "scrollWidth": 180,
+    "clientWidth": 180,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/captions-panel-200pct.png"
+  },
+  {
+    "view": "captions-panel",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 360,
+      "height": 712
+    },
+    "cssViewportWidth": 90,
+    "scrollWidth": 179,
+    "clientWidth": 90,
+    "horizontalOverflow": true,
+    "overflowingElements": [
+      {
+        "element": "label",
+        "width": 83,
+        "text": "I understand that this tab's audio will be sent to the capti"
+      },
+      {
+        "element": "button",
+        "width": 98,
+        "text": "Start captions"
+      },
+      {
+        "element": "button",
+        "width": 98,
+        "text": "Stop captions"
+      },
+      {
+        "element": "span.tag",
+        "width": 118,
+        "text": "Provisional:"
+      },
+      {
+        "element": "button",
+        "width": 96,
+        "text": "Recover missed moment"
+      },
+      {
+        "element": "button",
+        "width": 106,
+        "text": "Export transcript to Reader"
+      },
+      {
+        "element": "span.source-navigation",
+        "width": 89,
+        "text": "Go to video timeVideo navigation works only while Captions i"
+      },
+      {
+        "element": "span.source-navigation",
+        "width": 89,
+        "text": "Go to video timeVideo navigation works only while Captions i"
+      },
+      {
+        "element": "span.source-navigation",
+        "width": 89,
+        "text": "Go to video timeVideo navigation works only while Captions i"
+      },
+      {
+        "element": "strong",
+        "width": 49,
+        "text": "Gap:"
+      },
+      {
+        "element": "span.source-navigation",
+        "width": 89,
+        "text": "Go to video timeVideo navigation works only while Captions i"
+      },
+      {
+        "element": "span.source-navigation",
+        "width": 89,
+        "text": "Go to video timeVideo navigation works only while Captions i"
+      }
+    ],
+    "screenshot": "screenshots/captions-panel-400pct.png"
+  },
+  {
+    "view": "reader-transcript",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 640,
+    "scrollWidth": 640,
+    "clientWidth": 640,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-transcript-200pct.png"
+  },
+  {
+    "view": "reader-transcript",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 320,
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-transcript-400pct.png"
+  },
+  {
+    "view": "reader-article",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 640,
+    "scrollWidth": 640,
+    "clientWidth": 640,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-article-200pct.png"
+  },
+  {
+    "view": "reader-article",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 320,
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-article-400pct.png"
+  },
+  {
+    "view": "reader-library",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 640,
+    "scrollWidth": 640,
+    "clientWidth": 640,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-library-200pct.png"
+  },
+  {
+    "view": "reader-library",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 320,
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-library-400pct.png"
+  }
+]

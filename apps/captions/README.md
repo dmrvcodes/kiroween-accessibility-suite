@@ -66,7 +66,31 @@ Run with the local gateway started (`pnpm dev:gateway`) and the extension loaded
 
 14. **Export to Reader.** During a session choose **Recover missed moment**, select a caption and choose **Export selected moment to Reader**. A `.kiro.json` file is downloaded and the status says that Reader will offer to continue from the selected caption. In Reader choose **Import Captions transcript**, pick the file and check that captions and gaps appear in order with recording or video times, the bookmarks are listed and **Continue from m:ss** moves to the selected caption. Repeat with **Export to Reader** on a saved transcript after a restart.
 
-### Last browser run
+### Automated browser run (2026-11-24)
+
+Google Chrome 158.0.8127.37, macOS 26.6.2 (arm64), fresh temporary profile, current builds, `apps/speech-gateway` with the fake provider, demo page. Run with `pnpm build && pnpm test:e2e` (scenario) and `pnpm --filter @accessibility/e2e soak` (20 minutes). The browser is driven over CDP: extensions loaded with `Extensions.loadUnpacked`, the toolbar action with `Extensions.triggerAction` (not a physical click), keys as CDP key events, video play/pause/seek by page script. Full method, numbers and caveats: [docs/verification/2026-11-24-task14.md](../../docs/verification/2026-11-24-task14.md); raw evidence in [docs/verification/2026-11-24-e2e/](../../docs/verification/2026-11-24-e2e/) and [the soak file](../../docs/verification/2026-11-24-captions-soak.json).
+
+| Item | Result |
+|------|--------|
+| 0 Caption access | Pass (code typed, Enter). Open finding: focus falls to `<body>` after unlocking. |
+| 1 Start from a user gesture | Pass with the CDP action; `getCapturedTabs()` → `active`. Tab-capture indicator not inspected. |
+| 2 Audio stays audible | Not heard. Offscreen `AudioContext` `running`, 48 kHz, 2-channel destination. |
+| 3 Interim then final | Pass: provisional (italic) 0.9 s, first final 2.8 s after Start. |
+| 4 Stop releases everything | Pass: capture stopped and no offscreen document within 2–33 ms; after 20 minutes 138–182 ms; gateway `client_stop`. |
+| 5 Repeated Stop, 6 denial, 7 socket failure, 8 tab closed, 11 panel reopen | Not run in this pass. |
+| 9 Keyboard only | Pass inside the side panel for the whole scenario (Tab/Shift+Tab, Enter, Space, arrows). Toolbar access by keyboard not tested. |
+| 10 Screen reader | **Not verified.** Manual steps in the verification document. |
+| 12 Saved transcript after restart | Pass: search, result focus, bookmark, browser restart on the same profile, bookmark still shown. |
+| 13 Video time | Pass: navigation from live log and recovery; pause/seek disable affected captions with reasons. |
+| 14 Export to Reader | Pass: download captured, imported in Reader, Continue from moves to the selected caption. |
+| Reconnect and gap | Pass for one 6 s stall and drop: Reconnecting, Active, one visible gap. |
+| Missed-moment recovery (C-13) | Pass: window frozen, newer count rose 0 → 3, content moved ≤ 0.25 px, focus kept, Return restores focus. |
+| axe-core (real browser) | 0 violations: stopped, active, recovery, saved transcript. |
+| 200 % / 400 % zoom (emulated) | No horizontal scrolling after fix `2fe44c1`; at 400 % (90 CSS px) words break mid-word. |
+| 20-minute soak | 1,200 s, 599 finals, 0 duplicates, 0 gaps, 0 reconnects. A first attempt lost the side panel connection after 720 s (cause unknown). |
+| Edge | **Not verified** (not installed). |
+
+### Earlier browser run (2026-11-20)
 
 > **Evidence status:** this run used the retired Task 1 in-app fake gateway and the superseded `MediaRecorder` path, not the current PCM16 pipeline and `apps/speech-gateway`. The results in this table and paragraph are as reported in commit 8772318. No evidence artifacts (screenshots, logs, scripts or recordings) were retained in the repository, so they cannot be reproduced from recorded evidence. They are **not independently verified**.
 

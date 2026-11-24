@@ -1,0 +1,203 @@
+{
+  "plannedMinutes": 20,
+  "startedAt": "2026-11-24T11:25:11.859Z",
+  "samples": [
+    {
+      "minute": 1,
+      "elapsedSeconds": 60,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 29,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 6.75,
+        "serviceWorker": 3.35,
+        "sidePanel": 9.89
+      }
+    },
+    {
+      "minute": 2,
+      "elapsedSeconds": 120,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 59,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.36,
+        "serviceWorker": 3.76,
+        "sidePanel": 9.76
+      }
+    },
+    {
+      "minute": 3,
+      "elapsedSeconds": 180,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 89,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.27,
+        "serviceWorker": 4.99,
+        "sidePanel": 9.94
+      }
+    },
+    {
+      "minute": 4,
+      "elapsedSeconds": 240,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 119,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.02,
+        "serviceWorker": 5.9,
+        "sidePanel": 9.32
+      }
+    },
+    {
+      "minute": 5,
+      "elapsedSeconds": 300,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 149,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.99,
+        "serviceWorker": 4.07,
+        "sidePanel": 9.84
+      }
+    },
+    {
+      "minute": 6,
+      "elapsedSeconds": 360,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 179,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.48,
+        "serviceWorker": 5.4,
+        "sidePanel": 9.22
+      }
+    },
+    {
+      "minute": 7,
+      "elapsedSeconds": 420,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 9.16,
+        "serviceWorker": 4.09,
+        "sidePanel": 10.09
+      }
+    },
+    {
+      "minute": 8,
+      "elapsedSeconds": 480,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.69,
+        "serviceWorker": 6.28,
+        "sidePanel": 8.26
+      }
+    },
+    {
+      "minute": 9,
+      "elapsedSeconds": 540,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 7.8,
+        "serviceWorker": 6.63,
+        "sidePanel": 8.36
+      }
+    },
+    {
+      "minute": 10,
+      "elapsedSeconds": 600,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.54,
+        "serviceWorker": 7.03,
+        "sidePanel": 9.29
+      }
+    },
+    {
+      "minute": 11,
+      "elapsedSeconds": 660,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.57,
+        "serviceWorker": 2.76,
+        "sidePanel": 9.32
+      }
+    },
+    {
+      "minute": 12,
+      "elapsedSeconds": 720,
+      "status": "Status: Active: capturing this tab's audio and showing captions.",
+      "liveLogEntries": 200,
+      "liveLogGaps": 0,
+      "gatewayStreamsEnded": 0,
+      "capture": [
+        "active"
+      ],
+      "heapUsedMB": {
+        "offscreen": 8.73,
+        "serviceWorker": 7.76,
+        "sidePanel": 9.48
+      }
+    }
+  ],
+  "browser": "Chrome/158.0.8127.37",
+  "platform": "darwin arm64",
+  "node": "v22.22.2",
+  "actualCaptureSeconds": 720,
+  "error": "locator.allTextContents: Target page, context or browser has been closed"
+}

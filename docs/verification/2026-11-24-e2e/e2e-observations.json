@@ -1,0 +1,626 @@
+{
+  "browser": "Chrome/158.0.8127.37",
+  "platform": "darwin arm64",
+  "node": "v22.22.2",
+  "observations": [
+    {
+      "step": "environment",
+      "at": "2026-11-24T12:16:48.972Z",
+      "mode": "real",
+      "observed": {
+        "browser": "Chrome/158.0.8127.37",
+        "launch": "Playwright channel 'chrome' (branded Google Chrome) over --remote-debugging-pipe, fresh temporary profile",
+        "extraArgs": [
+          "--enable-unsafe-extension-debugging",
+          "--remote-debugging-port=<port>",
+          "--autoplay-policy=no-user-gesture-required",
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--use-mock-keychain",
+          "--disable-sync"
+        ],
+        "extensionLoading": "CDP Extensions.loadUnpacked on the pipe",
+        "captionsId": "lbegamlcegocegeegklcaebcoobeppjc",
+        "readerId": "blemlbjbppeddcpelkhldjhackiepbmm",
+        "evidenceDir": "<repo>/docs/verification/2026-11-24-e2e"
+      }
+    },
+    {
+      "step": "demo video playing",
+      "at": "2026-11-24T12:16:49.293Z",
+      "mode": "scripted",
+      "observed": {
+        "paused": false,
+        "t": 0
+      }
+    },
+    {
+      "step": "toolbar action opened side panel; initial focus",
+      "at": "2026-11-24T12:16:49.572Z",
+      "mode": "simulated",
+      "observed": {
+        "focus": "h1 \"Captions\"",
+        "via": "Extensions.triggerAction"
+      }
+    },
+    {
+      "step": "access unlocked",
+      "at": "2026-11-24T12:16:50.067Z",
+      "mode": "real",
+      "observed": {
+        "focusAfterUnlock": "body"
+      }
+    },
+    {
+      "step": "Start → Active",
+      "at": "2026-11-24T12:16:50.206Z",
+      "mode": "real",
+      "observed": {
+        "msFromEnter": 113,
+        "focus": "button[type=submit] \"Start captions\""
+      }
+    },
+    {
+      "step": "tabCapture.getCapturedTabs while active",
+      "at": "2026-11-24T12:16:50.209Z",
+      "mode": "real",
+      "observed": [
+        "active"
+      ]
+    },
+    {
+      "step": "provisional then final",
+      "at": "2026-11-24T12:16:52.891Z",
+      "mode": "real",
+      "observed": {
+        "provisional": {
+          "text": "Provisional: Welcome",
+          "msFromStart": 918
+        },
+        "firstFinal": "Welcome to today's lesson. Go to 0:00 in video",
+        "msFromStart": 2794,
+        "provisionalStyle": "italic"
+      }
+    },
+    {
+      "step": "offscreen AudioContext (playback branch to destination)",
+      "at": "2026-11-24T12:16:52.983Z",
+      "mode": "real",
+      "observed": [
+        {
+          "state": "running",
+          "sampleRate": 48000,
+          "destinationChannels": 2
+        }
+      ]
+    },
+    {
+      "step": "source navigation controls",
+      "at": "2026-11-24T12:16:56.950Z",
+      "mode": "real",
+      "observed": {
+        "names": [
+          "Go to 0:00 in video",
+          "Go to 0:02 in video",
+          "Go to 0:04 in video"
+        ]
+      }
+    },
+    {
+      "step": "stall 6 s then drop (TCP proxy)",
+      "at": "2026-11-24T12:17:03.765Z",
+      "mode": "simulated",
+      "observed": {
+        "statusesSeen": [
+          "Status: Active: capturing this tab's audio and showing captions.",
+          "Status: Reconnecting: captions is trying to restore the caption connection."
+        ],
+        "gaps": [
+          "Gap: Audio unavailable from 0:06 to 0:09."
+        ]
+      }
+    },
+    {
+      "step": "recovery window",
+      "at": "2026-11-24T12:17:11.395Z",
+      "mode": "real",
+      "observed": {
+        "heading": "Missed moment: 0:00–0:130:00 to 0:13",
+        "entries": [
+          "0:00–0:020:00 to 0:02 Welcome to today's lesson.",
+          "0:02–0:040:02 to 0:04 These captions come from the deterministic test provider.",
+          "0:04–0:060:04 to 0:06 Each segment covers two seconds of received audio.",
+          "0:06–0:090:06 to 0:09 Gap: Audio unavailable from 0:06 to 0:09.",
+          "0:08–0:110:08 to 0:11 Welcome to today's lesson.",
+          "0:10–0:130:10 to 0:13 These captions come from the deterministic test provider."
+        ],
+        "gapsInWindow": 1,
+        "countFirst": "No newer caption blocks yet.",
+        "countLater": "3 newer caption blocks are available.",
+        "listUnchanged": true,
+        "scrollToHeadingMs": 504,
+        "settled": {
+          "y": 1010.5,
+          "headingTop": 0.21875,
+          "firstEntryTop": 438.21875,
+          "atEnd": false
+        },
+        "movementWhileOpen": {
+          "samples": 28,
+          "maxHeadingMovePx": 0.25,
+          "maxFirstEntryMovePx": 0.25,
+          "scrollYValues": [
+            1010.5,
+            967,
+            977
+          ]
+        },
+        "focusAfter": "h3 \"Missed moment: 0:00–0:130:00 to 0:13\"",
+        "provisionalVisibleAtOpen": 1,
+        "provisionalVisibleAtEnd": 1
+      }
+    },
+    {
+      "step": "selected recovery caption",
+      "at": "2026-11-24T12:17:12.438Z",
+      "mode": "real",
+      "observed": {
+        "selectedLabel": "0:02–0:040:02 to 0:04 These captions come from the deterministic test provider."
+      }
+    },
+    {
+      "step": "recovery: first mapped caption action",
+      "at": "2026-11-24T12:17:13.458Z",
+      "mode": "real",
+      "observed": {
+        "name": "Go to first mapped caption at 0:00 in video",
+        "disabled": false,
+        "videoTimeAfter": 1.343992,
+        "status": "Moved the video to 0:00."
+      }
+    },
+    {
+      "step": "export selected moment",
+      "at": "2026-11-24T12:17:13.544Z",
+      "mode": "real",
+      "observed": {
+        "download": {
+          "suggestedFilename": "captions-2026-11-24-accessibility-suite-demo-lesson.kiro.json",
+          "bytes": 3259,
+          "sameAsBlob": true
+        },
+        "notice": [
+          "3 newer caption blocks are available.",
+          "Moved the video to 0:00.",
+          "Exported “captions-2026-11-24-accessibility-suite-demo-lesson.kiro.json” to your downloads. In Reader, choose Import Captions transcript and select this file. Reader will offer to continue from the caption you selected."
+        ],
+        "sourceApp": "captions",
+        "resumeTarget": {
+          "blockId": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-2"
+        },
+        "blocks": 11,
+        "kinds": [
+          "caption",
+          "gap"
+        ],
+        "sourceTypes": [
+          "media",
+          "transcript"
+        ],
+        "containsProvisionalLabel": false,
+        "containsCredential": false
+      }
+    },
+    {
+      "step": "return to live captions",
+      "at": "2026-11-24T12:17:13.597Z",
+      "mode": "real",
+      "observed": {
+        "focus": "button[type=button] \"Recover missed moment\"",
+        "finals": 11
+      }
+    },
+    {
+      "step": "pause 3 s and seek to 0:20",
+      "at": "2026-11-24T12:17:21.632Z",
+      "mode": "scripted",
+      "observed": {
+        "disabledNavigationButtons": 3,
+        "enabledNavigationButtons": 11,
+        "sampleReasons": [
+          "No video time: the video was paused, moved or changed speed during this caption.",
+          "No video time: the video was paused, loading or stopped during this caption."
+        ]
+      }
+    },
+    {
+      "step": "media observer detach text first seen",
+      "at": "2026-11-24T12:17:21.634Z",
+      "mode": "real",
+      "observed": {
+        "detachedTextSeenAt": null
+      }
+    },
+    {
+      "step": "navigate video from final caption",
+      "at": "2026-11-24T12:17:22.725Z",
+      "mode": "real",
+      "observed": {
+        "name": "Go to 0:21 in video",
+        "targetSeconds": 21,
+        "videoTimeAfter": 22.62545,
+        "focus": "button[type=button] \"Go to 0:21 in video\""
+      }
+    },
+    {
+      "step": "search 'lesson'",
+      "at": "2026-11-24T12:17:22.815Z",
+      "mode": "real",
+      "observed": {
+        "statuses": [
+          "4 results for “lesson”."
+        ],
+        "resultButtons": 8,
+        "focus": "input[type=search] \"\""
+      }
+    },
+    {
+      "step": "activate search result",
+      "at": "2026-11-24T12:17:22.842Z",
+      "mode": "real",
+      "observed": {
+        "focus": "li \"Video 0:00–0:03video 0:00 to 0:03 Welcome to today's lesson.\""
+      }
+    },
+    {
+      "step": "bookmark finalized caption",
+      "at": "2026-11-24T12:17:23.143Z",
+      "mode": "real",
+      "observed": {
+        "statuses": [
+          "Bookmark added.",
+          "4 results for “lesson”."
+        ],
+        "focus": "li \"Video 0:00–0:03video 0:00 to 0:03 Welcome to today's lesson.\""
+      }
+    },
+    {
+      "step": "Stop cleanup (ms after Enter; 20 ms polling)",
+      "at": "2026-11-24T12:17:23.433Z",
+      "mode": "real",
+      "observed": {
+        "timings": {
+          "captureStopped": 2,
+          "offscreenClosed": 2,
+          "gatewayStreamEnded": 7,
+          "panelStopped": 33
+        },
+        "gatewayEnd": "client_stop",
+        "gatewayCounts": {
+          "frames": 1253,
+          "streamMs": 20061
+        },
+        "offscreenTarget": null
+      }
+    },
+    {
+      "step": "after browser restart: saved transcript and bookmark",
+      "at": "2026-11-24T12:17:25.860Z",
+      "mode": "real",
+      "observed": {
+        "sameExtensionIds": true,
+        "summary": "Captions — Accessibility Suite Demo Lesson — 2026-11-24 12:16 UTCCompleted. 15 captions, 1 gap, saved 24.11.2026, 14:17:22.Open transcript",
+        "bookmarkVisible": true
+      }
+    },
+    {
+      "step": "Reader import",
+      "at": "2026-11-24T12:17:26.241Z",
+      "mode": "simulated",
+      "observed": {
+        "via": "setInputFiles on the import input (native dialog not shown)",
+        "url": "chrome-extension://blemlbjbppeddcpelkhldjhackiepbmm/reader.html?document=captions-session%3Abb1095c3-81c2-498f-8534-349b0fd148a3",
+        "renderedBlocks": 11,
+        "exportedBlocks": 11,
+        "sameIdsAndOrder": true,
+        "firstTimes": [
+          "0:00",
+          "0:02",
+          "0:02",
+          "0:04",
+          "0:04",
+          "0:06"
+        ]
+      }
+    },
+    {
+      "step": "Reader resume action",
+      "at": "2026-11-24T12:17:26.383Z",
+      "mode": "real",
+      "observed": {
+        "name": "Continue from 0:02: These captions come from the deterministic test provider.",
+        "focusedBlock": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-2",
+        "resumeTarget": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-2",
+        "selectedInCaptions": "0:02–0:040:02 to 0:04 These captions come from the deterministic test provider."
+      }
+    },
+    {
+      "step": "Reader Play / Stop (controller state only; audio output not checked)",
+      "at": "2026-11-24T12:17:30.320Z",
+      "mode": "real",
+      "observed": {
+        "voices": {
+          "total": 180,
+          "local": 180,
+          "english": 41
+        },
+        "stateBefore": "Stopped at block 2 of 11.",
+        "speaking": {
+          "statesSeen": [
+            "Reading block 2 of 11."
+          ],
+          "current": "bb1095c3-81c2-498f-8534-349b0fd148a3:caption:seg-2",
+          "alerts": [],
+          "speechSynthesisSpeaking": true
+        },
+        "afterStop": "Stopped at block 2 of 11."
+      }
+    },
+    {
+      "step": "Reader extraction of article.html",
+      "at": "2026-11-24T12:17:31.399Z",
+      "mode": "simulated",
+      "observed": {
+        "via": "Extensions.triggerAction on the article tab",
+        "heading": "Reader: How Live Captions Work",
+        "blocks": 21,
+        "sponsoredAbsent": true,
+        "fixtureLinksAbsent": true,
+        "iframes": 0,
+        "focus": "h1 \"Reader: How Live Captions Work\""
+      }
+    },
+    {
+      "step": "Reader preferences, save, reload, bookmark",
+      "at": "2026-11-24T12:17:33.377Z",
+      "mode": "real",
+      "observed": {
+        "choiceShown": false,
+        "mainFontSizeAt150": "24px",
+        "savedUrl": "chrome-extension://<reader>/reader.html?document=4751698b-ff12-4407-8dfd-23275e22e3ec",
+        "textSizeAfterReload": "150",
+        "bookmarks": [
+          "How Live Captions Work Block 1 of 21. Delete bookmark: How Live Captions Work"
+        ],
+        "focus": "button[type=submit] \"Bookmark current block\""
+      }
+    },
+    {
+      "step": "Reader after browser restart (same profile)",
+      "at": "2026-11-24T12:17:34.658Z",
+      "mode": "real",
+      "observed": {
+        "textSizeAfterRestart": "150",
+        "mainFontSize": "24px",
+        "bookmarksAfterRestart": [
+          "How Live Captions Work Block 1 of 21. Delete bookmark: How Live Captions Work"
+        ]
+      }
+    }
+  ],
+  "demoPageEvents": [
+    {
+      "at": "2026-11-24T12:16:49.128Z",
+      "event": "navigated http://127.0.0.1:5173/"
+    },
+    {
+      "at": "2026-11-24T12:16:49.187Z",
+      "event": "console [vite] connecting..."
+    },
+    {
+      "at": "2026-11-24T12:16:49.254Z",
+      "event": "console [vite] connected."
+    },
+    {
+      "at": "2026-11-24T12:17:25.474Z",
+      "event": "navigated http://127.0.0.1:5173/"
+    },
+    {
+      "at": "2026-11-24T12:17:25.483Z",
+      "event": "console [vite] connecting..."
+    },
+    {
+      "at": "2026-11-24T12:17:25.531Z",
+      "event": "console [vite] connected."
+    },
+    {
+      "at": "2026-11-24T12:17:31.258Z",
+      "event": "navigated http://127.0.0.1:5173/article.html"
+    },
+    {
+      "at": "2026-11-24T12:17:31.267Z",
+      "event": "console [vite] connecting..."
+    },
+    {
+      "at": "2026-11-24T12:17:31.278Z",
+      "event": "console [vite] connected."
+    }
+  ],
+  "keyboard": [
+    {
+      "target": "Access code",
+      "presses": 1,
+      "key": "Tab"
+    },
+    {
+      "target": "Consent checkbox",
+      "presses": 1,
+      "key": "Tab"
+    },
+    {
+      "target": "Start captions",
+      "presses": 1,
+      "key": "Tab"
+    },
+    {
+      "target": "Recover missed moment",
+      "presses": 2,
+      "key": "Tab"
+    },
+    {
+      "target": "First recovery caption (radio)",
+      "presses": 3,
+      "key": "Tab"
+    },
+    {
+      "target": "Go to first mapped caption",
+      "presses": 1,
+      "key": "Shift+Tab"
+    },
+    {
+      "target": "Export selected moment to Reader",
+      "presses": 2,
+      "key": "Tab"
+    },
+    {
+      "target": "Return to live captions",
+      "presses": 3,
+      "key": "Shift+Tab"
+    },
+    {
+      "target": "Go to m:ss in video (live log)",
+      "presses": 15,
+      "key": "Tab"
+    },
+    {
+      "target": "Open transcript",
+      "presses": 2,
+      "key": "Tab"
+    },
+    {
+      "target": "Search this transcript",
+      "presses": 4,
+      "key": "Tab"
+    },
+    {
+      "target": "First search result",
+      "presses": 3,
+      "key": "Tab"
+    },
+    {
+      "target": "Bookmark caption",
+      "presses": 2,
+      "key": "Tab"
+    },
+    {
+      "target": "Stop captions",
+      "presses": 35,
+      "key": "Shift+Tab"
+    },
+    {
+      "target": "Open transcript (after restart)",
+      "presses": 8,
+      "key": "Tab"
+    },
+    {
+      "target": "Import Captions transcript",
+      "presses": 1,
+      "key": "Tab"
+    },
+    {
+      "target": "Continue from … (Reader resume)",
+      "presses": 5,
+      "key": "Tab"
+    },
+    {
+      "target": "Read aloud: Play",
+      "presses": 9,
+      "key": "Tab"
+    },
+    {
+      "target": "Read aloud: Stop",
+      "presses": 3,
+      "key": "Tab"
+    },
+    {
+      "target": "Reading preferences (summary)",
+      "presses": 4,
+      "key": "Tab"
+    },
+    {
+      "target": "Text size (%)",
+      "presses": 1,
+      "key": "Tab"
+    },
+    {
+      "target": "Save document",
+      "presses": 5,
+      "key": "Shift+Tab"
+    },
+    {
+      "target": "Reading preferences (after reload)",
+      "presses": 4,
+      "key": "Tab"
+    },
+    {
+      "target": "Next block",
+      "presses": 13,
+      "key": "Tab"
+    },
+    {
+      "target": "Bookmark current block",
+      "presses": 2,
+      "key": "Tab"
+    },
+    {
+      "target": "Reading preferences (after restart)",
+      "presses": 4,
+      "key": "Tab"
+    }
+  ],
+  "gatewayLog": [
+    {
+      "at": 1795522607434,
+      "msg": "Server listening at http://127.0.0.1:8788"
+    },
+    {
+      "at": 1795522607434,
+      "provider": "fake",
+      "stream": "/stream",
+      "health": "/health",
+      "originPolicy": "any-extension (development)",
+      "authorizer": "grants",
+      "credentials": "/v1/session-credentials",
+      "grants": 1,
+      "credentialSecret": "random-per-process",
+      "msg": "speech gateway ready"
+    },
+    {
+      "at": 1795522609960,
+      "exchange": "issued",
+      "msg": "credential exchange issued"
+    },
+    {
+      "at": 1795522622953,
+      "end": "disconnected",
+      "configured": true,
+      "frames": 338,
+      "audioBytes": 648960,
+      "transcripts": 13,
+      "droppedProviderEvents": 0,
+      "streamMs": 12800,
+      "msg": "stream ended"
+    },
+    {
+      "at": 1795522643384,
+      "end": "client_stop",
+      "configured": true,
+      "frames": 1253,
+      "audioBytes": 2405760,
+      "transcripts": 50,
+      "droppedProviderEvents": 0,
+      "streamMs": 20061,
+      "msg": "stream ended"
+    }
+  ]
+}

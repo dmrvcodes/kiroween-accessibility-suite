@@ -1,0 +1,72 @@
+[
+  {
+    "view": "captions-stopped",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 36,
+    "incomplete": []
+  },
+  {
+    "view": "captions-active",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 36,
+    "incomplete": []
+  },
+  {
+    "view": "captions-recovery",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 37,
+    "incomplete": []
+  },
+  {
+    "view": "captions-saved-transcript",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 39,
+    "incomplete": []
+  },
+  {
+    "view": "reader-library-empty",
+    "url": "chrome-extension://blemlbjbppeddcpelkhldjhackiepbmm/reader.html",
+    "violations": [],
+    "passes": 36,
+    "incomplete": []
+  },
+  {
+    "view": "reader-imported-transcript",
+    "url": "chrome-extension://blemlbjbppeddcpelkhldjhackiepbmm/reader.html?document=captions-session%3Abb1095c3-81c2-498f-8534-349b0fd148a3",
+    "violations": [],
+    "passes": 42,
+    "incomplete": []
+  },
+  {
+    "view": "reader-resume",
+    "url": "chrome-extension://blemlbjbppeddcpelkhldjhackiepbmm/reader.html?document=captions-session%3Abb1095c3-81c2-498f-8534-349b0fd148a3",
+    "violations": [],
+    "passes": 42,
+    "incomplete": []
+  },
+  {
+    "view": "reader-article",
+    "url": "chrome-extension://blemlbjbppeddcpelkhldjhackiepbmm/reader.html",
+    "violations": [],
+    "passes": 44,
+    "incomplete": []
+  },
+  {
+    "view": "reader-saved-document",
+    "url": "chrome-extension://blemlbjbppeddcpelkhldjhackiepbmm/reader.html?document=4751698b-ff12-4407-8dfd-23275e22e3ec",
+    "violations": [],
+    "passes": 44,
+    "incomplete": []
+  },
+  {
+    "view": "reader-library",
+    "url": "chrome-extension://blemlbjbppeddcpelkhldjhackiepbmm/reader.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  }
+]

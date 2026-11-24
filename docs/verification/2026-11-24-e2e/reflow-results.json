@@ -1,0 +1,142 @@
+[
+  {
+    "view": "captions-recovery",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 360,
+      "height": 621
+    },
+    "cssViewportWidth": 180,
+    "scrollWidth": 180,
+    "clientWidth": 180,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/captions-recovery-200pct.png"
+  },
+  {
+    "view": "captions-recovery",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 360,
+      "height": 621
+    },
+    "cssViewportWidth": 90,
+    "scrollWidth": 90,
+    "clientWidth": 90,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/captions-recovery-400pct.png"
+  },
+  {
+    "view": "captions-panel",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 360,
+      "height": 621
+    },
+    "cssViewportWidth": 180,
+    "scrollWidth": 180,
+    "clientWidth": 180,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/captions-panel-200pct.png"
+  },
+  {
+    "view": "captions-panel",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 360,
+      "height": 621
+    },
+    "cssViewportWidth": 90,
+    "scrollWidth": 90,
+    "clientWidth": 90,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/captions-panel-400pct.png"
+  },
+  {
+    "view": "reader-transcript",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 640,
+    "scrollWidth": 640,
+    "clientWidth": 640,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-transcript-200pct.png"
+  },
+  {
+    "view": "reader-transcript",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 320,
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-transcript-400pct.png"
+  },
+  {
+    "view": "reader-article",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 640,
+    "scrollWidth": 640,
+    "clientWidth": 640,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-article-200pct.png"
+  },
+  {
+    "view": "reader-article",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 320,
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-article-400pct.png"
+  },
+  {
+    "view": "reader-library",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 640,
+    "scrollWidth": 640,
+    "clientWidth": 640,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-library-200pct.png"
+  },
+  {
+    "view": "reader-library",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 320,
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/reader-library-400pct.png"
+  }
+]

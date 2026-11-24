@@ -665,3 +665,22 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - `git diff --check`: exit 0.
 
 **Not verified:** the download in a real Chrome/Edge side panel (whether `<a download>` from an extension side panel saves without a prompt, and the file name the browser keeps), importing the downloaded file in a real Reader install, message size of a large transcript over the runtime port, focus and announcement behaviour with VoiceOver/NVDA, and 200 %/400 % zoom of the new controls.
+
+### 2026-11-24 14:30 EET — Task 14 — automated verification (partial)
+
+**Status:** automated browser verification, soak and axe done; **Task 14 stays open** because the VoiceOver and NVDA checklists were not run and Edge is not installed. Full method and numbers: `docs/verification/2026-11-24-task14.md`; evidence in `docs/verification/2026-11-24-e2e/` and `docs/verification/2026-11-24-captions-soak.json`.
+
+**Setup:** Google Chrome 158.0.8127.37 on macOS 26.6.2 (arm64), fresh temporary profile per run, both builds loaded with CDP `Extensions.loadUnpacked` over Playwright's pipe (`e2e/` workspace package, Playwright 1.64.1, `pnpm test:e2e`). The test starts the gateway (fake provider, runtime-generated access code, only its hash in the environment), a TCP proxy for the outage and the demo server, and stops them. Toolbar actions are `Extensions.triggerAction` (not physical clicks); keys are CDP key events; video control and the outage are scripted; the Reader file picker is filled with `setInputFiles`; zoom is CDP viewport emulation. `chrome.runtime.reload()` unloads a CDP-loaded extension in branded Chrome, so "restart" is a browser restart on the same profile.
+
+**Results**
+- Acceptance scenario (C-1–C-13 path, keyboard only inside the panel): passed; 5 of 5 runs after the fixes. Start → Active 113 ms; provisional 0.9 s and first final 2.8 s after Start (fake provider); reconnect with a visible gap; recovery frozen with the newer count rising and ≤ 0.25 px movement; export with the selected resume target; Reader import, Continue from and Play; Stop cleanup 2–33 ms; saved transcript and bookmark after a browser restart.
+- axe-core 4.14.1 in the real browser (WCAG 2.0–2.2 A/AA + best practice, contrast included): 0 violations on Captions stopped/active/recovery/saved transcript and six Reader views.
+- Zoom (emulated): no horizontal scrolling at 200 %/400 % in all views after the fix below.
+- Soak: 1,200 s actual capture, 599 finals, 0 duplicates, 0 gaps, 0 reconnects, heap offscreen 6.75–9.63 MB, worker 3.26–28.54 MB, panel 7.54–11.17 MB, Stop cleanup 138–182 ms. A first attempt lost the side-panel connection after 720 s (cause unknown).
+- Not measured: caption p95 latency (fake provider), audible playback, speech output.
+
+**Defects fixed:** `4318a58` the recovery heading is scrolled into view instantly (the 2.4 s smooth scroll ended 43 px above the panel when provisional text changed height; this changes the Task 9 decision "smooth unless reduced motion"); `2fe44c1` the side panel reflows at 400 % (90 CSS px) without horizontal scrolling.
+
+**Open findings:** focus falls to `<body>` after a successful access-code unlock (needs a focus-target decision); one unexplained media-observer detach and one Reader Play error in early runs, not reproduced since diagnostics were added.
+
+**Still not verified:** VoiceOver, NVDA, Edge, physical toolbar click and keyboard access to the toolbar, Chrome's real zoom setting, service-worker suspension, reconnect exhaustion in the browser, representative users.

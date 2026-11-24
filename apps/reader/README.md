@@ -35,7 +35,25 @@ Known limitations:
 - Pause is implemented as cancel plus restart, because `speechSynthesis.pause()` is unreliable in Chrome. Resume starts again at the beginning of the current sentence group (at most 200 characters), not mid-word.
 - Speech uses English (`en`) as the document language; the shared model has no language field yet.
 - An imported transcript replaces a saved copy only as a whole; there is no merge, and importing it as a second copy is not offered (its block IDs must stay stable for the resume point and bookmarks).
-- Not yet verified in a real browser: loading the build, running extraction on the demo article and hearing speech with real Chrome/Edge voices are part of Task 9.
+- Speech output was not listened to in the automated browser run, and Edge, VoiceOver and NVDA are not verified (see Verification).
+
+## Verification
+
+Automated browser run on 2026-11-24 in Google Chrome 158.0.8127.37 (macOS, fresh temporary profile), driven over CDP: `pnpm build && pnpm test:e2e`. Method, caveats and results: [docs/verification/2026-11-24-task14.md](../../docs/verification/2026-11-24-task14.md); raw evidence in [docs/verification/2026-11-24-e2e/](../../docs/verification/2026-11-24-e2e/).
+
+| Check | Result |
+|-------|--------|
+| Toolbar action on the demo article | Pass with CDP `Extensions.triggerAction` (not a physical click): 21 blocks, no "Sponsored" sidebar text, no `javascript:` links, no iframes, focus on the `h1`. |
+| Preferences, save, reload | Pass: text size 150 % applied (24 px), **Save document** → `?document=`, still 150 % after reload. |
+| Browser restart | Pass: text size and bookmark kept after a restart on the same profile. |
+| Bookmark | Pass: **Next block**, then **Bookmark current block** → 1 bookmark. |
+| Captions import | Pass: the file downloaded by Captions, given to the file input with Playwright (native picker not opened), 11 blocks with the exported IDs and order and their times. |
+| Resume point | Pass: **Continue from 0:02 …** moves focus to the caption selected in Captions. |
+| Read aloud | Play → "Reading block 2 of 11." and `speechSynthesis.speaking`; Stop → "Stopped at block 2 of 11." Audio not checked. |
+| Keyboard only | Pass on the Reader page (Tab/Shift+Tab, Enter). |
+| axe-core (real browser) | 0 violations: library (empty and with documents), imported transcript, resume, article, saved document. |
+| 200 % / 400 % zoom (emulated) | No horizontal scrolling: transcript, article, library. |
+| VoiceOver, NVDA, Edge | **Not verified.** |
 
 ## Privacy
 
