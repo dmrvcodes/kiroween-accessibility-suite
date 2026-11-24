@@ -12,6 +12,8 @@
  * - The media bridge (Task 12) injects the demo-page observer into the captured tab only when it
  *   is on a controlled demo origin, routes its reports to the coordinator and performs the panel's
  *   source navigation requests.
+ * - Export to Reader (Task 13) is built here from the archive's document, after pending
+ *   finalized captions are written; the panel receives the validated JSON and saves the file.
  * All inbound messages are validated before use.
  */
 import { browser, type Browser } from "wxt/browser";
@@ -21,7 +23,7 @@ import type { AccessView } from "../src/access/access-state";
 import { exchangeAccessCode } from "../src/access/credential-exchange-client";
 import { CredentialStore } from "../src/access/credential-store";
 import { createApplicationStorage } from "@accessibility/browser";
-import { handleArchiveCommand, isArchiveCommand } from "../src/background/archive-commands";
+import { handleArchiveCommand, handleExportCommand, isArchiveCommand } from "../src/background/archive-commands";
 import { createChromePorts, describeTab } from "../src/background/chrome-ports";
 import { MediaBridge } from "../src/background/media-bridge";
 import { MEDIA_PORT_NAME } from "../src/protocol/media-messages";
@@ -169,6 +171,16 @@ export default defineBackground(() => {
             }
           },
           (error: unknown) => reportError("media", error),
+        );
+        return;
+      }
+      if (command.type === "export.create") {
+        // Export to Reader (Task 13): built here from the archive's document; reply to this panel only.
+        handleExportCommand(archive, command).then(
+          (reply) => {
+            if (panels.has(port)) post(port, reply);
+          },
+          (error: unknown) => reportError("archive", error),
         );
         return;
       }

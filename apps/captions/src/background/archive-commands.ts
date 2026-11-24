@@ -13,6 +13,33 @@ export function isArchiveCommand(command: PanelCommand): command is ArchiveComma
   return command.type === "archive.open" || command.type === "bookmark.create" || command.type === "bookmark.remove";
 }
 
+export type ExportCommand = Extract<PanelCommand, { type: "export.create" }>;
+
+/** Builds the Reader bundle in the service worker and turns the result into the reply (Task 13). */
+export async function handleExportCommand(
+  archive: Pick<TranscriptArchive, "exportTranscript">,
+  command: ExportCommand,
+): Promise<PanelEvent> {
+  const result = await archive.exportTranscript(command.documentId, command.resumeBlockId);
+  return result.ok
+    ? {
+        type: "export.ready",
+        protocolVersion: PROTOCOL_VERSION,
+        requestId: command.requestId,
+        documentId: command.documentId,
+        fileName: result.value.fileName,
+        json: result.value.json,
+        resume: result.value.resume,
+      }
+    : {
+        type: "export.failed",
+        protocolVersion: PROTOCOL_VERSION,
+        requestId: command.requestId,
+        documentId: command.documentId,
+        failure: result.failure,
+      };
+}
+
 export async function handleArchiveCommand(
   archive: Pick<TranscriptArchive, "open" | "addBookmark" | "removeBookmark">,
   command: ArchiveCommand,

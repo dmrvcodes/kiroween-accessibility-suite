@@ -15,6 +15,7 @@ import {
 } from "../protocol/runtime-messages";
 import type { ArchiveView } from "../transcript/archive-view";
 import type { FailureReply, TranscriptReply } from "./archive-requests";
+import type { ExportFailedReply, ExportReadyReply } from "./export-requests";
 
 /** A panel intent without the protocol envelope. */
 export type PanelIntent = PanelCommand extends infer C ? (C extends PanelCommand ? Omit<C, "protocolVersion"> : never) : never;
@@ -27,6 +28,8 @@ export interface PanelHandlers {
   onTranscript(reply: TranscriptReply): void;
   onArchiveFailure(reply: FailureReply): void;
   onNavigation(reply: NavigationReply): void;
+  onExportReady(reply: ExportReadyReply): void;
+  onExportFailed(reply: ExportFailedReply): void;
 }
 
 export type NavigationReply = Extract<PanelEvent, { type: "media.navigation" }>;
@@ -69,6 +72,12 @@ export class PanelConnection {
           return;
         case "media.navigation":
           this.#handlers.onNavigation(event);
+          return;
+        case "export.ready":
+          this.#handlers.onExportReady(event);
+          return;
+        case "export.failed":
+          this.#handlers.onExportFailed(event);
           return;
       }
     });

@@ -13,6 +13,10 @@
  * - Caption updates and preference changes never move focus.
  * - Source navigation ("Go to m:ss in video", Task 12) never moves focus; its result is a polite
  *   status in the section where the user activated it.
+ * - Export to Reader (Task 13) never moves focus: "Export transcript to Reader" (live session),
+ *   "Export selected moment to Reader" (recovery view, with the selected caption as the resume
+ *   target) and "Export to Reader" (opened saved transcript). Success is polite status text and
+ *   a failure an alert, both next to the button that was used.
  *
  * Screen-reader behaviour
  * - Status and the newer-caption count are polite `role="status"` regions; failures use an
@@ -40,6 +44,8 @@ import { TranscriptLibrary } from "./transcript-library";
 import { navigationAvailability } from "./source-navigation";
 import type { TranscriptNavigation } from "./transcript-view";
 import { transcriptDocumentId } from "../transcript/transcript-reducer";
+import { ExportControl } from "./export-control";
+import type { ExportNotice, ExportOrigin } from "./export-requests";
 
 /** Where a source navigation request was made; its result is shown there. */
 export type NavigationOrigin = "live" | "recovery" | "library";
@@ -72,6 +78,17 @@ export interface CaptionsAppProps {
   readonly onNavigateToSource?: (sessionId: string, blockId: string, origin: NavigationOrigin) => void;
   /** Result of the latest source navigation request. */
   readonly navigationNotice?: NavigationNotice | null;
+  /** Exports a transcript to a Reader file (Task 13). No export controls when omitted. */
+  readonly onExport?: (request: ExportRequest) => void;
+  /** The latest export notice; shown in the section named by its origin. */
+  readonly exportNotice?: ExportNotice | null;
+}
+
+export interface ExportRequest {
+  readonly origin: ExportOrigin;
+  readonly documentId: string;
+  /** The selected recovery caption's block ID (export from the recovery view only). */
+  readonly resumeBlockId?: string;
 }
 
 const NO_LIBRARY: Pick<ArchiveClientState, "openDocumentId" | "opened" | "notice"> = {
@@ -105,6 +122,8 @@ export function CaptionsApp({
   onRemoveBookmark = ignore,
   onNavigateToSource = ignore,
   navigationNotice = null,
+  onExport,
+  exportNotice = null,
 }: CaptionsAppProps): ReactElement {
   const ids = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -141,6 +160,9 @@ export function CaptionsApp({
           onNavigate: (blockId) => onNavigateToSource(sessionId, blockId, origin),
         };
   const noticeFor = (origin: NavigationOrigin): string => (navigationNotice?.origin === origin ? navigationNotice.text : "");
+  const exportNoticeFor = (origin: ExportOrigin): ExportNotice | null => (exportNotice?.origin === origin ? exportNotice : null);
+  // The live session's document; the archive owns its saved copy (Task 11).
+  const sessionDocumentId = sessionId === null ? null : transcriptDocumentId(sessionId);
 
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
@@ -315,6 +337,21 @@ export function CaptionsApp({
                 Available while captions are active and at least one caption is final.
               </p>
             )}
+            {onExport === undefined ? null : (
+              <ExportControl
+                id={`${ids}-export-live`}
+                label="Export transcript to Reader"
+                disabledReason={
+                  sessionDocumentId !== null && finalizedCount > 0
+                    ? null
+                    : "Available when the current or last session has at least one final caption or gap."
+                }
+                onExport={() => {
+                  if (sessionDocumentId !== null) onExport({ origin: "live", documentId: sessionDocumentId });
+                }}
+                notice={exportNoticeFor("live")}
+              />
+            )}
             {mediaStatus === "none" ? null : <StatusMessage>{noticeFor("live")}</StatusMessage>}
             <TranscriptView
               entries={entries}
@@ -332,6 +369,25 @@ export function CaptionsApp({
             headingRef={recoveryHeadingRef}
             navigation={navigationFor("recovery")}
             navigationStatus={noticeFor("recovery")}
+            exportAction={
+              onExport === undefined ? null : (
+                <ExportControl
+                  id={`${ids}-export-recovery`}
+                  label="Export selected moment to Reader"
+                  disabledReason={selection === null ? "Choose a caption in this window first." : null}
+                  onExport={() => {
+                    const selectedSession = selection?.sessionId ?? recovery.sessionId;
+                    if (selection === null || selectedSession === null) return;
+                    onExport({
+                      origin: "recovery",
+                      documentId: transcriptDocumentId(selectedSession),
+                      resumeBlockId: selection.entryId,
+                    });
+                  }}
+                  notice={exportNoticeFor("recovery")}
+                />
+              )
+            }
           />
         )}
       </section>
@@ -345,6 +401,9 @@ export function CaptionsApp({
         onAddBookmark={onAddBookmark}
         onRemoveBookmark={onRemoveBookmark}
         reducedMotion={reducedMotion}
+        {...(onExport === undefined
+          ? {}
+          : { onExport: (documentId: string) => onExport({ origin: "library", documentId }), exportNotice: exportNoticeFor("library") })}
         sourceNavigation={
           sessionId === null || mediaStatus === "none"
             ? null

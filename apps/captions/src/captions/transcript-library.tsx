@@ -14,6 +14,9 @@
  *   or a disabled control with its explanation. Media-sourced blocks show their range as video
  *   time ("Video 0:12–0:19"); other blocks show capture time.
  *
+ * - Export to Reader (Task 13): the opened transcript has "Export to Reader", which saves a
+ *   transfer bundle file of the saved document (an active session as currently finalized).
+ *
  * Focus: Open moves focus to the transcript heading once it has loaded; Close returns focus to
  * the Open button that opened it (or the section heading). Activating a search result or a
  * bookmark moves focus to that entry. Adding a bookmark opens an inline label form with focus in
@@ -27,6 +30,8 @@ import { listIssueText, saveIssueText, type ArchiveView, type OpenedTranscript, 
 import type { ArchiveNotice } from "./archive-requests";
 import { blockRange, RangeLabel } from "./recovery-view";
 import { TranscriptSearch } from "./transcript-search";
+import { ExportControl } from "./export-control";
+import type { ExportNotice } from "./export-requests";
 import { SourceNavigationButton, sourceNavigationState, type NavigationAvailability, type SourceNavigationState } from "./source-navigation";
 
 /** Navigation for the opened transcript whose ID is `documentId` (the live session's). */
@@ -62,6 +67,10 @@ export interface TranscriptLibraryProps {
   /** Smooth scrolling is skipped when reduced motion is preferred. */
   readonly reducedMotion: boolean;
   readonly sourceNavigation?: LibraryNavigation | null;
+  /** Exports the opened transcript to a Reader file (Task 13). No export control when omitted. */
+  readonly onExport?: (documentId: string) => void;
+  /** The latest export notice from this section. */
+  readonly exportNotice?: Pick<ExportNotice, "severity" | "text"> | null;
 }
 
 type FocusTarget =
@@ -244,6 +253,8 @@ export function TranscriptLibrary(props: TranscriptLibraryProps): ReactElement {
           onRemoveFromEntry={removeFromEntry}
           onRemoveFromList={removeFromList}
           navigation={sourceNavigation?.documentId === shown.document.id ? sourceNavigation : null}
+          onExport={props.onExport === undefined ? null : () => props.onExport?.(shown.document.id)}
+          exportNotice={props.exportNotice ?? null}
         />
       )}
     </section>
@@ -269,6 +280,8 @@ interface OpenedTranscriptViewProps {
   readonly onRemoveFromEntry: (bookmark: Bookmark) => void;
   readonly onRemoveFromList: (bookmark: Bookmark) => void;
   readonly navigation: LibraryNavigation | null;
+  readonly onExport: (() => void) | null;
+  readonly exportNotice: Pick<ExportNotice, "severity" | "text"> | null;
 }
 
 function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
@@ -306,6 +319,15 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
           </button>
         ) : null}
       </div>
+      {props.onExport === null ? null : (
+        <ExportControl
+          id={`${ids}-export`}
+          label="Export to Reader"
+          disabledReason={document.blocks.length === 0 ? "There are no final captions or gaps to export." : null}
+          onExport={props.onExport}
+          notice={props.exportNotice}
+        />
+      )}
       {navigation === null ? null : <StatusMessage>{navigation.status}</StatusMessage>}
       <TranscriptSearch
         document={document}

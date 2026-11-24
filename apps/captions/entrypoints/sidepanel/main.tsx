@@ -1,7 +1,17 @@
 import { StrictMode, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
-import { CaptionsApp, type NavigationNotice, type NavigationOrigin } from "../../src/captions/captions-app";
+import { CaptionsApp, type ExportRequest, type NavigationNotice, type NavigationOrigin } from "../../src/captions/captions-app";
+import { browserDownloadEnvironment, downloadTextFile } from "../../src/captions/download-file";
+import {
+  beginExport,
+  downloadFailed,
+  INITIAL_EXPORT_CLIENT,
+  receiveExportFailed,
+  receiveExportReady,
+  type ExportClientState,
+} from "../../src/captions/export-requests";
+import { reportError } from "../../src/diagnostics";
 import { navigationOutcomeText } from "../../src/captions/source-navigation";
 import { createCaptionPreferencesStore } from "../../src/captions/preferences-store";
 import { getSelectedTabId, PanelConnection } from "../../src/captions/panel-connection";
@@ -39,6 +49,12 @@ function Root(): ReactElement {
     libraryRef.current = update(libraryRef.current);
     setLibrary(libraryRef.current);
   };
+  const [exports, setExports] = useState<ExportClientState>(INITIAL_EXPORT_CLIENT);
+  const exportsRef = useRef<ExportClientState>(INITIAL_EXPORT_CLIENT);
+  const updateExports = (update: (state: ExportClientState) => ExportClientState): void => {
+    exportsRef.current = update(exportsRef.current);
+    setExports(exportsRef.current);
+  };
   const connection = useMemo(
     () =>
       new PanelConnection({
@@ -53,9 +69,33 @@ function Root(): ReactElement {
           navigationRequest.current = null;
           setNavigationNotice({ origin: pending.origin, text: navigationOutcomeText(reply.outcome) });
         },
+        onExportReady: (reply) => {
+          const origin = exportsRef.current.pending?.origin ?? "live";
+          const received = receiveExportReady(exportsRef.current, reply);
+          if (received.download === null) return; // a reply to a superseded request
+          try {
+            downloadTextFile(received.download.json, received.download.fileName, "application/json", browserDownloadEnvironment());
+            updateExports(() => received.state);
+          } catch (error: unknown) {
+            reportError("sidepanel", error);
+            updateExports((state) => downloadFailed(state, origin));
+          }
+        },
+        onExportFailed: (reply) => updateExports((state) => receiveExportFailed(state, reply)),
       }),
     [],
   );
+
+  const onExport = (exportRequest: ExportRequest): void => {
+    const begun = beginExport(exportsRef.current, exportRequest.origin, exportRequest.documentId);
+    updateExports(() => begun.state);
+    connection.send({
+      type: "export.create",
+      requestId: begun.requestId,
+      documentId: exportRequest.documentId,
+      ...(exportRequest.resumeBlockId === undefined ? {} : { resumeBlockId: exportRequest.resumeBlockId }),
+    });
+  };
 
   const request = (operation: ArchiveOperation, documentId: string): number => {
     const begun = beginRequest(libraryRef.current, operation, documentId);
@@ -102,6 +142,8 @@ function Root(): ReactElement {
       onRemoveBookmark={(documentId, bookmarkId) =>
         connection.send({ type: "bookmark.remove", requestId: request("remove-bookmark", documentId), documentId, bookmarkId })
       }
+      onExport={onExport}
+      exportNotice={exports.notice}
       navigationNotice={navigationNotice}
       onNavigateToSource={(sessionId, blockId, origin) => {
         const requestId = nextNavigationId.current;

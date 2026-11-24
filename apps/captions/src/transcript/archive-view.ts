@@ -63,6 +63,32 @@ export type ArchiveOperation = (typeof ARCHIVE_OPERATIONS)[number];
 export const ARCHIVE_FAILURES = [...ARCHIVE_ISSUES, "not_found", "not_bookmarkable", "invalid_label"] as const;
 export type ArchiveFailure = (typeof ARCHIVE_FAILURES)[number];
 
+/**
+ * Why an export to Reader failed (Task 13): a storage issue, a missing transcript, a document
+ * that did not validate, a bundle over Reader's 5 MB import limit, or (in the panel) a browser
+ * that did not create the file.
+ */
+export const EXPORT_FAILURES = [...ARCHIVE_ISSUES, "not_found", "too_large", "download_failed"] as const;
+export type ExportFailure = (typeof EXPORT_FAILURES)[number];
+
+export function exportFailureText(failure: ExportFailure): string {
+  const notExported = "The transcript was not exported.";
+  switch (failure) {
+    case "not_found":
+      return `This transcript is no longer saved on this computer. ${notExported}`;
+    case "too_large":
+      return `This transcript is larger than 5 MB, the largest file Reader imports. ${notExported}`;
+    case "invalid_document":
+      return `The transcript did not pass validation. ${notExported}`;
+    case "persistence_error":
+      return `The transcript could not be read from this computer. ${notExported} Try again.`;
+    case "storage_quota_exceeded":
+      return `Browser storage is full, so the latest captions could not be read. ${notExported} Free browser storage, then try again.`;
+    case "download_failed":
+      return "The browser did not create the transcript file. Try again.";
+  }
+}
+
 const SAVE_ISSUE_TEXT: Readonly<Record<ArchiveIssue, string>> = {
   persistence_error:
     "The transcript could not be saved on this computer. Captions continue, and Captions tries again with the next final caption.",

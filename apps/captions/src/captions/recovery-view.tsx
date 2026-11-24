@@ -6,8 +6,9 @@
  *   so its content does not change, scroll or take focus while live captions continue.
  * - A polite status reports how many newer finalized caption blocks are available, at most once
  *   per `NEWER_COUNT_ANNOUNCEMENT_INTERVAL_MS` (the latest count is shown when the interval ends).
- * - Captions are native radio buttons; the choice is the "selected finalized segment" that export
- *   (Task 13) uses as the resume target. Gaps are not selectable.
+ * - Captions are native radio buttons; the choice is the "selected finalized segment" that
+ *   "Export selected moment to Reader" (Task 13, after the list) uses as the bundle's resume
+ *   target. Gaps are not selectable.
  * - "Return to live captions" is the only action that leaves the view.
  * - Source navigation (Task 12, C-13): when the session follows the demo video, one action moves
  *   the video to the first caption in the window with a confirmed media time. With no such
@@ -15,7 +16,7 @@
  */
 import { StatusMessage } from "@accessibility/ui";
 import type { DocumentBlock } from "@accessibility/core";
-import { useId, type ReactElement, type Ref } from "react";
+import { useId, type ReactElement, type ReactNode, type Ref } from "react";
 import { formatCaptureTime, type TimeRange } from "../transcript/transcript-reducer";
 import { newerCaptionsText, type RecoverySnapshot } from "./recovery-window";
 import { mediaTimeText, SourceNavigationButton, sourceNavigationState, type SourceNavigationState } from "./source-navigation";
@@ -42,6 +43,8 @@ export interface RecoveryViewProps {
   readonly navigation?: TranscriptNavigation | null;
   /** Result of the last navigation started from this view, for the polite status. */
   readonly navigationStatus?: string;
+  /** "Export selected moment to Reader" (Task 13), rendered after the caption choices. */
+  readonly exportAction?: ReactNode;
 }
 
 /** The first caption of the window with a confirmed media time, and its control state. */
@@ -80,6 +83,7 @@ export function RecoveryView({
   headingRef,
   navigation = null,
   navigationStatus = "",
+  exportAction = null,
 }: RecoveryViewProps): ReactElement {
   const ids = useId();
   const span = rangeLabels({ startSeconds: recovery.startSeconds, endSeconds: recovery.boundarySeconds });
@@ -136,6 +140,7 @@ export function RecoveryView({
           </ol>
         </fieldset>
       </div>
+      {exportAction}
     </section>
   );
 }

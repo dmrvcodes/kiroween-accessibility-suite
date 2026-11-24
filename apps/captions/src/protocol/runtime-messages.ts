@@ -7,7 +7,10 @@
  *   for source navigation (Task 12) `media.navigate {requestId, sessionId, blockId}`.
  * - Service worker -> side panel (same port): `session.snapshot`, `access.snapshot`,
  *   `archive.snapshot` (saved-session list and save status, broadcast), and the replies
- *   `archive.transcript` / `archive.failed` / `media.navigation` (only to the requesting port). The full document is
+ *   `archive.transcript` / `archive.failed` / `media.navigation` (only to the requesting port).
+ *   Export to Reader (Task 13): `export.create {requestId, documentId, resumeBlockId?}` is
+ *   answered with `export.ready {fileName, json, resume}` or `export.failed {failure}` to the
+ *   requesting port only. The full document is
  *   sent only in `archive.transcript`; search runs in the panel on that document, so the protocol
  *   has no search message.
  * - Service worker -> offscreen document (`runtime.sendMessage` with response):
@@ -45,8 +48,24 @@ import {
   MAX_STREAM_CREDENTIAL_LENGTH,
   type ProtocolVersion,
 } from "@accessibility/core/speech-protocol";
-import { BOOKMARK_LABEL_MAX_LENGTH, bookmarkSchema, copyBookmark, copyDocument, documentSchema } from "@accessibility/core";
 import {
+  BOOKMARK_LABEL_MAX_LENGTH,
+  bookmarkSchema,
+  copyBookmark,
+  copyDocument,
+  deserializeTransferBundle,
+  documentSchema,
+} from "@accessibility/core";
+import {
+  EXPORT_FILE_NAME_PATTERN,
+  MAX_EXPORT_BYTES,
+  RESUME_OUTCOMES,
+  utf8ByteLength,
+  type ResumeOutcome,
+} from "../transcript/transcript-export";
+import {
+  EXPORT_FAILURES,
+  type ExportFailure,
   ARCHIVE_FAILURES,
   ARCHIVE_ISSUES,
   ARCHIVE_OPERATIONS,
@@ -191,6 +210,15 @@ export const panelCommandSchema = z.discriminatedUnion("type", [
     documentId: documentIdSchema,
     bookmarkId: documentIdSchema,
   }),
+  // Export to Reader (Task 13). The service worker builds the bundle from its own document; the
+  // panel names only the document and, from the recovery view, the selected caption block.
+  z.object({
+    type: z.literal("export.create"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    documentId: documentIdSchema,
+    resumeBlockId: documentIdSchema.optional(),
+  }),
   // Source navigation (Task 12): move the demo video to the mapped start of a finalized caption.
   // The service worker maps the block itself; the panel never supplies a media time.
   z.object({
@@ -272,7 +300,61 @@ export type PanelEvent =
       readonly requestId: number;
       readonly blockId: string;
       readonly outcome: NavigationOutcome;
+    }
+  | ExportReadyEvent
+  | {
+      readonly type: "export.failed";
+      readonly protocolVersion: ProtocolVersion;
+      readonly requestId: number;
+      readonly documentId: string;
+      readonly failure: ExportFailure;
     };
+
+/** A serialized transfer bundle ready to be saved as a file by the panel (Task 13). */
+export interface ExportReadyEvent {
+  readonly type: "export.ready";
+  readonly protocolVersion: ProtocolVersion;
+  readonly requestId: number;
+  readonly documentId: string;
+  readonly fileName: string;
+  /** UTF-8 JSON of a core transfer bundle, at most `MAX_EXPORT_BYTES` bytes. */
+  readonly json: string;
+  readonly resume: ResumeOutcome;
+}
+
+/**
+ * The bundle JSON is validated again at receipt: it must be a valid core transfer bundle from
+ * Captions for the named document, within Reader's size limit, and carry a resume target exactly
+ * when `resume` is `included`. The panel never saves a file it could not import into Reader.
+ */
+const exportReadySchema = z
+  .object({
+    type: z.literal("export.ready"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    documentId: documentIdSchema,
+    fileName: z.string().regex(EXPORT_FILE_NAME_PATTERN),
+    // UTF-16 length never exceeds the UTF-8 byte length, so this bound is checked before encoding.
+    json: z.string().min(1).max(MAX_EXPORT_BYTES),
+    resume: z.enum(RESUME_OUTCOMES),
+  })
+  .superRefine((event, context) => {
+    if (utf8ByteLength(event.json) > MAX_EXPORT_BYTES) {
+      context.addIssue({ code: "custom", message: "bundle is too large", path: ["json"] });
+      return;
+    }
+    const bundle = deserializeTransferBundle(event.json);
+    if (!bundle.ok) {
+      context.addIssue({ code: "custom", message: "bundle is invalid", path: ["json"] });
+      return;
+    }
+    if (bundle.value.sourceApp !== "captions" || bundle.value.document.id !== event.documentId) {
+      context.addIssue({ code: "custom", message: "bundle belongs to another document", path: ["json"] });
+    }
+    if ((bundle.value.resumeTarget !== undefined) !== (event.resume === "included")) {
+      context.addIssue({ code: "custom", message: "resume outcome does not match the bundle", path: ["resume"] });
+    }
+  }) satisfies z.ZodType<ExportReadyEvent>;
 
 export const panelEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.snapshot"), protocolVersion: protocolVersionSchema, snapshot: snapshotSchema }),
@@ -304,6 +386,14 @@ export const panelEventSchema = z.discriminatedUnion("type", [
     requestId: requestIdSchema,
     blockId: documentIdSchema,
     outcome: navigationOutcomeSchema,
+  }),
+  exportReadySchema,
+  z.object({
+    type: z.literal("export.failed"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    documentId: documentIdSchema,
+    failure: z.enum(EXPORT_FAILURES),
   }),
 ]) satisfies z.ZodType<PanelEvent>;
 

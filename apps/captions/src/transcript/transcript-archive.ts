@@ -27,6 +27,9 @@
  * caption again, so a caption whose range turned out to span a pause becomes unmapped
  * (`sourceType: "transcript"`) while keeping its block ID and bookmarks.
  *
+ * Export to Reader (Task 13): `exportTranscript` flushes the active session, then builds a core
+ * transfer bundle from the same document `open` returns (see `transcript-export.ts`).
+ *
  * Bookmarks: only `caption` blocks already in the saved document can be bookmarked. Provisional
  * text has no block, and gap blocks describe missing audio, so both are refused (C-8).
  *
@@ -40,7 +43,9 @@ import { createBookmark, type AccessibleDocument, type Clock, type DocumentResul
 import type { BookmarkRepository, DocumentRepository, RepositoryError } from "@accessibility/browser";
 import type { CoordinatorClock, TranscriptSink } from "../session/session-coordinator";
 import {
+  EXPORT_FAILURES,
   MAX_LISTED_SESSIONS,
+  type ExportFailure,
   type ArchiveFailure,
   type ArchiveIssue,
   type ArchiveView,
@@ -51,6 +56,7 @@ import {
 import { EMPTY_SESSION_MARKERS, type SessionMarkers, type SessionMarkerStore } from "./session-markers";
 import { toAccessibleDocument, transcriptDocumentId, type TimeRange, type TranscriptState } from "./transcript-reducer";
 import { mapCaptureRange, type MediaTimeline } from "../media/time-mapping";
+import { buildTransferExport, type TransferExport } from "./transcript-export";
 
 export const ARCHIVE_SAVE_DELAY_MS = 1_000;
 export const PLACEHOLDER_SOURCE_URL = "https://captions.invalid/unknown-source";
@@ -80,6 +86,12 @@ export interface TranscriptArchiveOptions {
 }
 
 export type ArchiveResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: ArchiveFailure };
+
+export type ExportResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: ExportFailure };
+
+function isExportFailure(failure: ArchiveFailure): failure is ExportFailure & ArchiveFailure {
+  return (EXPORT_FAILURES as readonly string[]).includes(failure);
+}
 
 interface DocumentMeta {
   readonly title: string;
@@ -277,6 +289,50 @@ export class TranscriptArchive implements TranscriptSink {
       const put = await this.#ports.bookmarks.put(created.value);
       if (!put.ok) return this.#failed("add-bookmark", put.error);
       return this.#openNow(documentId);
+    });
+  }
+
+  /**
+   * Builds a Reader transfer bundle (Task 13). For the active session, pending finalized content
+   * is written first, so the exported document, its bookmarks and the saved copy agree, and a
+   * just-selected recovery caption is part of it. The active session is then exported as
+   * currently finalized (as `open` returns it), so a failed save does not block the export.
+   * A requested resume target that is not a caption of the document is left out
+   * (`resume: "unavailable"`).
+   */
+  exportTranscript(documentId: string, resumeBlockId?: string): Promise<ExportResult<TransferExport>> {
+    return this.#enqueue(async (): Promise<ExportResult<TransferExport>> => {
+      const active = this.#active;
+      if (active !== null && active.documentId === documentId && !active.ended) {
+        this.#clearTimer(active);
+        await this.#saveNow(active);
+      }
+      const opened = await this.#openNow(documentId);
+      if (!opened.ok) {
+        const failure = opened.failure;
+        return { ok: false, failure: isExportFailure(failure) ? failure : "invalid_document" };
+      }
+      const built = buildTransferExport({
+        document: opened.value.document,
+        bookmarks: opened.value.bookmarks,
+        resumeBlockId,
+        exportedAt: this.#ports.clock.now(),
+      });
+      if (!built.ok) {
+        // Codes and sizes only, never transcript text.
+        this.#ports.report(
+          new Error(
+            built.failure === "too_large"
+              ? `The transcript export is ${String(built.byteLength ?? 0)} bytes, over the Reader import limit.`
+              : "The transcript export did not validate.",
+          ),
+        );
+        return { ok: false, failure: built.failure };
+      }
+      if (built.value.omittedBookmarkCount > 0) {
+        this.#ports.report(new Error(`${String(built.value.omittedBookmarkCount)} bookmarks without a block were not exported.`));
+      }
+      return built;
     });
   }
 
