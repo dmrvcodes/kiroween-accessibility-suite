@@ -192,14 +192,18 @@ export function CaptionsApp({
       const heading = recoveryHeadingRef.current;
       heading?.focus({ preventScroll: true });
       if (typeof heading?.scrollIntoView === "function") {
-        heading.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+        // Always instant. A smooth scroll took about 2.4 s in Chrome 158; when the provisional
+        // caption above the view changed height meanwhile, the scroll ended with the focused
+        // heading 43 px above the panel (Task 14 browser run). Instant scrolling also lets
+        // Chrome's scroll anchoring keep the recovery content still afterwards.
+        heading.scrollIntoView({ behavior: "instant", block: "start" });
       }
       pendingFocus.current = null;
     } else if (pendingFocus.current === "recover-button" && recovery === null) {
       recoverButtonRef.current?.focus();
       pendingFocus.current = null;
     }
-  }, [recovery, reducedMotion]);
+  }, [recovery]);
 
   const updateSelection = useCallback(
     (next: RecoverySelection | null) => {

@@ -226,6 +226,24 @@ describe("Missed-moment recovery (C-13)", () => {
     expect(onSelection).toHaveBeenLastCalledWith(null);
   });
 
+  it("scrolls the recovery heading into view instantly, also without reduced motion", async () => {
+    // Regression (Task 14, Chrome 158): a smooth scroll lasted about 2.4 s; a provisional caption
+    // above the view that changed height meanwhile left the focused heading above the panel.
+    const scrollIntoView = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      await renderApp({ snapshot: streaming(initial, [interim("still talking")]) });
+      fireEvent.click(screen.getByRole("button", { name: "Recover missed moment" }));
+      const heading = screen.getByRole("heading", { level: 3, name: /Missed moment/ });
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(heading);
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "instant", block: "start" });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it("has no axe violations while recovery is open", async () => {
     await renderApp({ snapshot: streaming(initial, [interim("still talking")]) });
     fireEvent.click(screen.getByRole("button", { name: "Recover missed moment" }));
