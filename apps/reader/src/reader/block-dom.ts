@@ -21,3 +21,25 @@ export function formatMediaTime(seconds: number): string {
   const secs = String(total % 60).padStart(2, "0");
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${secs}` : `${minutes}:${secs}`;
 }
+
+/** True when the user (Reader preference or system setting) asked for reduced motion. */
+export function prefersReducedMotion(root: HTMLElement = document.documentElement): boolean {
+  if (root.getAttribute("data-reduce-motion") === "true") return true;
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Scrolls a block's element into view (smoothly unless motion is reduced) and optionally focuses
+ * it. Block elements have `tabindex="-1"`, so focus never enters the tab order. Returns false when
+ * the block is not rendered.
+ */
+export function revealBlock(blockId: string, options: { readonly focus: boolean }): boolean {
+  const element = document.getElementById(blockElementId(blockId));
+  if (element === null) return false;
+  // jsdom does not implement scrollIntoView.
+  if (typeof element.scrollIntoView === "function") {
+    element.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+  if (options.focus) element.focus({ preventScroll: true });
+  return true;
+}

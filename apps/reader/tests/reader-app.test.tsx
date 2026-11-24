@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { AccessibleDocument } from "@accessibility/core";
 import axe from "axe-core";
 import { useState } from "react";
@@ -76,7 +76,7 @@ describe("ReaderApp", () => {
     expect(heading.id).toBe("block-article_3a_1");
     expect(screen.queryByRole("heading", { level: 2, name: "How Live Captions Work" })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "From sound to text" })).toBeTruthy();
-    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Capture audio.", "Stream frames."]);
+    expect(within(screen.getByRole("main")).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Capture audio.", "Stream frames."]);
     // Block text is never parsed as HTML.
     expect(document.querySelector("blockquote")?.textContent).toBe("<b>Marked</b> captions are trusted.");
     expect(document.querySelector("blockquote b")).toBeNull();

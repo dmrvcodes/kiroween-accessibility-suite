@@ -14,8 +14,9 @@
  *   copy of an unsaved document and cannot be reloaded.
  */
 import { Fragment, type ReactElement, type ReactNode } from "react";
-import { normalizeText, type AccessibleDocument, type DocumentBlock, type SourceType } from "@accessibility/core";
+import { normalizeText, type AccessibleDocument, type DocumentBlock, type SearchRange, type SourceType } from "@accessibility/core";
 import { blockElementId, formatMediaTime } from "./block-dom";
+import { HighlightedText } from "./highlighted-text";
 
 export interface DocumentOutline {
   /** The block shown as the page `h1`, or `null` when the document has no title heading. */
@@ -48,10 +49,22 @@ export interface ReadingSurfaceProps {
   readonly document: AccessibleDocument;
   /** How the content was obtained, for example "Whole article". Omitted when unknown. */
   readonly originLabel?: string | undefined;
+  /** The reading position's active block, marked with `aria-current="true"`. */
+  readonly activeBlockId?: string | null | undefined;
+  /** Search match ranges into `block.text`, by block ID, shown as `<mark>`. */
+  readonly highlights?: ReadonlyMap<string, readonly SearchRange[]> | undefined;
 }
 
-export function ReadingSurface({ document: doc, originLabel }: ReadingSurfaceProps): ReactElement {
+interface BlockContext {
+  readonly activeBlockId: string | null;
+  readonly highlights: ReadonlyMap<string, readonly SearchRange[]>;
+}
+
+const NO_HIGHLIGHTS: ReadonlyMap<string, readonly SearchRange[]> = new Map();
+
+export function ReadingSurface({ document: doc, originLabel, activeBlockId = null, highlights = NO_HIGHLIGHTS }: ReadingSurfaceProps): ReactElement {
   const outline = documentOutline(doc);
+  const context: BlockContext = { activeBlockId, highlights };
   const groups: DocumentBlock[][] = [];
   for (const block of doc.blocks) {
     if (block.id === outline.titleBlockId) continue;
@@ -69,8 +82,8 @@ export function ReadingSurface({ document: doc, originLabel }: ReadingSurfacePro
             return (
               <ul key={first.id}>
                 {group.map((block) => (
-                  <li key={block.id} {...blockAttributes(block)}>
-                    {block.text}
+                  <li key={block.id} {...blockAttributes(block, context.activeBlockId)}>
+                    <BlockText block={block} context={context} />
                     <TimeRange block={block} />
                     <BlockLinks block={block} />
                   </li>
@@ -78,7 +91,7 @@ export function ReadingSurface({ document: doc, originLabel }: ReadingSurfacePro
               </ul>
             );
           }
-          return <Fragment key={first.id}>{renderBlock(first, outline)}</Fragment>;
+          return <Fragment key={first.id}>{renderBlock(first, outline, context)}</Fragment>;
         })}
       </article>
       <SourceInformation document={doc} originLabel={originLabel} />
@@ -86,42 +99,56 @@ export function ReadingSurface({ document: doc, originLabel }: ReadingSurfacePro
   );
 }
 
-export function blockAttributes(block: DocumentBlock): { readonly id: string; readonly "data-block-id": string } {
-  return { id: blockElementId(block.id), "data-block-id": block.id };
+export interface BlockAttributes {
+  readonly id: string;
+  readonly "data-block-id": string;
+  /** Focus target for navigation, never in the tab order. */
+  readonly tabIndex: -1;
+  readonly "aria-current"?: "true";
 }
 
-function renderBlock(block: DocumentBlock, outline: DocumentOutline): ReactNode {
+export function blockAttributes(block: DocumentBlock, activeBlockId: string | null = null): BlockAttributes {
+  return { id: blockElementId(block.id), "data-block-id": block.id, tabIndex: -1, ...(block.id === activeBlockId ? { "aria-current": "true" as const } : {}) };
+}
+
+function BlockText({ block, context }: { readonly block: DocumentBlock; readonly context: BlockContext }): ReactElement {
+  return <HighlightedText text={block.text} ranges={context.highlights.get(block.id)} />;
+}
+
+function renderBlock(block: DocumentBlock, outline: DocumentOutline, context: BlockContext): ReactNode {
+  const attributes = blockAttributes(block, context.activeBlockId);
+  const text = <BlockText block={block} context={context} />;
   switch (block.kind) {
     case "heading": {
       const Tag = `h${outline.headingLevel(block)}` as const;
       return (
         <>
-          <Tag {...blockAttributes(block)}>{block.text}</Tag>
+          <Tag {...attributes}>{text}</Tag>
           <BlockLinks block={block} />
         </>
       );
     }
     case "quote":
       return (
-        <blockquote {...blockAttributes(block)}>
-          <p>{block.text}</p>
+        <blockquote {...attributes}>
+          <p>{text}</p>
           <BlockLinks block={block} />
         </blockquote>
       );
     case "gap":
       // Known missing content stays visible in text, never silently omitted.
       return (
-        <p className="reader-gap" {...blockAttributes(block)}>
+        <p className="reader-gap" {...attributes}>
           <strong>Missing content</strong>
           <TimeRange block={block} />
-          {block.text.length > 0 ? <span className="reader-gap__reason">{block.text}</span> : null}
+          {block.text.length > 0 ? <span className="reader-gap__reason">{text}</span> : null}
         </p>
       );
     case "caption":
       return (
-        <p className="reader-caption" {...blockAttributes(block)}>
+        <p className="reader-caption" {...attributes}>
           <TimeRange block={block} />
-          {block.text}
+          {text}
           <BlockLinks block={block} />
         </p>
       );
@@ -129,8 +156,8 @@ function renderBlock(block: DocumentBlock, outline: DocumentOutline): ReactNode 
     case "list-item":
       return (
         <>
-          <p {...blockAttributes(block)}>
-            {block.text}
+          <p {...attributes}>
+            {text}
             <TimeRange block={block} />
           </p>
           <BlockLinks block={block} />
