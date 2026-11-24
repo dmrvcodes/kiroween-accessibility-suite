@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:e2e": "playwright test",
+    "soak": "node --experimental-strip-types scripts/soak.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
