@@ -93,6 +93,8 @@ Create Reader repositories using a Reader-specific database name. Save extractio
 
 Use a file picker that accepts JSON. Read as text with a size limit, validate through the shared transfer module, then atomically persist. Captions blocks render as chronological transcript paragraphs. Preserve source time information in accessible metadata even though Reader does not control the original video.
 
+Implementation (Task 8): the size limit is 5 MB, checked before reading. Validation errors name only an allowlisted field location. Reader imports with `applyPreferences: false`, so a bundle never overwrites the Reader preference profile. A document ID that is already saved requires an explicit **Replace saved copy**; there is no import-as-copy, because block IDs must stay stable for the resume target and bookmarks. Chronology: a Captions document whose blocks all have ranges in one time base is stable-sorted by start, then end; mixed `transcript`/`media` documents keep the exported (capture) order. Time ranges are visible text inside each block with `<time>` elements, labelled "Recording time" (`transcript`) or "Video time" (`media`). The resume target is persisted by the shared importer as a metadata record and offered as an explicit "Continue from" action; it is not applied on load.
+
 ## Security and privacy
 
 - Sanitize all extracted HTML.

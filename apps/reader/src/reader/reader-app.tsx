@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { BOOKMARK_LABEL_MAX_LENGTH, resolveBookmark, type AccessibleDocument, type BlockSearchHit, type Bookmark, type SearchRange } from "@accessibility/core";
+import {
+  BOOKMARK_LABEL_MAX_LENGTH,
+  resolveBookmark,
+  type AccessibleDocument,
+  type AppId,
+  type BlockSearchHit,
+  type Bookmark,
+  type SearchRange,
+  type TransferBundleV1,
+} from "@accessibility/core";
 import { ErrorMessage, StatusMessage } from "@accessibility/ui";
 import type { ExtractionMode } from "../extraction/contract";
+import { importFileErrorText, readBundleFile } from "../import/bundle-file";
 import type { DocumentChoice } from "../protocol/runtime-messages";
 import { libraryFailureText, type LibraryFailure, type ReaderLibrary, type SavedDocumentSummary } from "../storage/reader-library";
 import { blockElementId, revealBlock } from "./block-dom";
@@ -9,6 +19,7 @@ import { BlockNavigation } from "./block-navigation";
 import { BOOKMARK_UNAVAILABLE_MESSAGE, BookmarksPanel, bookmarkName, type CreateBookmarkOutcome } from "./bookmarks-panel";
 import { DocumentSearch, searchSummary, type SubmittedSearch } from "./document-search";
 import { LibraryView } from "./library-view";
+import { ImportControl } from "./import-control";
 import { extractionFailureText, openFailureText, readerSearch, type ReaderPageState } from "./open-request";
 import { PreferencesPanel } from "./preferences-panel";
 import type { SpeechSynthesisPort } from "../speech/speech-port";
@@ -17,6 +28,7 @@ import { useSpeech } from "./use-speech";
 import type { ReaderPreferenceStore } from "./reader-preferences";
 import { activeBlockIndex, createReadingPosition, moveToBlock, stepPosition, type ReadingPosition, type StepDirection } from "./reading-position";
 import { documentOutline, ReadingSurface } from "./reading-surface";
+import { ResumePoint, resumeLocationText } from "./resume-point";
 import { buildTableOfContents, TableOfContents, type TableOfContentsEntry } from "./table-of-contents";
 import { useReaderPreferences } from "./use-reader-preferences";
 
@@ -48,13 +60,25 @@ export interface ReaderAppProps {
 
 export const MAIN_CONTENT_ID = "reader-main";
 
-/** Where an open document came from: an extraction mode, or Reader's saved documents. */
-type Origin = ExtractionMode | "saved";
+/** Where an open document came from: an extraction mode, Reader's saved documents or an imported file. */
+type Origin = ExtractionMode | "saved" | "imported";
 
 interface OpenDocument {
   readonly document: AccessibleDocument;
   readonly origin: Origin;
+  /** The application that exported an imported document. */
+  readonly sourceApp?: AppId;
 }
+
+const APP_NAMES: Readonly<Record<AppId, string>> = { captions: "Captions", reader: "Reader" };
+
+/** A valid file whose document is already saved, waiting for "Replace saved copy" or "Cancel import". */
+interface PendingReplace {
+  readonly bundle: TransferBundleV1;
+  readonly savedTitle: string;
+}
+
+type ResumeState = { readonly documentId: string; readonly blockId: string | null };
 
 type View =
   | { readonly kind: "placeholder"; readonly status: string; readonly error: string | null }
@@ -128,6 +152,7 @@ function blockCount(document: AccessibleDocument): string {
 
 function documentStatus({ document, origin }: OpenDocument): string {
   if (origin === "saved") return `Opened a saved document with ${blockCount(document)}.`;
+  if (origin === "imported") return `Imported a document with ${blockCount(document)}.`;
   const source = origin === "selection" ? "your selection" : "the page's article";
   return `Opened a document from ${source} with ${blockCount(document)}.`;
 }
@@ -177,6 +202,12 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
   const [bookmarkList, setBookmarkList] = useState<BookmarkList | null>(null);
   const [bookmarkRevision, setBookmarkRevision] = useState(0);
   const preferences = useReaderPreferences(preferenceStore);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
+  const [resume, setResume] = useState<ResumeState | null>(null);
+  // Bumped to focus the page heading again when an import replaces the open document in place.
+  const [headingFocusRequest, setHeadingFocusRequest] = useState(0);
 
   const view: View =
     screen.kind === "initial" ? initialView(state, chosen, savedLoad) : screen.kind === "library" ? { kind: "library", direct: false } : { kind: "document", open: screen.open };
@@ -255,6 +286,21 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
     };
   }, [library, bookmarkDocumentId, bookmarkRevision]);
   const bookmarks = bookmarkList !== null && bookmarkList.documentId === bookmarkDocumentId ? bookmarkList.bookmarks : [];
+
+  // The resume target recorded by the last import of a saved document (SF-10), also after a reload.
+  useEffect(() => {
+    if (bookmarkDocumentId === null) return undefined;
+    let active = true;
+    void library.getResumeTarget(bookmarkDocumentId).then((result) => {
+      if (!active) return;
+      setResume({ documentId: bookmarkDocumentId, blockId: result.ok ? (result.value?.blockId ?? null) : null });
+      if (!result.ok) setLibraryError({ viewKey: `document:${bookmarkDocumentId}`, text: libraryFailureText(result.failure) });
+    });
+    return () => {
+      active = false;
+    };
+  }, [library, bookmarkDocumentId]);
+  const resumeBlock = doc !== null && docSaved && resume?.documentId === doc.id && resume.blockId !== null ? doc.blocks.find((block) => block.id === resume.blockId) : undefined;
 
   // Speech moves the active block by itself: highlight and scroll to it, never move focus (R-5).
   const followSpeech = useCallback(
@@ -409,6 +455,79 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
     return true;
   };
 
+  // Import (R-8). The whole file is validated before anything is written; a failure leaves every
+  // saved document, bookmark and preference unchanged and is reported in the alert region.
+  const chooseImportFile = async (file: File): Promise<void> => {
+    if (importing) return;
+    setImporting(true);
+    const read = await readBundleFile(file);
+    if (!read.ok) {
+      setImporting(false);
+      reportLibrary(importFileErrorText(read.error));
+      return;
+    }
+    const existing = await library.getDocument(read.bundle.document.id);
+    if (!existing.ok) {
+      setImporting(false);
+      reportLibrary(libraryFailureText(existing.failure));
+      return;
+    }
+    if (existing.value !== undefined) {
+      setImporting(false);
+      reportLibrary(null);
+      setPendingReplace({ bundle: read.bundle, savedTitle: existing.value.title });
+      return;
+    }
+    await importBundle(read.bundle);
+  };
+
+  const importBundle = async (bundle: TransferBundleV1): Promise<void> => {
+    setImporting(true);
+    const result = await library.importBundle(bundle);
+    setImporting(false);
+    setPendingReplace(null);
+    if (!result.ok) {
+      reportLibrary(libraryFailureText(result.failure));
+      importButton.current?.focus();
+      return;
+    }
+    const { document: imported, bookmarkCount, removedBookmarkIds, resumeTarget } = result.value;
+    const open: OpenDocument = { document: imported, origin: "imported", sourceApp: bundle.sourceApp };
+    const importedKey = `document:${imported.id}`;
+    setSavedIds((ids) => new Set(ids).add(imported.id));
+    setScreen({ kind: "document", open });
+    setReturnTo(null);
+    setPosition(null);
+    setSearch(null);
+    setResume({ documentId: imported.id, blockId: resumeTarget?.blockId ?? null });
+    setBookmarkRevision((value) => value + 1);
+    setLibraryError(null);
+    setHeadingFocusRequest((value) => value + 1);
+    replaceLocation(imported.id);
+    const target = resumeTarget === undefined ? undefined : imported.blocks.find((block) => block.id === resumeTarget.blockId);
+    const parts = [
+      `Imported “${imported.title}” from ${APP_NAMES[bundle.sourceApp]} with ${blockCount(imported)} and ${bookmarkCount} ${bookmarkCount === 1 ? "bookmark" : "bookmarks"}. It is saved in Reader; your Reader preferences were kept.`,
+      removedBookmarkIds.length === 0
+        ? null
+        : `${removedBookmarkIds.length} earlier ${removedBookmarkIds.length === 1 ? "bookmark was" : "bookmarks were"} removed because ${removedBookmarkIds.length === 1 ? "its part is" : "their parts are"} not in this transcript.`,
+      target === undefined ? null : `A resume point is available: ${resumeLocationText(imported, target)} Choose the Continue button to go there.`,
+    ];
+    setAnnouncement({ viewKey: importedKey, text: parts.filter((part) => part !== null).join(" ") });
+  };
+
+  const cancelImport = (): void => {
+    setPendingReplace(null);
+    importButton.current?.focus();
+    announce("Import cancelled. The saved copy is unchanged.");
+  };
+
+  const continueFromResume = (blockId: string): void => {
+    if (doc === null || position === null) return;
+    const block = doc.blocks.find((candidate) => candidate.id === blockId);
+    if (block === undefined) return;
+    moveTo(position, moveToBlock(position, blockId), true, `Moved to the resume point. ${resumeLocationText(doc, block)} ${blockSummary(doc, blockId)}`);
+  };
+
   useEffect(() => {
     document.title = pageTitle(title);
   }, [title]);
@@ -416,7 +535,7 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
   // Opening a view places focus on its heading (accessibility steering).
   useEffect(() => {
     heading.current?.focus();
-  }, [viewKey]);
+  }, [viewKey, headingFocusRequest]);
 
   const status = announcement?.viewKey === viewKey ? announcement.text : baseStatus(view);
   const viewError = view.kind === "placeholder" || view.kind === "extraction-failed" || view.kind === "saved-missing" ? view.error : null;
@@ -460,6 +579,16 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
               ) : null}
             </>
           ) : null}
+          <ImportControl
+            busy={importing}
+            replaceTitle={pendingReplace?.savedTitle ?? null}
+            onFile={(file) => void chooseImportFile(file)}
+            onReplace={() => {
+              if (pendingReplace !== null) void importBundle(pendingReplace.bundle);
+            }}
+            onCancel={cancelImport}
+            triggerRef={importButton}
+          />
           {view.kind === "library" ? (
             returnTo === null ? null : (
               <button type="button" onClick={backToDocument}>
@@ -476,6 +605,7 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
       </header>
       {doc !== null && position !== null ? (
         <div className="reader-tools reader-column">
+          {resumeBlock === undefined ? null : <ResumePoint document={doc} block={resumeBlock} onContinue={continueFromResume} />}
           <SpeechControls
             speech={speech}
             position={position}
@@ -523,7 +653,7 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
         {view.kind === "document" ? (
           <ReadingSurface
             document={view.open.document}
-            originLabel={view.open.origin === "saved" ? undefined : view.open.origin === "selection" ? "Your selection" : "Whole article"}
+            originLabel={originLabel(view.open)}
             activeBlockId={position?.activeBlockId ?? null}
             highlights={highlights}
           />
@@ -531,6 +661,19 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
       </main>
     </div>
   );
+}
+
+function originLabel({ origin, sourceApp }: OpenDocument): string | undefined {
+  switch (origin) {
+    case "saved":
+      return undefined;
+    case "imported":
+      return `Imported from ${APP_NAMES[sourceApp ?? "captions"]}`;
+    case "selection":
+      return "Your selection";
+    case "article":
+      return "Whole article";
+  }
 }
 
 function ChoiceView({ choices, onChoose }: { readonly choices: readonly DocumentChoice[]; readonly onChoose: (mode: ExtractionMode) => void }): ReactElement {

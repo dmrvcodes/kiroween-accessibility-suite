@@ -6,6 +6,7 @@
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 import { searchDocument, type AccessibleDocument, type BlockSearchHit, type DocumentSearchResult } from "@accessibility/core";
 import { blockElementId, formatMediaTime } from "./block-dom";
+import { sourceTime } from "./source-time";
 import { HighlightedText } from "./highlighted-text";
 
 export const SEARCH_RESULT_LIMIT = 100;
@@ -68,12 +69,7 @@ export function DocumentSearch({ document: doc, search, onSearch, onOpenResult }
                       onOpenResult(hit, index);
                     }}
                   >
-                    {hit.timeRange === undefined ? null : (
-                      <span className="reader-time">
-                        <span className="visually-hidden">Source time </span>
-                        {formatMediaTime(hit.timeRange.startSeconds)} to {formatMediaTime(hit.timeRange.endSeconds)}
-                      </span>
-                    )}
+                    <HitTime document={doc} blockId={hit.blockId} />
                     {hit.excerpt.truncatedStart ? "…" : null}
                     <HighlightedText text={hit.excerpt.text} ranges={hit.excerpt.highlights} />
                     {hit.excerpt.truncatedEnd ? "…" : null}
@@ -85,5 +81,17 @@ export function DocumentSearch({ document: doc, search, onSearch, onOpenResult }
         </>
       )}
     </div>
+  );
+}
+
+/** Source time of a result's block, labelled with its time base like the block itself. */
+function HitTime({ document: doc, blockId }: { readonly document: AccessibleDocument; readonly blockId: string }): ReactElement | null {
+  const block = doc.blocks.find((candidate) => candidate.id === blockId);
+  const time = block === undefined ? null : sourceTime(block);
+  if (time === null) return null;
+  return (
+    <span className="reader-time">
+      {time.label} {formatMediaTime(time.startSeconds)} to {formatMediaTime(time.endSeconds)}
+    </span>
   );
 }

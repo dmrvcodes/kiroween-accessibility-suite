@@ -111,8 +111,8 @@ describe("reading surface (R-3, R-9)", () => {
     }
 
     // Caption and gap blocks expose their source time as text; gaps stay visible.
-    expect(document.getElementById(blockElementId("doc:10"))?.textContent).toBe("Source time 0:03 to 1:05Spoken words.");
-    expect(document.getElementById(blockElementId("doc:11"))?.textContent).toBe("Missing contentSource time 1:05 to 1:10Connection lost");
+    expect(document.getElementById(blockElementId("doc:10"))?.textContent).toBe("Video time 0:03 to 1:05Spoken words.");
+    expect(document.getElementById(blockElementId("doc:11"))?.textContent).toBe("Missing contentVideo time 1:05 to 1:10Connection lost");
 
     // Source information.
     const source = screen.getByRole("region", { name: "Source information" });

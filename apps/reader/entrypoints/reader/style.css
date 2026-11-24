@@ -372,3 +372,24 @@ mark {
 .reader-bookmarks__list li {
   margin-block: var(--a11y-space-1);
 }
+
+/* Captions transcript import and resume point (Task 8). */
+.reader-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-2);
+  flex-basis: 100%;
+}
+.reader-import .reader-library__actions {
+  flex-basis: 100%;
+  margin-block: 0;
+}
+.reader-resume p {
+  margin: 0 0 var(--a11y-space-2);
+}
+.reader-resume button {
+  max-width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+}

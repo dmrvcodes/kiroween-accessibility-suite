@@ -223,10 +223,11 @@ describe("bookmarks (R-7)", () => {
     fireEvent.click(within(list).getByRole("button", { name: withHidden("Delete", "bookmark: Key idea") }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Key idea" })).toBeNull());
     expect(status().textContent).toBe("Deleted bookmark: Key idea");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Final captions replace interim text." }));
+    // Focus moves in an effect after the list update, which can render first under load.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Final captions replace interim text." })));
     fireEvent.click(screen.getByRole("button", { name: withHidden("Delete", "bookmark: Final captions replace interim text.") }));
     await screen.findByText("No bookmarks in this document yet.");
-    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Bookmarks" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Bookmarks" })));
     const stored = await testLibrary().listBookmarks("article");
     expect(stored).toEqual({ ok: true, value: [] });
   });

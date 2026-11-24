@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { SavedDocumentSummary } from "../storage/reader-library";
 
-export const EMPTY_LIBRARY_TEXT = "No saved documents yet. Open a lesson with the Reader toolbar button, then choose Save document.";
+export const EMPTY_LIBRARY_TEXT = "No saved documents yet. Open a lesson with the Reader toolbar button, then choose Save document, or choose Import Captions transcript to add a transcript exported by Captions.";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 

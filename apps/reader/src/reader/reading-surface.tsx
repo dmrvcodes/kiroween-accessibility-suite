@@ -17,6 +17,7 @@ import { Fragment, type ReactElement, type ReactNode } from "react";
 import { normalizeText, type AccessibleDocument, type DocumentBlock, type SearchRange, type SourceType } from "@accessibility/core";
 import { blockElementId, formatMediaTime } from "./block-dom";
 import { HighlightedText } from "./highlighted-text";
+import { isoDuration, sourceTime } from "./source-time";
 
 export interface DocumentOutline {
   /** The block shown as the page `h1`, or `null` when the document has no title heading. */
@@ -168,12 +169,15 @@ function renderBlock(block: DocumentBlock, outline: DocumentOutline, context: Bl
 
 /** Source time of a block, as text ("0:03 to 0:05"). Rendered only when the block has a range. */
 function TimeRange({ block }: { readonly block: DocumentBlock }): ReactElement | null {
-  const { startSeconds, endSeconds } = block.source;
-  if (startSeconds === undefined || endSeconds === undefined) return null;
+  const time = sourceTime(block);
+  if (time === null) return null;
+  // Visible text inside the block element, so it is read with the block and found by browsing.
+  // The label names the time base, because capture and video seconds are not comparable.
   return (
     <span className="reader-time">
-      <span className="visually-hidden">Source time </span>
-      {formatMediaTime(startSeconds)} to {formatMediaTime(endSeconds)}
+      {time.label}{" "}
+      <time dateTime={isoDuration(time.startSeconds)}>{formatMediaTime(time.startSeconds)}</time> to{" "}
+      <time dateTime={isoDuration(time.endSeconds)}>{formatMediaTime(time.endSeconds)}</time>
     </span>
   );
 }
@@ -228,7 +232,14 @@ function SourceInformation({ document: doc, originLabel }: ReadingSurfaceProps):
             <dd>{originLabel}</dd>
           </>
         )}
-        <dt>Extracted</dt>
+        {types.includes("transcript") || types.includes("media") ? (
+          <>
+            <dt>Times</dt>
+            {types.includes("transcript") ? <dd>Recording time counts from the start of the Captions recording.</dd> : null}
+            {types.includes("media") ? <dd>Video time is the position in the source video.</dd> : null}
+          </>
+        ) : null}
+        <dt>{types.includes("web-page") ? "Extracted" : "Created"}</dt>
         <dd>
           <time dateTime={doc.createdAt}>{formatDate(doc.createdAt)}</time>
         </dd>

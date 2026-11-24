@@ -171,7 +171,7 @@ describe("document search (R-4, R-9)", () => {
     fireEvent.change(input, { target: { value: "captions" } });
     fireEvent.submit(input);
     const [result] = within(screen.getByRole("search")).getAllByRole("link");
-    expect(result?.textContent).toBe("Source time 1:02 to 1:06Today we study captions.");
+    expect(result?.textContent).toBe("Video time 1:02 to 1:06Today we study captions.");
     fireEvent.click(result as HTMLElement);
     expect(document.activeElement).toBe(block("t:2"));
     await expectNoAxeViolations();

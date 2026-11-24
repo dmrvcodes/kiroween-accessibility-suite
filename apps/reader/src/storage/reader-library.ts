@@ -13,8 +13,10 @@ import {
   type Clock,
   type DomainError,
   type IdGenerator,
+  type ResumeTarget,
+  type TransferBundleV1,
 } from "@accessibility/core";
-import type { ApplicationStorage, RepositoryError } from "@accessibility/browser";
+import type { ApplicationStorage, ImportSummary, RepositoryError } from "@accessibility/browser";
 import { reportError } from "../diagnostics";
 
 export type LibraryOperation =
@@ -24,7 +26,9 @@ export type LibraryOperation =
   | "delete-document"
   | "add-bookmark"
   | "list-bookmarks"
-  | "delete-bookmark";
+  | "delete-bookmark"
+  | "import-bundle"
+  | "get-resume-target";
 
 export interface LibraryFailure {
   readonly operation: LibraryOperation;
@@ -59,10 +63,18 @@ export interface ReaderLibrary {
   /** Bookmarks of one document, oldest first. */
   listBookmarks(documentId: string): Promise<LibraryResult<readonly Bookmark[]>>;
   deleteBookmark(bookmarkId: string): Promise<LibraryResult<void>>;
+  /**
+   * Stores a validated bundle's document, bookmarks and resume target in one transaction,
+   * replacing a saved document with the same ID. The bundle's preferences are never applied:
+   * the Reader user's own profile is kept (R-6, R-8).
+   */
+  importBundle(bundle: TransferBundleV1): Promise<LibraryResult<ImportSummary>>;
+  /** Resume target recorded by the last import of a saved document, if its block still exists. */
+  getResumeTarget(documentId: string): Promise<LibraryResult<ResumeTarget | undefined>>;
 }
 
 export interface ReaderLibraryDependencies {
-  readonly storage: Pick<ApplicationStorage, "documents" | "bookmarks">;
+  readonly storage: Pick<ApplicationStorage, "documents" | "bookmarks" | "importBundle" | "getResumeTarget">;
   readonly clock: Clock;
   /** Bookmark IDs. */
   readonly ids: IdGenerator;
@@ -104,6 +116,14 @@ export function createReaderLibrary({ storage, clock, ids }: ReaderLibraryDepend
       const removed = await storage.bookmarks.remove(bookmarkId);
       return removed.ok ? removed : fail("delete-bookmark", removed.error);
     },
+    async importBundle(bundle) {
+      const imported = await storage.importBundle(bundle, { applyPreferences: false });
+      return imported.ok ? imported : fail("import-bundle", imported.error);
+    },
+    async getResumeTarget(documentId) {
+      const found = await storage.getResumeTarget(documentId);
+      return found.ok ? found : fail("get-resume-target", found.error);
+    },
   };
 }
 
@@ -142,10 +162,13 @@ const ACTION: Record<LibraryOperation, string> = {
   "add-bookmark": "add the bookmark",
   "list-bookmarks": "read this document's bookmarks",
   "delete-bookmark": "delete the bookmark",
+  "import-bundle": "import the transcript",
+  "get-resume-target": "read the transcript's resume point",
 };
 
 /** User-facing text for a library failure, with guidance (converted once, near the UI). */
 export function libraryFailureText({ operation, error }: LibraryFailure): string {
+  if (operation === "import-bundle") return importFailureText(error);
   const kept = operation === "save-document" ? " The document is still open here." : "";
   switch (error.kind) {
     case "StorageQuotaError":
@@ -159,5 +182,24 @@ export function libraryFailureText({ operation, error }: LibraryFailure): string
       return operation === "save-document" || operation === "add-bookmark"
         ? `Reader could not ${ACTION[operation]} because it did not pass validation.${kept}`
         : `Reader could not ${ACTION[operation]} because saved data is damaged or from an unsupported version.`;
+  }
+}
+
+function importFailureText(error: RepositoryError | DomainError): string {
+  const unchanged = "Nothing was imported and your saved documents are unchanged.";
+  switch (error.kind) {
+    case "StorageQuotaError":
+      return `Reader could not import the transcript because browser storage is full. ${unchanged} Delete saved documents you no longer need, then try again.`;
+    case "PersistenceError":
+      return `Reader could not import the transcript because local storage failed. ${unchanged} Try again; if it keeps failing, restart the browser.`;
+    case "ValidationError":
+      // The only check the importer makes after file validation: a bookmark ID that already
+      // belongs to a bookmark of another saved document.
+      return error.path[0] === "bookmarks" && error.path[2] === "id"
+        ? `This transcript has a bookmark whose ID is already used by a bookmark of another saved document. ${unchanged} Export the transcript from Captions again.`
+        : `This transcript did not pass validation. ${unchanged}`;
+    case "UnsupportedSchemaError":
+    case "ReferenceIntegrityError":
+      return `This transcript did not pass validation. ${unchanged}`;
   }
 }
