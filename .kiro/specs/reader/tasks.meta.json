@@ -1,0 +1,115 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Scaffold the Reader WXT application": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001243
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503007118
+      }
+    ],
+    "2. Build the controlled demo article": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001265
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503305229
+      }
+    ],
+    "3. Implement safe extraction": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001317
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503703324
+      }
+    ],
+    "4. Implement the focused reading surface": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001335
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795504703177
+      }
+    ],
+    "5. Implement structured navigation and search": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001350
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795507769159
+      }
+    ],
+    "6. Implement text-to-speech": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001366
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795508546879
+      }
+    ],
+    "7. Implement Reader persistence and bookmarks": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001413
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795509323453
+      }
+    ],
+    "8. Implement Captions bundle import": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001434
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795510022503
+      }
+    ],
+    "9. Add Reader browser and accessibility checks": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001449
+      }
+    ],
+    "10. Package the Reader judging build": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795503001467
+      }
+    ]
+  }
+}

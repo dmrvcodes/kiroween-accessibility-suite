@@ -7,6 +7,133 @@
         "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
         "timestamp": 1795181419144
       }
+    ],
+    "5. Implement the speech gateway with a fake provider": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452940934
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452952983
+      }
+    ],
+    "6. Implement access grants and quotas": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452940967
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795454078506
+      }
+    ],
+    "7. Integrate the speech provider": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452940998
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795461621675
+      }
+    ],
+    "8. Implement deterministic transcript reduction": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941034
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795468918145
+      }
+    ],
+    "9. Build the accessible side panel": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941072
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795469693888
+      }
+    ],
+    "10. Implement reconnect and gap behavior": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941103
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795497834231
+      }
+    ],
+    "11. Implement local transcript, search and bookmarks": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941137
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795498591687
+      }
+    ],
+    "12. Implement controlled media time mapping": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941169
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795499999551
+      }
+    ],
+    "13. Implement export to Reader": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941204
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795510872821
+      }
+    ],
+    "14. Verify measured targets and accessibility": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941300
+      },
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795511863798
+      }
+    ],
+    "15. Package Captions and gateway for judging": [
+      {
+        "executionId": "22f19dd7-7b09-4b30-a1d5-4ebf211c2f30",
+        "chatSessionId": "sess_06aef8b3-3ffd-4a74-8d04-cfe6d1b833f8",
+        "timestamp": 1795452941324
+      }
     ]
   }
 }
