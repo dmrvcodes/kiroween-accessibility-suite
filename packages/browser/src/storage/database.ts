@@ -33,7 +33,21 @@ export interface LastImportRecord {
   readonly exportedAt: string;
 }
 
-export type MetadataRecord = LastImportRecord;
+/**
+ * Resume target of the last imported bundle for one document (SF-10), so the "continue from"
+ * action survives a reload. IDs only. Written and cleared by the importer; removed with the document.
+ */
+export interface ResumeTargetRecord {
+  readonly key: `resume-target:${string}`;
+  readonly documentId: string;
+  readonly blockId: string;
+}
+
+export function resumeTargetKey(documentId: string): ResumeTargetRecord["key"] {
+  return `resume-target:${documentId}`;
+}
+
+export type MetadataRecord = LastImportRecord | ResumeTargetRecord;
 
 /** One application's Dexie database with the shared version-1 schema. */
 export interface ApplicationDatabase {

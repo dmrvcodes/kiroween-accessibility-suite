@@ -143,7 +143,7 @@ Implementation (`packages/browser/src/storage/`): `createApplicationDatabase(nam
 - Documents: `put`, `get`, `list` (`updatedAt` descending) and `remove`, which deletes the document's bookmarks in the same transaction. When `put` saves a version that no longer contains a bookmarked block, it deletes those bookmarks in the same transaction and returns their IDs in `removedBookmarkIds`, so the caller can report the loss.
 - Bookmarks: `put` checks the stored document and block inside the write transaction. `listByDocument` and `listByBlock` order results by `createdAt`, then `id`. `remove` deletes by ID.
 - Preferences: `get` returns the core defaults when nothing is saved. `save` and `update` are validated, and an invalid change leaves the saved profile unchanged.
-- Import: the bundle is validated again with `validateTransferBundle`. Inside one transaction over all four tables, the importer rejects a bookmark ID already used by another document's bookmark (`ValidationError` at `["bookmarks", i, "id"]`) before its first write. It then writes the document, removes local bookmarks the imported version cannot resolve, writes the bundle bookmarks and optional preferences, and records a `last-import` metadata entry containing only IDs and timestamps.
+- Import: the bundle is validated again with `validateTransferBundle`. Inside one transaction over all four tables, the importer rejects a bookmark ID already used by another document's bookmark (`ValidationError` at `["bookmarks", i, "id"]`) before its first write. It then writes the document, removes local bookmarks the imported version cannot resolve, writes the bundle bookmarks and optional preferences (skipped when the caller passes `{ applyPreferences: false }`, as Reader does), records the resume target as a `resume-target:<documentId>` metadata entry (deleted when the bundle has none) and a `last-import` metadata entry, both containing only IDs and timestamps. `getResumeTarget(documentId)` returns the recorded target while its block is still in the stored document; document `remove` deletes the record in the same transaction (Reader Task 8).
 
 ## Search
 
@@ -191,7 +191,7 @@ Each was accepted in the task noted and is reflected in the sections above.
 - `updateDocument` reuses IDs by content for drafts without an ID; see the known limitation under Domain model (Tasks 2–3).
 - `createApplicationDatabase` accepts only `kiroween-reader` and `kiroween-captions` (Task 6).
 - Document `put` and import delete local bookmarks the new version cannot resolve and return their IDs as `removedBookmarkIds` (Task 6); `bookmarks` has an extra `documentId` index.
-- Import overwrites the default preference profile when the bundle carries one (Task 6).
+- Import overwrites the default preference profile when the bundle carries one (Task 6), unless the caller passes `applyPreferences: false` (Reader Task 8).
 - `packages/ui` display styling clamps out-of-range preference numbers; persistence still rejects them (Task 7).
 - Unknown-field validation messages are fixed text (Task 8).
 - `navigation/source-navigator.ts` is deferred to Captions Task 12 (Task 8).

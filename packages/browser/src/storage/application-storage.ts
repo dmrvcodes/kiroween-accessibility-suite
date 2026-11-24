@@ -22,5 +22,6 @@ export function createApplicationStorage(name: ApplicationDatabaseName): Applica
     bookmarks: createDexieBookmarkRepository(database),
     preferences: createDexiePreferenceRepository(database),
     importBundle: importer.importBundle,
+    getResumeTarget: importer.getResumeTarget,
   };
 }

@@ -7,7 +7,7 @@ export type { ApplicationDatabase, ApplicationDatabaseName } from "./storage/dat
 export { createDexieBookmarkRepository } from "./storage/dexie-bookmark-repository";
 export type { BookmarkRepository } from "./storage/dexie-bookmark-repository";
 export { createDexieBundleImporter } from "./storage/dexie-bundle-importer";
-export type { BundleImporter, ImportSummary } from "./storage/dexie-bundle-importer";
+export type { BundleImporter, ImportOptions, ImportSummary } from "./storage/dexie-bundle-importer";
 export { createDexieDocumentRepository } from "./storage/dexie-document-repository";
 export type { DocumentRepository, PutDocumentResult } from "./storage/dexie-document-repository";
 export { createDexiePreferenceRepository } from "./storage/dexie-preference-repository";

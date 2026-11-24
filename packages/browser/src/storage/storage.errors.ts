@@ -12,7 +12,8 @@ export type StorageOperation =
   | "remove-bookmark"
   | "get-preferences"
   | "save-preferences"
-  | "import-bundle";
+  | "import-bundle"
+  | "get-resume-target";
 
 /** IndexedDB failed or aborted. Previously committed values remain readable (SF-3). */
 export interface PersistenceError {

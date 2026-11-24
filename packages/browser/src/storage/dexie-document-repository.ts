@@ -1,5 +1,5 @@
 import { copyDocument, validateDocument, type AccessibleDocument } from "@accessibility/core";
-import type { ApplicationDatabase } from "./database";
+import { resumeTargetKey, type ApplicationDatabase } from "./database";
 import { removeUnresolvableBookmarks } from "./dexie-bookmark-repository";
 import { runStorageOperation, type RepositoryResult } from "./storage.errors";
 
@@ -16,7 +16,7 @@ export interface DocumentRepository {
   get(documentId: string): Promise<RepositoryResult<AccessibleDocument | undefined>>;
   /** All documents, most recently updated first (ties ordered by ID, descending). */
   list(): Promise<RepositoryResult<readonly AccessibleDocument[]>>;
-  /** Removes the document and its bookmarks in one transaction. */
+  /** Removes the document, its bookmarks and its imported resume target in one transaction. */
   remove(documentId: string): Promise<RepositoryResult<void>>;
 }
 
@@ -58,8 +58,9 @@ export function createDexieDocumentRepository(database: ApplicationDatabase): Do
       }),
     remove: (documentId) =>
       runStorageOperation("remove-document", async () => {
-        await database.dexie.transaction("rw", database.documents, database.bookmarks, async () => {
+        await database.dexie.transaction("rw", [database.documents, database.bookmarks, database.metadata], async () => {
           await database.bookmarks.where("documentId").equals(documentId).delete();
+          await database.metadata.delete(resumeTargetKey(documentId));
           await database.documents.delete(documentId);
         });
         return { ok: true, value: undefined };

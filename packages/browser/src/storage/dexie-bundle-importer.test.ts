@@ -53,8 +53,47 @@ describe("bundle import (SF-3, SF-6)", () => {
       documents: [revisedBundle.document],
       bookmarks: [revisedBundle.bookmarks],
       preferences: revisedBundle.preferences,
-      metadata: [{ key: "last-import", documentId: "document-1", sourceApp: "captions", exportedAt: T2 }],
+      metadata: [
+        { key: "last-import", documentId: "document-1", sourceApp: "captions", exportedAt: T2 },
+        { key: "resume-target:document-1", documentId: "document-1", blockId: "block-3" },
+      ],
     });
+  });
+
+  it("keeps the saved profile when preferences are not applied, and still commits the rest", async () => {
+    const storage = open();
+    await seedCommittedState(storage);
+    const summary = unwrap(await storage.importBundle(revisedBundle, { applyPreferences: false }));
+    expect(summary.preferencesImported).toBe(false);
+    const state = await readableState(storage);
+    expect(state.preferences).toEqual(largeTextPreferences);
+    expect(state.documents).toEqual([revisedBundle.document]);
+  });
+
+  it("records the resume target for reloads, clears it on a later import without one and on remove", async () => {
+    const storage = open();
+    unwrap(await storage.importBundle(revisedBundle));
+    expect(unwrap(await storage.getResumeTarget("document-1"))).toEqual({ blockId: "block-3" });
+    expect(unwrap(await storage.getResumeTarget("other-document"))).toBeUndefined();
+    // A later saved version without the block no longer offers it.
+    unwrap(await storage.documents.put(documentFixture()));
+    expect(unwrap(await storage.getResumeTarget("document-1"))).toBeUndefined();
+
+    unwrap(await storage.importBundle(revisedBundle));
+    const { resumeTarget: _dropped, ...withoutTarget } = revisedBundle;
+    unwrap(await storage.importBundle(withoutTarget));
+    expect(unwrap(await storage.getResumeTarget("document-1"))).toBeUndefined();
+
+    unwrap(await storage.importBundle(revisedBundle));
+    unwrap(await storage.documents.remove("document-1"));
+    expect(await storage.database.metadata.toArray()).toEqual([{ key: "last-import", documentId: "document-1", sourceApp: "captions", exportedAt: T2 }]);
+  });
+
+  it("reports a damaged stored resume target", async () => {
+    const storage = open();
+    unwrap(await storage.importBundle(revisedBundle));
+    await storage.database.metadata.put({ key: "resume-target:document-1", documentId: "document-1", blockId: 7 } as never);
+    expect(await storage.getResumeTarget("document-1")).toMatchObject({ ok: false, error: { kind: "ValidationError", path: ["resumeTarget"] } });
   });
 
   it("rolls back every table when a write fails mid-transaction", async () => {
