@@ -1,6 +1,6 @@
 # Reader Tasks
 
-- [ ] 1. Scaffold the Reader WXT application
+- [x] 1. Scaffold the Reader WXT application
   - Add WXT configuration, Manifest V3 entrypoints and an extension-owned Reader page.
   - Configure only `activeTab`, `scripting` and storage-related permissions required by implemented behavior.
   - Prove the toolbar action can open the Reader page with a typed placeholder message.
@@ -71,3 +71,11 @@
 ## Implementation notes
 
 Add dated notes here when browser evidence or user testing changes the design.
+
+### Task 1 (Tue Nov 24 08:54 EET 2026)
+
+- Scaffold: `entrypoints/background.ts` (service worker), `entrypoints/reader/{index.html,main.tsx,style.css}` (extension-owned page, built as `reader.html`), `src/protocol/runtime-messages.ts` (Zod schemas, protocol version 1), `src/background/open-requests.ts` (one-shot in-memory open requests, at most 16 pending), `src/reader/open-request.ts` (page handshake and typed failures), `src/reader/reader-app.tsx` (placeholder view), `src/diagnostics.ts`.
+- Handshake: the toolbar click registers a request for the clicked tab and opens `reader.html?request=<uuid>` in a new active tab next to it. The page sends `reader.ready`; the service worker replies once with `reader.open {requestId, sourceTabId}` or `reader.open-failed {reason: "unknown_request"}`. Only the request ID is in the URL, so Task 3 can add the extracted document to the reply without changing the transport. Messages are accepted only from Reader's own extension pages. Page failures are typed (`unknown_request`, `no_response`, `unsupported_version`, `invalid_response`) and shown with guidance in the always-mounted alert region.
+- Differs from design ("Initial permissions are `activeTab`, `scripting` and `storage`"): the manifest now requests no permissions, because `tabs.create` and runtime messaging need none and the task allows only permissions used by implemented behavior. `activeTab` and `scripting` move to Task 3 (extraction); `storage` is added in Task 4/7 only if preferences use `chrome.storage` (IndexedDB needs no permission). Built manifest: `{"manifest_version":3,"name":"Reader","description":"Focused reading and text-to-speech for web lessons.","version":"0.0.0","action":{"default_title":"Open Reader"},"permissions":[],"background":{"service_worker":"background.js"}}`.
+- Page: one `main`, title "No document yet – Reader", focused `h1` "Reader: No document yet", polite `role="status"` ("Opened from tab N."). Reloading the Reader tab shows the `unknown_request` error because requests are one-shot and not persisted (documented in the README).
+- Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 71, speech gateway 102, browser 39, ui 17, Reader 16 in 2 files, Captions 226 in 25 files), `pnpm build` 0, `git diff --check` 0. Reader tests cover schema acceptance and rejection (version mismatch reported separately), one-shot delivery, eviction, a fast-check property that every registered request validates, the page handshake against the real request registry, every failure mapping, and an axe run (WCAG 2.x A/AA and best-practice, contrast excluded in jsdom) on the opened and failed states. Not verified: loading the unpacked build in Chrome/Edge and clicking the toolbar button; that browser check belongs to Reader Task 9.

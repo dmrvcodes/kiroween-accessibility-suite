@@ -1,0 +1,36 @@
+/*
+ * Reader page layout. Colours, spacing and focus ring come from @accessibility/ui tokens.css;
+ * status and alert styles from primitives.css. Relative units so text reflows at 200–400% zoom.
+ * Themes and reading preferences arrive in Task 4.
+ */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: var(--a11y-font-size-md) / var(--a11y-line-height) var(--a11y-font-family);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-bg);
+}
+
+main.reader {
+  margin: 0 auto;
+  padding: var(--a11y-space-4);
+  max-width: 40rem;
+}
+
+h1 {
+  font-size: 1.75rem;
+  margin: 0 0 var(--a11y-space-3);
+  overflow-wrap: anywhere;
+}
+
+h1:focus {
+  outline: var(--a11y-focus-width, 3px) solid var(--a11y-color-focus);
+  outline-offset: 2px;
+}
+
+p {
+  margin: 0 0 var(--a11y-space-2);
+}
