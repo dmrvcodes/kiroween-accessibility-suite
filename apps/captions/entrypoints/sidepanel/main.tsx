@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
-import { CaptionsApp } from "../../src/captions/captions-app";
+import { CaptionsApp, type NavigationNotice, type NavigationOrigin } from "../../src/captions/captions-app";
+import { navigationOutcomeText } from "../../src/captions/source-navigation";
 import { createCaptionPreferencesStore } from "../../src/captions/preferences-store";
 import { getSelectedTabId, PanelConnection } from "../../src/captions/panel-connection";
 import type { AccessView } from "../../src/access/access-state";
@@ -28,6 +29,10 @@ function Root(): ReactElement {
   const [access, setAccess] = useState<AccessView | null>(null);
   const [archive, setArchive] = useState<ArchiveView | null>(null);
   const [library, setLibrary] = useState<ArchiveClientState>(INITIAL_ARCHIVE_CLIENT);
+  const [navigationNotice, setNavigationNotice] = useState<NavigationNotice | null>(null);
+  // Only the reply to the latest navigation request is shown; earlier replies are stale.
+  const navigationRequest = useRef<{ readonly requestId: number; readonly origin: NavigationOrigin } | null>(null);
+  const nextNavigationId = useRef(0);
   // Request IDs are assigned synchronously, so they must not wait for a React render.
   const libraryRef = useRef<ArchiveClientState>(INITIAL_ARCHIVE_CLIENT);
   const updateLibrary = (update: (state: ArchiveClientState) => ArchiveClientState): void => {
@@ -42,6 +47,12 @@ function Root(): ReactElement {
         onArchive: setArchive,
         onTranscript: (reply) => updateLibrary((state) => receiveTranscript(state, reply)),
         onArchiveFailure: (reply) => updateLibrary((state) => receiveFailure(state, reply)),
+        onNavigation: (reply) => {
+          const pending = navigationRequest.current;
+          if (pending === null || pending.requestId !== reply.requestId) return;
+          navigationRequest.current = null;
+          setNavigationNotice({ origin: pending.origin, text: navigationOutcomeText(reply.outcome) });
+        },
       }),
     [],
   );
@@ -91,6 +102,14 @@ function Root(): ReactElement {
       onRemoveBookmark={(documentId, bookmarkId) =>
         connection.send({ type: "bookmark.remove", requestId: request("remove-bookmark", documentId), documentId, bookmarkId })
       }
+      navigationNotice={navigationNotice}
+      onNavigateToSource={(sessionId, blockId, origin) => {
+        const requestId = nextNavigationId.current;
+        nextNavigationId.current += 1;
+        navigationRequest.current = { requestId, origin };
+        setNavigationNotice({ origin, text: "Moving the video…" });
+        connection.send({ type: "media.navigate", requestId, sessionId, blockId });
+      }}
     />
   );
 }

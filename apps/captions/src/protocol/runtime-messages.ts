@@ -3,17 +3,18 @@
  *
  * Boundaries
  * - Side panel -> service worker (named port): `session.start`, `session.stop`, `access.submit`,
- *   and for saved transcripts (Task 11) `archive.open`, `bookmark.create`, `bookmark.remove`.
+ *   for saved transcripts (Task 11) `archive.open`, `bookmark.create`, `bookmark.remove`, and
+ *   for source navigation (Task 12) `media.navigate {requestId, sessionId, blockId}`.
  * - Service worker -> side panel (same port): `session.snapshot`, `access.snapshot`,
  *   `archive.snapshot` (saved-session list and save status, broadcast), and the replies
- *   `archive.transcript` / `archive.failed` (only to the requesting port). The full document is
+ *   `archive.transcript` / `archive.failed` / `media.navigation` (only to the requesting port). The full document is
  *   sent only in `archive.transcript`; search runs in the panel on that document, so the protocol
  *   has no search message.
  * - Service worker -> offscreen document (`runtime.sendMessage` with response):
  *   `offscreen.start`, `offscreen.stop`, answered by an `OffscreenResponse`.
  * - Offscreen document -> service worker (`runtime.sendMessage`): `offscreen.transcript`,
  *   `offscreen.heartbeat`, `offscreen.audio-gap`, `offscreen.connection-lost`,
- *   `offscreen.connection-restored`, `offscreen.ended`. These carry a per-session `seq` checked with
+ *   `offscreen.connection-restored`, `offscreen.capture-clock` (Task 12), `offscreen.ended`. These carry a per-session `seq` checked with
  *   `sequence-guard.ts`, because they change session state and their order matters.
  *
  * Panel intents and offscreen commands carry no `seq`: they are idempotent, keyed by session
@@ -58,6 +59,40 @@ import {
   type SavedSessionSummary,
 } from "../transcript/archive-view";
 import { failureSchema, terminalReasonSchema } from "./common";
+import { MEDIA_STATUSES, type MediaView } from "../media/media-session";
+import { UNMAPPED_REASONS, type MediaMapping } from "../media/time-mapping";
+
+/** Media seconds as carried to the panel: finite and non-negative. */
+const mediaSecondsSchema = z.number().finite().nonnegative();
+
+export const mediaMappingSchema = z.discriminatedUnion("status", [
+  z
+    .object({ status: z.literal("mapped"), startSeconds: mediaSecondsSchema, endSeconds: mediaSecondsSchema })
+    .refine((mapping) => mapping.endSeconds >= mapping.startSeconds, { message: "media range is reversed" }),
+  z.object({ status: z.literal("unmapped"), reason: z.enum(UNMAPPED_REASONS) }),
+]) satisfies z.ZodType<MediaMapping>;
+
+export const mediaViewSchema = z.object({ status: z.enum(MEDIA_STATUSES) }) satisfies z.ZodType<MediaView>;
+
+/** Why a source navigation request did not move the video (C-9). */
+export const NAVIGATION_FAILURES = [
+  "not_observing",
+  "unknown_block",
+  "unmapped",
+  "not_seekable",
+  "no_media_element",
+  "no_response",
+] as const;
+export type NavigationFailure = (typeof NAVIGATION_FAILURES)[number];
+
+export type NavigationOutcome =
+  | { readonly kind: "moved"; readonly mediaSeconds: number }
+  | { readonly kind: "failed"; readonly reason: NavigationFailure };
+
+const navigationOutcomeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("moved"), mediaSeconds: mediaSecondsSchema }),
+  z.object({ kind: z.literal("failed"), reason: z.enum(NAVIGATION_FAILURES) }),
+]) satisfies z.ZodType<NavigationOutcome>;
 
 const tabIdSchema = z.number().int().nonnegative();
 const requestIdSchema = z.number().int().nonnegative();
@@ -101,6 +136,7 @@ const transcriptEntrySchema = z.discriminatedUnion("kind", [
     revision: revisionSchema,
     text: z.string(),
     range: timeRangeSchema,
+    media: mediaMappingSchema.optional(),
   }),
   z.object({
     kind: z.literal("gap"),
@@ -155,17 +191,29 @@ export const panelCommandSchema = z.discriminatedUnion("type", [
     documentId: documentIdSchema,
     bookmarkId: documentIdSchema,
   }),
+  // Source navigation (Task 12): move the demo video to the mapped start of a finalized caption.
+  // The service worker maps the block itself; the panel never supplies a media time.
+  z.object({
+    type: z.literal("media.navigate"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    sessionId: sessionIdSchema,
+    blockId: documentIdSchema,
+  }),
 ]);
 export type PanelCommand = z.infer<typeof panelCommandSchema>;
 
 export interface SessionSnapshot {
   readonly state: SessionState;
   readonly transcript: TranscriptView;
+  /** Media observation of the session (Task 12); absent or `none` when there is no supported video. */
+  readonly media?: MediaView | undefined;
 }
 
 export const snapshotSchema = z.object({
   state: sessionStateSchema,
   transcript: transcriptViewSchema,
+  media: mediaViewSchema.optional(),
 }) satisfies z.ZodType<SessionSnapshot>;
 
 export const accessViewSchema = z.discriminatedUnion("status", [
@@ -217,6 +265,13 @@ export type PanelEvent =
       readonly operation: ArchiveOperation;
       readonly documentId: string;
       readonly failure: ArchiveFailure;
+    }
+  | {
+      readonly type: "media.navigation";
+      readonly protocolVersion: ProtocolVersion;
+      readonly requestId: number;
+      readonly blockId: string;
+      readonly outcome: NavigationOutcome;
     };
 
 export const panelEventSchema = z.discriminatedUnion("type", [
@@ -242,6 +297,13 @@ export const panelEventSchema = z.discriminatedUnion("type", [
     operation: z.enum(ARCHIVE_OPERATIONS),
     documentId: documentIdSchema,
     failure: z.enum(ARCHIVE_FAILURES),
+  }),
+  z.object({
+    type: z.literal("media.navigation"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    blockId: documentIdSchema,
+    outcome: navigationOutcomeSchema,
   }),
 ]) satisfies z.ZodType<PanelEvent>;
 
@@ -320,6 +382,13 @@ export const offscreenEventSchema = z.discriminatedUnion("type", [
   z.object({ ...offscreenEnvelope, type: z.literal("offscreen.connection-lost"), attempt: z.number().int().nonnegative() }),
   // A new gateway stream is ready; buffered audio within the replay window is being resent.
   z.object({ ...offscreenEnvelope, type: z.literal("offscreen.connection-restored") }),
+  // Wall-clock time (`Date.now()` in the offscreen document) of capture second 0 (Task 12). Sent
+  // with the first captured frame and again when a later frame gives an earlier (better) estimate.
+  z.object({
+    ...offscreenEnvelope,
+    type: z.literal("offscreen.capture-clock"),
+    captureOriginEpochMs: z.number().finite().nonnegative(),
+  }),
   z.object({
     ...offscreenEnvelope,
     type: z.literal("offscreen.ended"),

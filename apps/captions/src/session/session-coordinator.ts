@@ -13,11 +13,28 @@
  * - Start requires a stored stream credential (Task 6). It is read before tab capture begins,
  *   passed only to the offscreen document, and never published in a snapshot or reported.
  *
+ * - Media time mapping (Task 12, C-9): when capture is streaming, the optional
+ *   `MediaObserverPort` attaches the demo-page observer. Its validated reports and the offscreen
+ *   capture-clock origin build the session's `MediaTimeline`; the panel view annotates every
+ *   finalized caption with its mapping, and `navigateToBlock` seeks the video only for a mapped
+ *   caption of the live session. The observer is detached when cleanup begins.
+ *
  * Browser APIs are reached only through `CoordinatorPorts`, which keeps this class testable.
  */
-import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../protocol/runtime-messages";
+import type { NavigationOutcome, OffscreenEvent, OffscreenResult, SessionSnapshot } from "../protocol/runtime-messages";
+import type { MediaUnavailableReason, SeekFailure } from "../protocol/media-messages";
+import {
+  annotateTranscriptView,
+  mediaView,
+  NEW_MEDIA_SESSION,
+  reduceMediaSession,
+  type MediaInput,
+  type MediaSessionState,
+} from "../media/media-session";
+import { mapCaptureRange, type MediaStateReport, type MediaTimeline } from "../media/time-mapping";
 import { acceptSequence, INITIAL_SEQUENCE, type SequenceState } from "@accessibility/core/speech-protocol";
 import {
+  captionBlockId,
   discardProvisional,
   EMPTY_TRANSCRIPT_VIEW,
   newTranscript,
@@ -79,6 +96,22 @@ export interface TranscriptSink {
   transcriptChanged(state: TranscriptState): void;
   /** When Stop or a failure begins cleanup; the transcript no longer changes after this. */
   sessionEnded(sessionId: string, state: TranscriptState | null): void;
+  /** The session's media timeline changed, so finalized captions may map differently (Task 12). */
+  mediaChanged?(sessionId: string, timeline: MediaTimeline | null): void;
+}
+
+export type SeekResult = { readonly ok: true; readonly mediaSeconds: number } | { readonly ok: false; readonly reason: SeekFailure | "no_response" };
+
+/**
+ * The demo-page media observer (Task 12). `attach` injects and starts it only when the tab is the
+ * controlled demo page; reports come back through `handleMediaEvent`/`handleMediaDetached`.
+ */
+export interface MediaObserverPort {
+  attach(sessionId: string, tabId: number): void;
+  /** Idempotent. Ends observation; any pending seek resolves with `no_response`. */
+  detach(sessionId: string): void;
+  /** Sets the video's `currentTime` only; never starts or pauses playback. */
+  seek(sessionId: string, mediaSeconds: number): Promise<SeekResult>;
 }
 
 export interface SessionCoordinatorOptions {
@@ -86,6 +119,7 @@ export interface SessionCoordinatorOptions {
   /** A hung browser cleanup must not leave the lifecycle indefinitely invisible. */
   readonly cleanupTimeoutMs?: number;
   readonly sink?: TranscriptSink;
+  readonly media?: MediaObserverPort;
 }
 
 const SYSTEM_CLOCK: CoordinatorClock = {
@@ -104,6 +138,8 @@ export class SessionCoordinator {
   #transcript: TranscriptState | null = null;
   /** Bounded panel view of `#transcript`, recomputed only when the transcript changes. */
   #transcriptView: TranscriptView = EMPTY_TRANSCRIPT_VIEW;
+  /** Media observation of the current (or last) session. */
+  #media: MediaSessionState = NEW_MEDIA_SESSION;
   /** Sequence state of the current session's offscreen events. Reset on every Start. */
   #offscreenSequence: SequenceState = INITIAL_SEQUENCE;
   /** In-flight cleanup of the current session; shared by repeated Stop calls. */
@@ -114,6 +150,7 @@ export class SessionCoordinator {
   readonly #clock: CoordinatorClock;
   readonly #cleanupTimeoutMs: number;
   readonly #sink: TranscriptSink | null;
+  readonly #mediaPort: MediaObserverPort | null;
 
   constructor(ports: CoordinatorPorts, gatewayUrl: string, options: SessionCoordinatorOptions = {}) {
     this.#ports = ports;
@@ -121,10 +158,11 @@ export class SessionCoordinator {
     this.#clock = options.clock ?? SYSTEM_CLOCK;
     this.#cleanupTimeoutMs = options.cleanupTimeoutMs ?? DEFAULT_CLEANUP_TIMEOUT_MS;
     this.#sink = options.sink ?? null;
+    this.#mediaPort = options.media ?? null;
   }
 
   getSnapshot(): SessionSnapshot {
-    return { state: this.#state, transcript: this.#transcriptView };
+    return { state: this.#state, transcript: this.#transcriptView, media: mediaView(this.#media) };
   }
 
   /** The complete transcript (finalized captions, gaps, provisional text) for export and storage. */
@@ -138,7 +176,8 @@ export class SessionCoordinator {
 
     const sessionId = this.#ports.newSessionId();
     this.#transcript = newTranscript(sessionId);
-    this.#transcriptView = toTranscriptView(this.#transcript);
+    this.#media = NEW_MEDIA_SESSION;
+    this.#refreshView();
     this.#offscreenSequence = INITIAL_SEQUENCE;
     this.#notify((sink) => sink.sessionStarted(sessionId, tabId));
     this.#dispatch({ type: "start_requested", sessionId, tabId });
@@ -167,6 +206,7 @@ export class SessionCoordinator {
         return;
       }
       this.#dispatch({ type: "streaming_started", sessionId });
+      this.#attachMedia(sessionId, tabId);
     } catch (error: unknown) {
       this.#ports.report(error);
       if (!this.#isStarting(sessionId)) return;
@@ -200,7 +240,7 @@ export class SessionCoordinator {
       const next = discardProvisional(this.#transcript);
       if (next !== this.#transcript) {
         this.#transcript = next;
-        this.#transcriptView = toTranscriptView(next);
+        this.#refreshView();
       }
     }
     this.#dispatch({ type: "connection_lost", sessionId });
@@ -234,6 +274,9 @@ export class SessionCoordinator {
     switch (event.type) {
       case "offscreen.heartbeat":
         return;
+      case "offscreen.capture-clock":
+        this.#applyMedia(event.sessionId, { type: "capture-origin", captureOriginEpochMs: event.captureOriginEpochMs });
+        return;
       case "offscreen.connection-lost":
         this.handleConnectionInterrupted(event.sessionId);
         return;
@@ -265,7 +308,94 @@ export class SessionCoordinator {
     }
   }
 
+  // ---- media time mapping (Task 12) ---------------------------------------------------------
+
+  /** A validated, ordered report from the demo-page observer of `sessionId`. */
+  handleMediaEvent(
+    sessionId: string,
+    event:
+      | { readonly type: "media.state"; readonly seq: number; readonly state: MediaStateReport }
+      | { readonly type: "media.unavailable"; readonly seq: number; readonly reason: MediaUnavailableReason },
+  ): void {
+    this.#applyMedia(
+      sessionId,
+      event.type === "media.state"
+        ? { type: "state", seq: event.seq, state: event.state }
+        : { type: "unavailable", seq: event.seq, reason: event.reason },
+    );
+  }
+
+  /** The observer's page went away (navigation, tab close) at `wallClockMs`. */
+  handleMediaDetached(sessionId: string, wallClockMs: number): void {
+    this.#applyMedia(sessionId, { type: "detached", wallClockMs });
+  }
+
+  /**
+   * Source navigation (C-9, C-13): seeks the demo video to the mapped start of a finalized caption
+   * of the live session. The mapping is recomputed here from the coordinator's own timeline, so a
+   * stale or forged panel request cannot move the video to an unmapped time.
+   */
+  async navigateToBlock(sessionId: string, blockId: string): Promise<NavigationOutcome> {
+    const state = this.#state;
+    const live =
+      (state.phase === "streaming" || state.phase === "reconnecting") && state.sessionId === sessionId;
+    if (!live || this.#mediaPort === null || this.#media.status !== "observing") {
+      return { kind: "failed", reason: "not_observing" };
+    }
+    const segment = this.#transcript?.finals.find((final) => captionBlockId(sessionId, final.segmentId) === blockId);
+    if (segment === undefined) return { kind: "failed", reason: "unknown_block" };
+    const mapping = mapCaptureRange(this.#media.timeline, segment.range);
+    if (mapping.status !== "mapped") return { kind: "failed", reason: "unmapped" };
+    const result = await this.#mediaPort.seek(sessionId, mapping.startSeconds);
+    return result.ok ? { kind: "moved", mediaSeconds: result.mediaSeconds } : { kind: "failed", reason: result.reason };
+  }
+
+  #attachMedia(sessionId: string, tabId: number): void {
+    if (this.#mediaPort === null) return;
+    try {
+      this.#mediaPort.attach(sessionId, tabId);
+    } catch (error: unknown) {
+      // Media navigation is optional; captions continue without it.
+      this.#ports.report(error);
+    }
+  }
+
+  #detachMedia(sessionId: string): void {
+    if (this.#mediaPort === null) return;
+    try {
+      this.#mediaPort.detach(sessionId);
+    } catch (error: unknown) {
+      this.#ports.report(error);
+    }
+  }
+
+  #applyMedia(sessionId: string, input: MediaInput): void {
+    const state = this.#state;
+    if (!isSessionActive(state) || state.sessionId !== sessionId) return;
+    const reduction = reduceMediaSession(this.#media, input);
+    if (!reduction.changed) {
+      if (reduction.rejection !== undefined) {
+        this.#ports.report(new Error(`Rejected ${reduction.rejection} media report.`));
+      }
+      return;
+    }
+    const timelineChanged = reduction.state.timeline !== this.#media.timeline;
+    const statusChanged = reduction.state.status !== this.#media.status;
+    this.#media = reduction.state;
+    if (!timelineChanged && !statusChanged) return;
+    this.#refreshView();
+    if (timelineChanged) {
+      const timeline = reduction.state.timeline;
+      this.#notify((sink) => sink.mediaChanged?.(sessionId, timeline));
+    }
+    this.#publish();
+  }
+
   // ---- internals ------------------------------------------------------------------------
+
+  #refreshView(): void {
+    this.#transcriptView = annotateTranscriptView(toTranscriptView(this.#transcript), this.#media);
+  }
 
   #applyTranscript(input: TranscriptInput): void {
     if (this.#transcript === null) return;
@@ -281,7 +411,7 @@ export class SessionCoordinator {
       return;
     }
     if (outcome.kind !== "applied") return;
-    this.#transcriptView = toTranscriptView(state);
+    this.#refreshView();
     this.#notify((sink) => sink.transcriptChanged(state));
     this.#publish();
   }
@@ -323,6 +453,7 @@ export class SessionCoordinator {
   #startCleanup(sessionId: string): Promise<void> {
     // Stop, failure and reconnect exhaustion all pass here: flush the finalized transcript now.
     const transcript = this.#transcript?.sessionId === sessionId ? this.#transcript : null;
+    this.#detachMedia(sessionId);
     this.#notify((sink) => sink.sessionEnded(sessionId, transcript));
     const done = this.#runCleanup(sessionId);
     const timeout = this.#clock.setTimeout(() => {

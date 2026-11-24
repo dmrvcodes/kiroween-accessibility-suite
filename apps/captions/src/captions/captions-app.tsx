@@ -11,6 +11,8 @@
  * - Recover missed moment moves focus to the recovery heading. Return to live captions closes
  *   the view and restores focus to the Recover missed moment button (its trigger).
  * - Caption updates and preference changes never move focus.
+ * - Source navigation ("Go to m:ss in video", Task 12) never moves focus; its result is a polite
+ *   status in the section where the user activated it.
  *
  * Screen-reader behaviour
  * - Status and the newer-caption count are polite `role="status"` regions; failures use an
@@ -35,6 +37,17 @@ import { TranscriptView } from "./transcript-view";
 import type { ArchiveView } from "../transcript/archive-view";
 import type { ArchiveClientState } from "./archive-requests";
 import { TranscriptLibrary } from "./transcript-library";
+import { navigationAvailability } from "./source-navigation";
+import type { TranscriptNavigation } from "./transcript-view";
+import { transcriptDocumentId } from "../transcript/transcript-reducer";
+
+/** Where a source navigation request was made; its result is shown there. */
+export type NavigationOrigin = "live" | "recovery" | "library";
+
+export interface NavigationNotice {
+  readonly origin: NavigationOrigin;
+  readonly text: string;
+}
 
 export interface CaptionsAppProps {
   readonly snapshot: SessionSnapshot | null;
@@ -55,6 +68,10 @@ export interface CaptionsAppProps {
   readonly onCloseTranscript?: () => void;
   readonly onAddBookmark?: (documentId: string, blockId: string, label: string | undefined) => void;
   readonly onRemoveBookmark?: (documentId: string, bookmarkId: string) => void;
+  /** Moves the demo video to a finalized caption's media time (Task 12). */
+  readonly onNavigateToSource?: (sessionId: string, blockId: string, origin: NavigationOrigin) => void;
+  /** Result of the latest source navigation request. */
+  readonly navigationNotice?: NavigationNotice | null;
 }
 
 const NO_LIBRARY: Pick<ArchiveClientState, "openDocumentId" | "opened" | "notice"> = {
@@ -86,6 +103,8 @@ export function CaptionsApp({
   onCloseTranscript = ignore,
   onAddBookmark = ignore,
   onRemoveBookmark = ignore,
+  onNavigateToSource = ignore,
+  navigationNotice = null,
 }: CaptionsAppProps): ReactElement {
   const ids = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -112,6 +131,16 @@ export function CaptionsApp({
   const active = state?.phase === "streaming" || state?.phase === "reconnecting";
   const recoverAllowed = active && entries.length > 0;
   const reducedMotion = preferences.reduceMotion || (systemReducedMotion ?? prefersReducedMotion());
+  const mediaStatus = snapshot?.media?.status ?? "none";
+  const sessionId = transcript?.sessionId ?? null;
+  const navigationFor = (origin: NavigationOrigin): TranscriptNavigation | null =>
+    mediaStatus === "none" || sessionId === null
+      ? null
+      : {
+          availability: navigationAvailability(active, mediaStatus),
+          onNavigate: (blockId) => onNavigateToSource(sessionId, blockId, origin),
+        };
+  const noticeFor = (origin: NavigationOrigin): string => (navigationNotice?.origin === origin ? navigationNotice.text : "");
 
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
@@ -286,7 +315,12 @@ export function CaptionsApp({
                 Available while captions are active and at least one caption is final.
               </p>
             )}
-            <TranscriptView entries={entries} omittedEntryCount={transcript?.omittedEntryCount ?? 0} />
+            {mediaStatus === "none" ? null : <StatusMessage>{noticeFor("live")}</StatusMessage>}
+            <TranscriptView
+              entries={entries}
+              omittedEntryCount={transcript?.omittedEntryCount ?? 0}
+              navigation={navigationFor("live")}
+            />
           </>
         ) : (
           <RecoveryView
@@ -296,6 +330,8 @@ export function CaptionsApp({
             onSelect={updateSelection}
             onReturn={handleReturn}
             headingRef={recoveryHeadingRef}
+            navigation={navigationFor("recovery")}
+            navigationStatus={noticeFor("recovery")}
           />
         )}
       </section>
@@ -309,6 +345,16 @@ export function CaptionsApp({
         onAddBookmark={onAddBookmark}
         onRemoveBookmark={onRemoveBookmark}
         reducedMotion={reducedMotion}
+        sourceNavigation={
+          sessionId === null || mediaStatus === "none"
+            ? null
+            : {
+                documentId: transcriptDocumentId(sessionId),
+                availability: navigationAvailability(active, mediaStatus),
+                onNavigate: (blockId) => onNavigateToSource(sessionId, blockId, "library"),
+                status: noticeFor("library"),
+              }
+        }
       />
       <CaptionPreferencesPanel preferences={preferences} onChange={changePreferences} error={preferencesError} />
     </main>

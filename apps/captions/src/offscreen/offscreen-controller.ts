@@ -110,10 +110,17 @@ interface Slot {
   readonly pendingStarts: Map<string, number>;
   /** End of the latest captured frame. */
   captureEndSeconds: number;
+  /** Wall-clock estimate of capture second 0 (Task 12): best so far and last sent. */
+  captureOrigin: { best: number; sent: number; refined: boolean } | null;
   /** `connection_lost` gaps collected during a reconnect, disjoint and sorted. */
   lost: AudioGap[];
   reconnect: ReconnectRun | null;
 }
+
+/** Audio after which the capture-origin estimate is final. */
+export const CAPTURE_ORIGIN_REFINE_SECONDS = 2;
+/** A refined estimate is sent only when it is at least this much earlier. */
+export const CAPTURE_ORIGIN_MIN_IMPROVEMENT_MS = 5;
 
 const SYSTEM_CLOCK: ReconnectClock = {
   now: () => Date.now(),
@@ -176,6 +183,7 @@ export class OffscreenController {
       sent: new BoundedAudioQueue(this.#deps.audioQueueLimits),
       pendingStarts: new Map(),
       captureEndSeconds: 0,
+      captureOrigin: null,
       lost: [],
       reconnect: null,
     };
@@ -201,6 +209,7 @@ export class OffscreenController {
         onFrame: (frame) => {
           if (!this.#isLive(slot)) return;
           slot.captureEndSeconds = frameEndSeconds(frame);
+          this.#trackCaptureOrigin(slot);
           if (slot.link === "reconnecting") {
             this.#recordLost(slot, slot.audioQueue.enqueue(frame, "connection_lost"));
             return;
@@ -494,6 +503,29 @@ export class OffscreenController {
     this.#emit(slot, { type: "offscreen.ended", outcome: finalOutcome });
   }
 
+  /**
+   * Capture-clock alignment (Task 12, C-9). Capture second 0 is the first worklet sample, so
+   * `now - captureEnd` overestimates the wall-clock origin by the frame's delivery delay. The
+   * smallest value is the best estimate: it is sent with the first frame and once more, if it
+   * improved, after `CAPTURE_ORIGIN_REFINE_SECONDS` of audio. At most two messages per session.
+   */
+  #trackCaptureOrigin(slot: Slot): void {
+    const estimate = this.#clock.now() - slot.captureEndSeconds * 1000;
+    const origin = slot.captureOrigin;
+    if (origin === null) {
+      slot.captureOrigin = { best: estimate, sent: estimate, refined: false };
+      this.#emit(slot, { type: "offscreen.capture-clock", captureOriginEpochMs: Math.max(0, estimate) });
+      return;
+    }
+    if (origin.refined) return;
+    origin.best = Math.min(origin.best, estimate);
+    if (slot.captureEndSeconds < CAPTURE_ORIGIN_REFINE_SECONDS) return;
+    origin.refined = true;
+    if (origin.sent - origin.best < CAPTURE_ORIGIN_MIN_IMPROVEMENT_MS) return;
+    origin.sent = origin.best;
+    this.#emit(slot, { type: "offscreen.capture-clock", captureOriginEpochMs: Math.max(0, origin.best) });
+  }
+
   #emit(slot: Slot, body: OffscreenEventBody): void {
     const envelope = {
       target: "background",
@@ -514,6 +546,9 @@ export class OffscreenController {
         return;
       case "offscreen.audio-gap":
         this.#deps.emit({ ...envelope, type: body.type, gap: body.gap });
+        return;
+      case "offscreen.capture-clock":
+        this.#deps.emit({ ...envelope, type: body.type, captureOriginEpochMs: body.captureOriginEpochMs });
         return;
       case "offscreen.ended":
         this.#deps.emit({ ...envelope, type: body.type, outcome: body.outcome });

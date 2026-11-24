@@ -20,7 +20,13 @@ export default defineConfig({
     // - storage:    keep the short-lived stream credential in storage.session (in memory,
     //               cleared when the browser quits). The access code itself is never stored.
     //               Caption display preferences in storage.local (no transcript text).
-    permissions: ["activeTab", "tabCapture", "offscreen", "sidePanel", "storage"],
+    // - scripting:  inject the demo-page media observer (entrypoints/media-observer.content.ts,
+    //               runtime-registered, so no manifest content script and no host permission)
+    //               into the captured tab, only when that tab is on the controlled demo origin
+    //               (src/media/demo-origin.ts). The activeTab grant from the toolbar click is what
+    //               authorizes the injection; a static content script with demo-origin matches would
+    //               instead need a standing host permission. No install warning is shown for it.
+    permissions: ["activeTab", "tabCapture", "offscreen", "sidePanel", "storage", "scripting"],
     // Only the configured gateway origin (src/config.ts), so the service worker can POST the
     // access-code exchange without CORS. The WebSocket stream does not need it.
     host_permissions: [GATEWAY_HOST_PERMISSION],

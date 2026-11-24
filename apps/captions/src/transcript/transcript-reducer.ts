@@ -41,6 +41,7 @@ import {
 } from "@accessibility/core/speech-protocol";
 
 export type { TimeRange, TranscriptEvent, TranscriptGapEvent } from "@accessibility/core/speech-protocol";
+import type { MediaMapping } from "../media/time-mapping";
 
 /** Everything the reducer accepts. */
 export type TranscriptInput = TranscriptEvent | TranscriptGapEvent;
@@ -243,6 +244,8 @@ export type TranscriptEntry =
       readonly revision: number;
       readonly text: string;
       readonly range: TimeRange;
+      /** Media-time mapping (Task 12). Set by the coordinator for the panel view only; the reducer never sets it. */
+      readonly media?: MediaMapping | undefined;
     }
   | {
       readonly kind: "gap";
@@ -343,31 +346,47 @@ export interface TranscriptDocumentOptions {
   readonly clock: Clock;
   /** A document produced earlier for the same session; its ID and `createdAt` are kept. */
   readonly previous?: AccessibleDocument;
+  /** Media-time mapping of a finalized caption's capture range (Task 12). */
+  readonly mapMedia?: (range: TimeRange) => MediaMapping;
 }
 
 /**
- * Converts finalized captions and gaps to a validated shared document (C-7, SF-1).
+ * Converts finalized captions and gaps to a validated shared document (C-7, C-9, SF-1).
  *
- * Captions become `caption` blocks and gaps `gap` blocks, both with `sourceType: "transcript"`
- * and the capture time range (media-time mapping is Task 12). Block IDs are derived from the
- * session and segment (or gap range), so a finalized block keeps its ID across conversions.
+ * Source representation (Task 12): a caption whose capture range maps to the observed video
+ * (`mapMedia` returns `mapped`) gets `sourceType: "media"` and the **media** time range, so the
+ * portable document points at the moment in the video. Every other caption, and every gap, keeps
+ * `sourceType: "transcript"` and the **capture** time range (a gap describes missing captured
+ * audio, not a place in the video). Block IDs are derived from the session and segment (or gap
+ * range), never from the source, so a block keeps its ID when its mapping changes.
  * Pure: the same state, options and clock time give an equal document.
  */
 export function toAccessibleDocument(
   state: TranscriptState,
   options: TranscriptDocumentOptions,
 ): DocumentResult<AccessibleDocument> {
-  const blocks = transcriptEntries(state).map((entry): BlockDraft => ({
-    id: entry.id,
-    kind: entry.kind,
-    text: entry.text,
-    source: {
-      sourceUrl: options.sourceUrl,
-      sourceType: "transcript",
-      startSeconds: entry.range.startSeconds,
-      endSeconds: entry.range.endSeconds,
-    },
-  }));
+  const blocks = transcriptEntries(state).map((entry): BlockDraft => {
+    const mapping = entry.kind === "caption" && options.mapMedia !== undefined ? options.mapMedia(entry.range) : null;
+    return {
+      id: entry.id,
+      kind: entry.kind,
+      text: entry.text,
+      source:
+        mapping?.status === "mapped"
+          ? {
+              sourceUrl: options.sourceUrl,
+              sourceType: "media",
+              startSeconds: mapping.startSeconds,
+              endSeconds: mapping.endSeconds,
+            }
+          : {
+              sourceUrl: options.sourceUrl,
+              sourceType: "transcript",
+              startSeconds: entry.range.startSeconds,
+              endSeconds: entry.range.endSeconds,
+            },
+    };
+  });
   const documentId = options.previous?.id ?? transcriptDocumentId(state.sessionId);
   // Every block has an explicit ID, so the generator supplies only the document ID.
   const ids: IdGenerator = { next: () => documentId };

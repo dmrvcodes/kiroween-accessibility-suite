@@ -143,12 +143,14 @@ describe("OffscreenController (C-2)", () => {
     h.audioHandlers().onFrame(audioFrame(2));
     h.audioHandlers().onFrame(audioFrame(3)); // four * 320 bytes exceeds the 1024-byte test limit
 
+    // The first captured frame also reports the capture-clock origin (Task 12).
+    expect(h.emitted[0]).toMatchObject({ type: "offscreen.capture-clock", seq: 0 });
     expect(h.emitted).toContainEqual({
       target: "background",
       type: "offscreen.audio-gap",
       protocolVersion: 1,
       sessionId: "s1",
-      seq: 0,
+      seq: 1,
       gap: { reason: "buffer_overflow", startSeconds: 0, endSeconds: 0.01, firstSeq: 0, lastSeq: 0 },
     });
     expect([...new Uint8Array(first.pcm)]).toEqual(new Array(320).fill(0));
@@ -255,5 +257,38 @@ describe("OffscreenController protocol v1 events", () => {
       ["offscreen.ended", 2],
     ]);
     for (const emitted of h.emitted) expect(offscreenEventSchema.safeParse(emitted).success).toBe(true);
+  });
+
+  it("reports the capture-clock origin with the first frame and once more when 2 s of audio refine it (Task 12)", async () => {
+    const audio = new FakeAudio();
+    const emitted: OffscreenEvent[] = [];
+    let handlers: TabAudioHandlers | null = null;
+    let now = 1_000_000;
+    const controller = new OffscreenController({
+      openTabAudio: (_streamId, h) => {
+        handlers = h;
+        return Promise.resolve(audio);
+      },
+      openGateway: () => Promise.resolve(new FakeGateway()),
+      emit: (event) => emitted.push(event),
+      report: () => undefined,
+      heartbeatMs: 60_000,
+      audioQueueLimits: { maxBytes: 1 << 20, maxDurationMs: 60_000 },
+      clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => undefined },
+    });
+    await controller.start(command);
+    const onFrame = (seq: number, deliveryDelayMs: number): void => {
+      const frame = audioFrame(seq, 1_600); // 100 ms frames
+      now = 1_000_000 + ((frame.startSample + frame.sampleCount) / 16) + deliveryDelayMs;
+      (handlers as TabAudioHandlers | null)?.onFrame(frame);
+    };
+    onFrame(0, 30); // first frame arrives 30 ms late
+    for (let seq = 1; seq < 25; seq += 1) onFrame(seq, seq === 7 ? 4 : 20); // best delivery: 4 ms
+    const clocks = emitted.filter((event) => event.type === "offscreen.capture-clock");
+    expect(clocks.map((event) => (event.type === "offscreen.capture-clock" ? event.captureOriginEpochMs : null))).toEqual([
+      1_000_030, 1_000_004,
+    ]);
+    for (const event of clocks) expect(offscreenEventSchema.safeParse(event).success).toBe(true);
+    await controller.stop("s1");
   });
 });

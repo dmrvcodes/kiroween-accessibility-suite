@@ -9,11 +9,13 @@
  *   time range and an excerpt with `<mark>` highlights taken from the original text ranges.
  * - The count goes to a polite `role="status"` without moving focus. Activating a result asks
  *   the transcript view to move focus to that entry.
+ * - `renderAction` adds a control next to a result (source navigation, Task 12); it is a sibling
+ *   of the result button, never nested in it.
  */
 import { CheckboxField, StatusMessage, TextField } from "@accessibility/ui";
 import { searchDocument, type AccessibleDocument, type BlockSearchHit, type SearchExcerpt } from "@accessibility/core";
 import { useId, useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { RangeLabel, rangeLabels } from "./recovery-view";
+import { blockRange, RangeLabel, rangeLabels } from "./recovery-view";
 
 /** Results rendered at once; the status says when more exist. */
 export const SEARCH_RESULT_LIMIT = 100;
@@ -21,6 +23,7 @@ export const SEARCH_RESULT_LIMIT = 100;
 export interface TranscriptSearchProps {
   readonly document: AccessibleDocument;
   readonly onActivate: (blockId: string) => void;
+  readonly renderAction?: (blockId: string) => ReactNode;
 }
 
 interface SubmittedQuery {
@@ -28,7 +31,7 @@ interface SubmittedQuery {
   readonly includeGaps: boolean;
 }
 
-export function TranscriptSearch({ document, onActivate }: TranscriptSearchProps): ReactElement {
+export function TranscriptSearch({ document, onActivate, renderAction }: TranscriptSearchProps): ReactElement {
   const ids = useId();
   const [query, setQuery] = useState("");
   const [includeGaps, setIncludeGaps] = useState(false);
@@ -75,10 +78,11 @@ export function TranscriptSearch({ document, onActivate }: TranscriptSearchProps
           {result.hits.map((hit) => (
             <li key={hit.blockId}>
               <button type="button" className="result" onClick={() => onActivate(hit.blockId)}>
-                <HitRange hit={hit} />
+                <HitRange hit={hit} document={document} />
                 {hit.kind === "gap" ? <strong>Gap: </strong> : null}
                 <Excerpt excerpt={hit.excerpt} />
               </button>
+              {renderAction?.(hit.blockId)}
             </li>
           ))}
         </ol>
@@ -95,9 +99,10 @@ export function resultText(count: number, truncated: boolean, query: string): st
   return truncated ? `${base} Only the first ${String(count)} are shown; refine the search to see others.` : base;
 }
 
-function HitRange({ hit }: { readonly hit: BlockSearchHit }): ReactElement | null {
+function HitRange({ hit, document }: { readonly hit: BlockSearchHit; readonly document: AccessibleDocument }): ReactElement | null {
   if (hit.timeRange === undefined) return null;
-  const labels = rangeLabels(hit.timeRange);
+  const block = document.blocks.find((candidate) => candidate.id === hit.blockId);
+  const labels = block === undefined ? rangeLabels(hit.timeRange) : (blockRange(block) ?? rangeLabels(hit.timeRange));
   return (
     <>
       <RangeLabel visible={labels.visible} spoken={labels.spoken} />{" "}

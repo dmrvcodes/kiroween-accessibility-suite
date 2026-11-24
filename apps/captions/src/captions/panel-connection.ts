@@ -6,7 +6,13 @@
 import { browser, type Browser } from "wxt/browser";
 import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import type { AccessView } from "../access/access-state";
-import { PANEL_PORT_NAME, panelEventSchema, type PanelCommand, type SessionSnapshot } from "../protocol/runtime-messages";
+import {
+  PANEL_PORT_NAME,
+  panelEventSchema,
+  type PanelCommand,
+  type PanelEvent,
+  type SessionSnapshot,
+} from "../protocol/runtime-messages";
 import type { ArchiveView } from "../transcript/archive-view";
 import type { FailureReply, TranscriptReply } from "./archive-requests";
 
@@ -20,7 +26,10 @@ export interface PanelHandlers {
   onArchive(archive: ArchiveView): void;
   onTranscript(reply: TranscriptReply): void;
   onArchiveFailure(reply: FailureReply): void;
+  onNavigation(reply: NavigationReply): void;
 }
+
+export type NavigationReply = Extract<PanelEvent, { type: "media.navigation" }>;
 
 export class PanelConnection {
   readonly #handlers: PanelHandlers;
@@ -57,6 +66,9 @@ export class PanelConnection {
           return;
         case "archive.failed":
           this.#handlers.onArchiveFailure(event);
+          return;
+        case "media.navigation":
+          this.#handlers.onNavigation(event);
           return;
       }
     });

@@ -9,6 +9,9 @@
  * - The offscreen document reports transcript, heartbeat and end events.
  * - The transcript archive (Task 11) persists finalized captions and gaps of each session in
  *   Captions' IndexedDB database and answers saved-transcript and bookmark requests.
+ * - The media bridge (Task 12) injects the demo-page observer into the captured tab only when it
+ *   is on a controlled demo origin, routes its reports to the coordinator and performs the panel's
+ *   source navigation requests.
  * All inbound messages are validated before use.
  */
 import { browser, type Browser } from "wxt/browser";
@@ -20,6 +23,8 @@ import { CredentialStore } from "../src/access/credential-store";
 import { createApplicationStorage } from "@accessibility/browser";
 import { handleArchiveCommand, isArchiveCommand } from "../src/background/archive-commands";
 import { createChromePorts, describeTab } from "../src/background/chrome-ports";
+import { MediaBridge } from "../src/background/media-bridge";
+import { MEDIA_PORT_NAME } from "../src/protocol/media-messages";
 import type { ArchiveView } from "../src/transcript/archive-view";
 import { createSessionMarkerStore } from "../src/transcript/session-markers";
 import { TranscriptArchive } from "../src/transcript/transcript-archive";
@@ -90,6 +95,21 @@ export default defineBackground(() => {
   // A session left active by a previous service worker becomes "interrupted" (its capture is gone).
   archive.initialize().catch((error: unknown) => reportError("archive", error));
 
+  const timers = {
+    setTimeout: (callback: () => void, delayMs: number): unknown => globalThis.setTimeout(callback, delayMs),
+    clearTimeout: (handle: unknown): void => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+  };
+  const media = new MediaBridge({
+    describeTab,
+    inject: async (tabId) => {
+      // Runtime-registered content script (no manifest entry, no host permission); allowed by
+      // `scripting` plus the activeTab grant for the captured tab.
+      await browser.scripting.executeScript({ target: { tabId }, files: ["/content-scripts/media-observer.js"] });
+    },
+    now: () => Date.now(),
+    timers,
+    report: (error) => reportError("media", error),
+  });
   const coordinator = new SessionCoordinator(
     createChromePorts(
       (snapshot) => {
@@ -101,8 +121,9 @@ export default defineBackground(() => {
       },
     ),
     GATEWAY_STREAM_URL,
-    { sink: archive },
+    { sink: archive, media },
   );
+  media.bind(coordinator);
 
   browser.action.onClicked.addListener((tab) => {
     // sidePanel.open must be called synchronously inside the user gesture.
@@ -110,6 +131,11 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onConnect.addListener((port) => {
+    if (port.name === MEDIA_PORT_NAME && port.sender?.id === browser.runtime.id) {
+      // The demo-page observer; the bridge accepts it only from the captured demo tab.
+      media.acceptPort(port, { tabId: port.sender.tab?.id, url: port.sender.url });
+      return;
+    }
     if (port.name !== PANEL_PORT_NAME || port.sender?.id !== browser.runtime.id) {
       port.disconnect();
       return;
@@ -128,6 +154,24 @@ export default defineBackground(() => {
         return;
       }
       const command = parsed.value;
+      if (command.type === "media.navigate") {
+        // The reply goes only to the requesting panel; focus handling stays in the panel.
+        coordinator.navigateToBlock(command.sessionId, command.blockId).then(
+          (outcome) => {
+            if (panels.has(port)) {
+              post(port, {
+                type: "media.navigation",
+                protocolVersion: PROTOCOL_VERSION,
+                requestId: command.requestId,
+                blockId: command.blockId,
+                outcome,
+              });
+            }
+          },
+          (error: unknown) => reportError("media", error),
+        );
+        return;
+      }
       if (isArchiveCommand(command)) {
         // Replies go only to the requesting panel.
         handleArchiveCommand(archive, command).then(

@@ -22,6 +22,11 @@
  *   during capture turns that document into `interrupted`: the capture itself is gone, and the
  *   panel says that captions after the last saved block were not kept.
  *
+ * Media time (Task 12): the coordinator reports the session's media timeline (`mediaChanged`). A
+ * timeline change schedules a save like a finalized change, and each save maps every finalized
+ * caption again, so a caption whose range turned out to span a pause becomes unmapped
+ * (`sourceType: "transcript"`) while keeping its block ID and bookmarks.
+ *
  * Bookmarks: only `caption` blocks already in the saved document can be bookmarked. Provisional
  * text has no block, and gap blocks describe missing audio, so both are refused (C-8).
  *
@@ -44,7 +49,8 @@ import {
   type SavedSessionSummary,
 } from "./archive-view";
 import { EMPTY_SESSION_MARKERS, type SessionMarkers, type SessionMarkerStore } from "./session-markers";
-import { toAccessibleDocument, transcriptDocumentId, type TranscriptState } from "./transcript-reducer";
+import { toAccessibleDocument, transcriptDocumentId, type TimeRange, type TranscriptState } from "./transcript-reducer";
+import { mapCaptureRange, type MediaTimeline } from "../media/time-mapping";
 
 export const ARCHIVE_SAVE_DELAY_MS = 1_000;
 export const PLACEHOLDER_SOURCE_URL = "https://captions.invalid/unknown-source";
@@ -97,6 +103,8 @@ interface ActiveSession {
   readonly meta: Promise<DocumentMeta>;
   latest: TranscriptState | null;
   savedState: TranscriptState | null;
+  media: MediaTimeline | null;
+  savedMedia: MediaTimeline | null;
   saved: AccessibleDocument | null;
   timer: unknown;
   markerWritten: boolean;
@@ -179,6 +187,8 @@ export class TranscriptArchive implements TranscriptSink {
       meta,
       latest: null,
       savedState: null,
+      media: null,
+      savedMedia: null,
       saved: null,
       timer: null,
       markerWritten: false,
@@ -192,7 +202,19 @@ export class TranscriptArchive implements TranscriptSink {
     const previous = active.latest;
     active.latest = state;
     const changed = previous === null ? state.finals.length > 0 || state.gaps.length > 0 : finalizedChanged(previous, state);
-    if (!changed || active.timer !== null) return;
+    if (changed) this.#scheduleSave(active);
+  }
+
+  mediaChanged(sessionId: string, timeline: MediaTimeline | null): void {
+    const active = this.#active;
+    if (active === null || active.ended || active.sessionId !== sessionId || active.media === timeline) return;
+    active.media = timeline;
+    const latest = active.latest;
+    if (latest !== null && (latest.finals.length > 0 || latest.gaps.length > 0)) this.#scheduleSave(active);
+  }
+
+  #scheduleSave(active: ActiveSession): void {
+    if (active.timer !== null) return;
     active.timer = this.#ports.timers.setTimeout(() => {
       active.timer = null;
       void this.#enqueue(() => this.#saveNow(active));
@@ -294,8 +316,9 @@ export class TranscriptArchive implements TranscriptSink {
   async #saveNow(active: ActiveSession): Promise<void> {
     const state = active.latest;
     if (state === null || (state.finals.length === 0 && state.gaps.length === 0)) return;
-    if (active.savedState !== null && !finalizedChanged(active.savedState, state)) return;
-    const built = await this.#build(active, state);
+    if (active.savedState !== null && !finalizedChanged(active.savedState, state) && active.savedMedia === active.media) return;
+    const media = active.media;
+    const built = await this.#build(active, state, media);
     if (!built.ok) {
       this.#ports.report(new Error(`The transcript document is invalid (${built.error.code}); it was not saved.`));
       this.#setSaveIssue("invalid_document");
@@ -309,6 +332,7 @@ export class TranscriptArchive implements TranscriptSink {
     }
     active.saved = put.value.document;
     active.savedState = state;
+    active.savedMedia = media;
     if (put.value.removedBookmarkIds.length > 0) {
       this.#ports.report(
         new Error(`${String(put.value.removedBookmarkIds.length)} bookmarks lost their block and were removed.`),
@@ -323,13 +347,18 @@ export class TranscriptArchive implements TranscriptSink {
     this.#publish();
   }
 
-  async #build(active: ActiveSession, state: TranscriptState): Promise<DocumentResult<AccessibleDocument>> {
+  async #build(
+    active: ActiveSession,
+    state: TranscriptState,
+    media: MediaTimeline | null = active.media,
+  ): Promise<DocumentResult<AccessibleDocument>> {
     const meta = await active.meta;
     return toAccessibleDocument(state, {
       title: meta.title,
       sourceUrl: meta.sourceUrl,
       clock: this.#ports.clock,
       ...(active.saved === null ? {} : { previous: active.saved }),
+      ...(media === null ? {} : { mapMedia: (range: TimeRange) => mapCaptureRange(media, range) }),
     });
   }
 

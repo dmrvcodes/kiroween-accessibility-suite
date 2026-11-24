@@ -9,6 +9,11 @@
  *   bookmarks work on this view.
  * - Save problems are shown as a non-blocking polite status; capture is not affected.
  *
+ * - Source navigation (Task 12, C-9): in the opened transcript of the live session that follows the
+ *   demo video, each caption and search result has "Go to m:ss in video" (media-sourced blocks)
+ *   or a disabled control with its explanation. Media-sourced blocks show their range as video
+ *   time ("Video 0:12–0:19"); other blocks show capture time.
+ *
  * Focus: Open moves focus to the transcript heading once it has loaded; Close returns focus to
  * the Open button that opened it (or the section heading). Activating a search result or a
  * bookmark moves focus to that entry. Adding a bookmark opens an inline label form with focus in
@@ -16,12 +21,34 @@
  */
 import { StatusMessage, TextField } from "@accessibility/ui";
 import type { AccessibleDocument, Bookmark, DocumentBlock } from "@accessibility/core";
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type Ref } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { formatCaptureTime } from "../transcript/transcript-reducer";
 import { listIssueText, saveIssueText, type ArchiveView, type OpenedTranscript, type SavedSessionSummary } from "../transcript/archive-view";
 import type { ArchiveNotice } from "./archive-requests";
-import { RangeLabel, rangeLabels } from "./recovery-view";
+import { blockRange, RangeLabel } from "./recovery-view";
 import { TranscriptSearch } from "./transcript-search";
+import { SourceNavigationButton, sourceNavigationState, type NavigationAvailability, type SourceNavigationState } from "./source-navigation";
+
+/** Navigation for the opened transcript whose ID is `documentId` (the live session's). */
+export interface LibraryNavigation {
+  readonly documentId: string;
+  readonly availability: NavigationAvailability;
+  readonly onNavigate: (blockId: string) => void;
+  /** Result of the last navigation started from the library, for the polite status. */
+  readonly status: string;
+}
+
+const NO_SAVED_MEDIA_TIME = "No video time: this caption was saved without a confirmed video time.";
+
+/** Control state for a saved caption block: enabled only for a media-sourced block. */
+export function blockNavigationState(block: DocumentBlock, availability: NavigationAvailability): SourceNavigationState {
+  const { sourceType, startSeconds, endSeconds } = block.source;
+  if (sourceType === "media" && startSeconds !== undefined && endSeconds !== undefined) {
+    return sourceNavigationState({ status: "mapped", startSeconds, endSeconds }, availability);
+  }
+  const state = sourceNavigationState(undefined, availability);
+  return availability === "available" && !state.enabled ? { ...state, explanation: NO_SAVED_MEDIA_TIME } : state;
+}
 
 export interface TranscriptLibraryProps {
   readonly archive: ArchiveView | null;
@@ -34,6 +61,7 @@ export interface TranscriptLibraryProps {
   readonly onRemoveBookmark: (documentId: string, bookmarkId: string) => void;
   /** Smooth scrolling is skipped when reduced motion is preferred. */
   readonly reducedMotion: boolean;
+  readonly sourceNavigation?: LibraryNavigation | null;
 }
 
 type FocusTarget =
@@ -46,6 +74,7 @@ type FocusTarget =
 
 export function TranscriptLibrary(props: TranscriptLibraryProps): ReactElement {
   const { archive, openDocumentId, opened, notice, onOpen, onClose, onAddBookmark, onRemoveBookmark, reducedMotion } = props;
+  const sourceNavigation = props.sourceNavigation ?? null;
   const ids = useId();
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
   const transcriptHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -214,6 +243,7 @@ export function TranscriptLibrary(props: TranscriptLibraryProps): ReactElement {
           onSaveBookmark={saveBookmark}
           onRemoveFromEntry={removeFromEntry}
           onRemoveFromList={removeFromList}
+          navigation={sourceNavigation?.documentId === shown.document.id ? sourceNavigation : null}
         />
       )}
     </section>
@@ -238,6 +268,7 @@ interface OpenedTranscriptViewProps {
   readonly onSaveBookmark: (event: FormEvent<HTMLFormElement>, blockId: string) => void;
   readonly onRemoveFromEntry: (bookmark: Bookmark) => void;
   readonly onRemoveFromList: (bookmark: Bookmark) => void;
+  readonly navigation: LibraryNavigation | null;
 }
 
 function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
@@ -246,6 +277,18 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
   const { document, bookmarks, status } = transcript;
   const byBlock = groupBookmarks(bookmarks);
   const blocksById = new Map(document.blocks.map((block) => [block.id, block]));
+  const navigation = props.navigation;
+  const navigationFor = (block: DocumentBlock, idPrefix: string): ReactNode =>
+    navigation === null || block.kind !== "caption" ? null : (
+      <>
+        {" "}
+        <SourceNavigationButton
+          id={`${ids}-${idPrefix}-${block.id}`}
+          state={blockNavigationState(block, navigation.availability)}
+          onNavigate={() => navigation.onNavigate(block.id)}
+        />
+      </>
+    );
 
   return (
     <section aria-labelledby={`${ids}-heading`} className="opened">
@@ -263,7 +306,15 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
           </button>
         ) : null}
       </div>
-      <TranscriptSearch document={document} onActivate={props.onFocusEntry} />
+      {navigation === null ? null : <StatusMessage>{navigation.status}</StatusMessage>}
+      <TranscriptSearch
+        document={document}
+        onActivate={props.onFocusEntry}
+        renderAction={(blockId) => {
+          const block = blocksById.get(blockId);
+          return block === undefined ? null : navigationFor(block, "result");
+        }}
+      />
       <h4 id={`${ids}-bookmarks`} ref={props.bookmarksHeadingRef} tabIndex={-1}>
         Bookmarks
       </h4>
@@ -327,6 +378,7 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
               <li key={block.id} ref={register} tabIndex={-1}>
                 {range}
                 {block.text}
+                {navigationFor(block, "entry")}
                 {marks.map((bookmark) => (
                   <p key={bookmark.id} className="bookmark-tag">
                     <strong>Bookmarked</strong>
@@ -386,10 +438,6 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
   );
 }
 
-function blockRange(block: DocumentBlock): { readonly visible: string; readonly spoken: string } | null {
-  const { startSeconds, endSeconds } = block.source;
-  return startSeconds === undefined || endSeconds === undefined ? null : rangeLabels({ startSeconds, endSeconds });
-}
 
 function groupBookmarks(bookmarks: readonly Bookmark[]): ReadonlyMap<string, readonly Bookmark[]> {
   const grouped = new Map<string, Bookmark[]>();
