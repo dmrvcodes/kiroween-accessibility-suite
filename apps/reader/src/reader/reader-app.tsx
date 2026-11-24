@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { AccessibleDocument, BlockSearchHit, SearchRange } from "@accessibility/core";
 import { ErrorMessage, StatusMessage } from "@accessibility/ui";
 import type { ExtractionMode } from "../extraction/contract";
@@ -8,6 +8,9 @@ import { BlockNavigation } from "./block-navigation";
 import { DocumentSearch, searchSummary, type SubmittedSearch } from "./document-search";
 import { extractionFailureText, openFailureText, type ReaderPageState } from "./open-request";
 import { PreferencesPanel } from "./preferences-panel";
+import type { SpeechSynthesisPort } from "../speech/speech-port";
+import { SpeechControls, speechFailureText } from "./speech-controls";
+import { useSpeech } from "./use-speech";
 import type { ReaderPreferenceStore } from "./reader-preferences";
 import { activeBlockIndex, createReadingPosition, moveToBlock, stepPosition, type ReadingPosition, type StepDirection } from "./reading-position";
 import { documentOutline, ReadingSurface } from "./reading-surface";
@@ -26,6 +29,8 @@ export function pageTitle(documentTitle: string): string {
 export interface ReaderAppProps {
   readonly state: ReaderPageState;
   readonly preferenceStore: ReaderPreferenceStore;
+  /** Browser speech engine; `null` or omitted when speech synthesis is unavailable. */
+  readonly speechPort?: SpeechSynthesisPort | null;
 }
 
 export const MAIN_CONTENT_ID = "reader-main";
@@ -85,7 +90,7 @@ function blockSummary(document: AccessibleDocument, blockId: string): string {
   return text.length > ANNOUNCED_TEXT_LENGTH ? `${text.slice(0, ANNOUNCED_TEXT_LENGTH).trimEnd()}…` : text;
 }
 
-export function ReaderApp({ state, preferenceStore }: ReaderAppProps): ReactElement {
+export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderAppProps): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const [chosen, setChosen] = useState<ExtractionMode | null>(null);
   const preferences = useReaderPreferences(preferenceStore);
@@ -102,12 +107,23 @@ export function ReaderApp({ state, preferenceStore }: ReaderAppProps): ReactElem
   const search = doc !== null && storedSearch?.result.documentId === doc.id ? storedSearch : null;
   const [announcement, setAnnouncement] = useState<{ readonly viewKey: string; readonly text: string } | null>(null);
   const announce = (text: string): void => setAnnouncement({ viewKey, text });
+  // Speech moves the active block by itself: highlight and scroll to it, never move focus (R-5).
+  const followSpeech = useCallback(
+    (blockId: string): void => {
+      if (doc === null) return;
+      setPosition((current) => moveToBlock(current?.documentId === doc.id ? current : createReadingPosition(doc), blockId));
+      revealBlock(blockId, { focus: false });
+    },
+    [doc],
+  );
+  const speech = useSpeech({ port: speechPort, document: doc, preferences: preferences.preferences.speech, onBlock: followSpeech, announce });
   const tableOfContents = useMemo(() => (doc === null ? [] : buildTableOfContents(doc)), [doc]);
   const highlights = useMemo(() => new Map<string, readonly SearchRange[]>(search?.result.hits.map((hit) => [hit.blockId, hit.ranges]) ?? []), [search]);
   const moveTo = (current: ReadingPosition, next: ReadingPosition, focus: boolean, message: string): void => {
     if (next.activeBlockId === null) return;
     if (next !== current) setPosition(next);
     revealBlock(next.activeBlockId, { focus });
+    speech.follow(next.activeBlockId);
     announce(message);
   };
   const openHeading = (entry: TableOfContentsEntry): void => {
@@ -136,7 +152,8 @@ export function ReaderApp({ state, preferenceStore }: ReaderAppProps): ReactElem
 
   const baseStatus = view.kind === "placeholder" ? view.status : view.kind === "document" ? documentStatus(view.choice) : view.kind === "choose" ? "Reader found your selection and the page's article." : "";
   const status = announcement?.viewKey === viewKey ? announcement.text : baseStatus;
-  const error = view.kind === "placeholder" ? view.error : view.kind === "extraction-failed" ? view.error : null;
+  const viewError = view.kind === "placeholder" ? view.error : view.kind === "extraction-failed" ? view.error : null;
+  const speechError = speech.snapshot.failure === null ? null : speechFailureText(speech.snapshot.failure);
 
   return (
     <div className="reader-page">
@@ -154,12 +171,19 @@ export function ReaderApp({ state, preferenceStore }: ReaderAppProps): ReactElem
           Reader: {title}
         </h1>
         <StatusMessage>{status}</StatusMessage>
-        {/* One alert region for view and preference-storage failures, so each is announced once. */}
-        <ErrorMessage message={[error, preferences.storageMessage].filter((text) => text !== null).join(" ") || null} />
+        {/* One alert region for view, speech and preference-storage failures, so each is announced once. */}
+        <ErrorMessage message={[viewError, speechError, preferences.storageMessage].filter((text) => text !== null).join(" ") || null} />
         <PreferencesPanel key={preferences.revision} state={preferences} />
       </header>
       {doc !== null && position !== null ? (
         <div className="reader-tools reader-column">
+          <SpeechControls
+            speech={speech}
+            position={position}
+            preferences={preferences.preferences.speech}
+            onChangePreferences={preferences.changeSpeech}
+            announce={announce}
+          />
           <BlockNavigation position={position} onStep={step} onUnavailable={announce} />
           <DocumentSearch
             key={doc.id}

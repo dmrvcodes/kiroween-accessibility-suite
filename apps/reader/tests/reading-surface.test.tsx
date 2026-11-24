@@ -241,7 +241,7 @@ describe("reading preferences (R-3, R-6, R-9)", () => {
     // Saves are asynchronous; wait until a fresh store reads them back.
     await waitFor(async () => {
       const loaded = await testPreferenceStore().load();
-      expect(loaded.preferences).toEqual({ visual: { fontScale: 2, lineHeight: 1.5, theme: "dark", reduceMotion: false }, contentWidth: 40 });
+      expect(loaded.preferences).toEqual({ visual: { fontScale: 2, lineHeight: 1.5, theme: "dark", reduceMotion: false }, contentWidth: 40, speech: { rate: 1, voice: null } });
     });
     first.unmount();
     expect(root().hasAttribute("data-theme")).toBe(false);

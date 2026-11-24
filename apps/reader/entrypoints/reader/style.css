@@ -214,14 +214,32 @@ a {
   margin: 0 0 var(--a11y-space-2);
 }
 .reader-block-nav,
+.reader-speech__buttons,
 .reader-search__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--a11y-space-2);
 }
-.reader-block-nav__position {
+.reader-block-nav__position,
+.reader-speech__state {
   margin: 0;
+}
+.reader-speech__state {
+  margin-block: var(--a11y-space-2);
+}
+.reader-speech__settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--a11y-space-2) var(--a11y-space-4);
+}
+.reader-speech__settings > * {
+  flex: 1 1 14em;
+  min-width: 0;
+}
+.reader-speech select {
+  font: inherit;
+  max-width: 100%;
 }
 .reader-tools button,
 .reader-search input {

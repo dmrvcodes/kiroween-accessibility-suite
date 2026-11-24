@@ -6,7 +6,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { updatePreferences, type PreferencesPatch, type PreferencesResult, type AccessibilityPreferences } from "@accessibility/core";
 import { preferencesToStyle } from "@accessibility/ui";
 import { reportError } from "../diagnostics";
-import { defaultReaderPreferences, validateContentWidth, type ContentWidthResult, type ReaderPreferences, type ReaderPreferenceStore } from "./reader-preferences";
+import {
+  defaultReaderPreferences,
+  validateContentWidth,
+  validateSpeechPreferences,
+  type ContentWidthResult,
+  type ReaderPreferences,
+  type ReaderPreferenceStore,
+  type SpeechPreferences,
+} from "./reader-preferences";
 
 export const LOAD_FAILED_MESSAGE = "Your saved reading preferences could not be read. Reader is using the default preferences.";
 export const SAVE_FAILED_MESSAGE = "Your preference change is applied but could not be saved. It will reset when Reader closes.";
@@ -19,6 +27,8 @@ export interface ReaderPreferencesState {
   readonly storageMessage: string | null;
   changeVisual(patch: PreferencesPatch): PreferencesResult<AccessibilityPreferences>;
   changeContentWidth(value: number): ContentWidthResult;
+  /** Applies and persists a speech rate or voice change; returns false for an invalid value. */
+  changeSpeech(patch: Partial<SpeechPreferences>): boolean;
 }
 
 export function useReaderPreferences(store: ReaderPreferenceStore): ReaderPreferencesState {
@@ -82,8 +92,17 @@ export function useReaderPreferences(store: ReaderPreferenceStore): ReaderPrefer
     [commit, store],
   );
 
+  const changeSpeech = useCallback(
+    (patch: Partial<SpeechPreferences>) => {
+      const speech = { ...current.current.speech, ...patch };
+      if (!validateSpeechPreferences(speech)) return false;
+      commit({ ...current.current, speech }, () => store.saveSpeech(speech));
+      return true;
+    },
+    [commit, store],
+  );
   useApplyPreferences(preferences);
-  return { preferences, revision, storageMessage, changeVisual, changeContentWidth };
+  return { preferences, revision, storageMessage, changeVisual, changeContentWidth, changeSpeech };
 }
 
 /** Writes the profile to the root element so tokens.css and Reader styles apply page-wide. */

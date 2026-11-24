@@ -4,7 +4,7 @@ Independently installable browser extension for focused reading, configurable pr
 
 Implementation is driven by `.kiro/specs/reader/`. Do not add Captions-specific behavior to this application.
 
-## Current state (tasks 1–4)
+## Current state (tasks 1–6)
 
 - **Toolbar button.** Choosing **Open Reader** extracts the current tab, then opens the extension-owned Reader page (`reader.html`) in a new, active tab next to it.
 - **Extraction (Task 3).** The service worker injects `extract.js` (`entrypoints/extract.ts`) into the clicked tab's main frame with `scripting.executeScript`. There is no persistent content script and no host permission. In the page's isolated world the script:
@@ -19,6 +19,7 @@ Implementation is driven by `.kiro/specs/reader/`. Do not add Captions-specific 
 - **Typed open handshake.** The service worker keeps a one-shot open request (with the extraction outcome) in memory and puts only its random ID in the page URL. The page sends `reader.ready`, and the service worker answers once with `reader.open` (protocol version 1, request ID, source tab ID, content) or `reader.open-failed`. Both sides validate every message with Zod (`src/protocol/runtime-messages.ts`) and accept messages only from Reader's own pages.
 - **Reading surface (Task 4).** A skip link, a header with the focused `h1` "Reader: <document title>" (page title "<document title> – Reader"), the polite status region, the alert region and a **Reading preferences** disclosure, then one `main` landmark with the document and a **Source information** section (source address links, source type, whether it came from the selection or the whole article, and the extraction date). Headings keep their hierarchy below the page `h1`: a leading level-1 heading that repeats the title *is* the `h1`; other headings keep their level, shifted down one level only when the document has another level-1 heading. Consecutive list items form one list. Quotations are `blockquote`. Caption and gap blocks show their source time as text ("0:03 to 1:05"), and gaps are labelled "Missing content". Block text is always rendered as text. Every block element has the stable ID `block-<escaped block ID>` and `data-block-id`.
 - **Preferences.** Text size (80–300%), line spacing (1–3), maximum line length (30–90 characters, default 70), theme (light, dark, high contrast) and reduce motion. Changes apply immediately, focus stays on the control, and an invalid number keeps the previous setting and shows an error linked to the field. The shared profile is saved in Reader's IndexedDB database (`kiroween-reader`) through the shared preference repository; the Reader-only line length is saved in the Reader page's `localStorage`. Both are restored when Reader opens; an unreadable saved value falls back to its default with a message.
+- **Read aloud (Task 6).** A **Read aloud** section with **Play**, **Pause**, **Resume** and **Stop** (always present, unavailable ones marked `aria-disabled` and explained on activation), **Reading speed** (0.5×–2×) and **Voice**. Speech starts only when the user presses Play, at the current block or the first block, and continues block by block to the end of the document. **Previous block**/**Next block**, the table of contents and search results move the shared reading position; while speaking, speech restarts there. The spoken block is the active block (`aria-current="true"`, the same visible marker) and scrolls into view (instantly when motion is reduced); focus never moves. Play, Pause, Resume, Stop, speed and voice changes, voice fallback and the end of the document are announced in the status region; advancing to the next block is not. Speech errors appear in the alert region. Caption blocks are read like article blocks; gap blocks are read as "Missing content from 0:04 to 0:09." Long blocks are split at sentence ends into utterances of at most 200 characters. Speech is cancelled when the document changes, on `pagehide` (closing or reloading the tab) and when Reader unmounts; it keeps playing in a background tab. Speed and voice are saved in the Reader page's `localStorage` (`kiroween-reader.speech`).
 Known limitations:
 
 - The shared document model has no ordered/unordered list flag, so numbered source lists are shown as bulleted lists.
@@ -27,11 +28,13 @@ Known limitations:
 - Readability removes `<footer>` elements, so a quotation's attribution written in a `<footer>` (as in the demo article) is dropped; the quoted text is kept.
 - Only the top frame is read; content inside iframes is not extracted.
 - Tables become one paragraph per row with cells separated by " | ". Images, figures without captions and media are not represented. A block keeps at most 100 source links.
-- Not yet verified in a real browser: loading the build and running extraction on the demo article in Chrome/Edge is part of Task 9.
+- Pause is implemented as cancel plus restart, because `speechSynthesis.pause()` is unreliable in Chrome. Resume starts again at the beginning of the current sentence group (at most 200 characters), not mid-word.
+- Speech uses English (`en`) as the document language; the shared model has no language field yet.
+- Not yet verified in a real browser: loading the build, running extraction on the demo article and hearing speech with real Chrome/Edge voices are part of Task 9.
 
 ## Privacy
 
-Extraction, sanitization and mapping run locally in the browser (R-10). Page content goes only from the clicked tab to Reader's own service worker and page. Nothing is sent over the network, and diagnostics log only error names and typed codes, never page content.
+Extraction, sanitization and mapping run locally in the browser (R-10). Text-to-speech uses the browser's Web Speech engine, and Reader picks only on-device voices (`localService`) by itself. Some browsers also offer network voices (for example Chrome's "Google" voices) that send the text being read to an online speech service; Reader lists them as "network voice", never selects one automatically, and warns when the user chooses one. If no on-device voice for the language exists, the user must choose a voice before Play works. Page content goes only from the clicked tab to Reader's own service worker and page. Nothing is sent over the network, and diagnostics log only error names and typed codes, never page content.
 
 ## Permissions
 

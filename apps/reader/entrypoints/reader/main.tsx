@@ -5,6 +5,7 @@ import { applicationDatabaseNames, createApplicationStorage } from "@accessibili
 import { ReaderApp } from "../../src/reader/reader-app";
 import { createReaderPreferenceStore } from "../../src/reader/reader-preferences";
 import { resolveOpenRequest, type ReaderPageState } from "../../src/reader/open-request";
+import { createWebSpeechPort } from "../../src/speech/web-speech-adapter";
 import "@accessibility/ui/tokens.css";
 import "@accessibility/ui/primitives.css";
 import "./style.css";
@@ -23,11 +24,11 @@ function Root(): ReactElement {
     };
   }, []);
 
-  return <ReaderApp state={state} preferenceStore={preferenceStore} />;
+  return <ReaderApp state={state} preferenceStore={preferenceStore} speechPort={speechPort} />;
 }
 
 // Reader's own IndexedDB database (`kiroween-reader`) holds the shared preference profile; the
-// Reader-only content width lives in this page's localStorage. Accessed lazily so a disabled
+// Reader-only content width and speech settings live in this page's localStorage. Accessed lazily so a disabled
 // storage API becomes a reported load or save failure instead of a crash.
 const preferenceStore = createReaderPreferenceStore({
   preferences: createApplicationStorage(applicationDatabaseNames.reader).preferences,
@@ -37,6 +38,8 @@ const preferenceStore = createReaderPreferenceStore({
   },
 });
 
+// Local Web Speech engine; `null` when the browser has none (the page then says so).
+const speechPort = createWebSpeechPort(window);
 const container = document.getElementById("root");
 if (container === null) throw new Error("Reader root element is missing.");
 createRoot(container).render(
