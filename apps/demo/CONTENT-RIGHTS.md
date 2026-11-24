@@ -15,6 +15,8 @@
 
 **Open item for judging (Captions Task 15):** a real speech provider needs spoken audio. Before submission, a team member should record the narration in their own voice and release it under MIT or CC0, or the judged path must use the fake provider. Until then, the committed media gives captions only with the fake provider.
 
-## Article text
+## Page text: `index.html`, `src/index.ts` and `article.html`
 
-The text on the demo page was written by the project and is under the repository's MIT licence.
+- **Author:** the Kiroween Accessibility Suite project. Licence: MIT, the repository's [LICENSE](../../LICENSE).
+- All prose, headings, list items, the quotation (attributed to the project team) and the mock advertisement and cookie-notice text were written for this project. No text was copied from another source.
+- The article has no images, fonts or other media. Its external links point to W3C pages but include none of their content.

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 /**
@@ -7,6 +8,15 @@ import { defineConfig } from "vite";
 const DEMO_PORT = 5173;
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      // Two static pages: the Captions lesson video and the Reader article.
+      input: {
+        main: fileURLToPath(new URL("index.html", import.meta.url)),
+        article: fileURLToPath(new URL("article.html", import.meta.url)),
+      },
+    },
+  },
   server: { host: "127.0.0.1", port: DEMO_PORT, strictPort: true },
   preview: { host: "127.0.0.1", port: DEMO_PORT, strictPort: true },
 });

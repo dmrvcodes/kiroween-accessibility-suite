@@ -6,7 +6,7 @@
   - Prove the toolbar action can open the Reader page with a typed placeholder message.
   - _Requirements: R-1, R-3, R-10_
 
-- [ ] 2. Build the controlled demo article
+- [x] 2. Build the controlled demo article
   - Add a semantic article with headings, lists, a quotation, safe links and intentionally distracting surrounding layout.
   - Document redistribution rights for all demo content.
   - Add stable selectors only where browser tests require them; tests should prefer roles and accessible names.
@@ -79,3 +79,9 @@ Add dated notes here when browser evidence or user testing changes the design.
 - Differs from design ("Initial permissions are `activeTab`, `scripting` and `storage`"): the manifest now requests no permissions, because `tabs.create` and runtime messaging need none and the task allows only permissions used by implemented behavior. `activeTab` and `scripting` move to Task 3 (extraction); `storage` is added in Task 4/7 only if preferences use `chrome.storage` (IndexedDB needs no permission). Built manifest: `{"manifest_version":3,"name":"Reader","description":"Focused reading and text-to-speech for web lessons.","version":"0.0.0","action":{"default_title":"Open Reader"},"permissions":[],"background":{"service_worker":"background.js"}}`.
 - Page: one `main`, title "No document yet – Reader", focused `h1` "Reader: No document yet", polite `role="status"` ("Opened from tab N."). Reloading the Reader tab shows the `unknown_request` error because requests are one-shot and not persisted (documented in the README).
 - Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 71, speech gateway 102, browser 39, ui 17, Reader 16 in 2 files, Captions 226 in 25 files), `pnpm build` 0, `git diff --check` 0. Reader tests cover schema acceptance and rejection (version mismatch reported separately), one-shot delivery, eviction, a fast-check property that every registered request validates, the page handshake against the real request registry, every failure mapping, and an axe run (WCAG 2.x A/AA and best-practice, contrast excluded in jsdom) on the opened and failed states. Not verified: loading the unpacked build in Chrome/Edge and clicking the toolbar button; that browser check belongs to Reader Task 9.
+### Task 2 (Tue Nov 24 09:00 EET 2026)
+- `apps/demo/article.html` is a second static Vite input (`build.rolldownOptions.input`), served at `http://127.0.0.1:5173/article.html` and built to `dist/article.html`. It has no script. The video page and its `[data-captions-demo-media]` element are unchanged; both pages link to each other.
+- Article: `main > article` "How Live Captions Work" with h1–h3, paragraphs, an ordered and an unordered list, a blockquote with `<cite>` attribution, and https/same-site links. Surroundings: header navigation, a "Sponsored" sidebar with ad-like boxes and related links, a sticky cookie notice and a footer.
+- Inert sanitization fixtures for Task 3 sit only in the sidebar, each with a `TEST FIXTURE` comment: `onclick="return false"`, `javascript:void(0)` and a `sandbox=""` `srcdoc` iframe. No `data-*` test selectors were added.
+- Rights: all page text was written for the project (MIT), recorded in `apps/demo/CONTENT-RIGHTS.md`.
+- Evidence (repo root): `pnpm typecheck` 0, `pnpm test` 0 (core 71, demo 4 in 1 file, speech gateway 102, browser 39, ui 17, Reader 16 in 2 files, Captions 226 in 25 files), `pnpm build` 0, `git diff --check` 0. `apps/demo/tests/article.test.ts` (jsdom `DOMParser`) checks the title, single main, heading order, lists, quotation, link schemes and that hostile fixtures stay outside the article. Not verified: viewing the page in Chrome/Edge or running Reader on it (Tasks 3 and 9).

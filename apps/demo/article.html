@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Controlled Reader article for the Kiroween Accessibility Suite." />
+    <title>How Live Captions Work – Accessibility Suite Demo Article</title>
+    <style>
+      /* Deliberately busy layout: Reader must find the article inside it. */
+      body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.5; }
+      .site-header, .site-footer { background: #1f2a44; color: #fff; padding: 0.75rem 1rem; }
+      .site-header a, .site-footer a { color: #fff; }
+      .site-nav ul, .related ul { display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; margin: 0; padding: 0; }
+      .layout { display: flex; flex-wrap: wrap; gap: 1.5rem; padding: 1rem; }
+      .layout main { flex: 3 1 30rem; min-width: 0; }
+      .sidebar { flex: 1 1 14rem; }
+      .promo { border: 2px dashed #8a1c1c; background: #fff4e5; padding: 0.75rem; margin-bottom: 1rem; }
+      .cookie-banner { position: sticky; bottom: 0; background: #333; color: #fff; padding: 0.75rem 1rem; }
+      .cookie-banner a { color: #fff; }
+    </style>
+  </head>
+  <body>
+    <!-- Distracting surroundings: everything outside <article> is page chrome Reader should drop. -->
+    <header class="site-header">
+      <p><a href="/">Accessibility Suite Demo</a></p>
+      <nav class="site-nav" aria-label="Site">
+        <ul>
+          <li><a href="/">Lesson video</a></li>
+          <li><a href="/article.html" aria-current="page">Article</a></li>
+          <li><a href="#related-title">Related</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <div class="layout">
+      <main>
+        <article aria-labelledby="article-title">
+          <h1 id="article-title">How Live Captions Work</h1>
+          <p>
+            Live captions turn speech into text while a lesson is still playing. This article explains the steps
+            between a spoken word and the line of text you read, and why captions sometimes change after they first
+            appear.
+          </p>
+
+          <h2>From sound to text</h2>
+          <p>
+            A captioning tool listens to a stream of audio, splits it into short frames and sends those frames to a
+            speech recognizer. The recognizer guesses which words were spoken and returns text with the time range it
+            heard them in.
+          </p>
+          <ol>
+            <li>The browser captures audio from the tab you chose.</li>
+            <li>The audio is converted to a simple, uncompressed format.</li>
+            <li>Small frames are streamed to the speech service.</li>
+            <li>The service returns provisional and final text with timestamps.</li>
+          </ol>
+
+          <h3>Provisional and final text</h3>
+          <p>
+            Recognizers often return a quick provisional guess and correct it as more audio arrives. When the guess
+            stops changing, the recognizer marks it final. Good caption tools show the difference so readers know
+            which words may still change.
+          </p>
+
+          <h3>When audio is missing</h3>
+          <p>
+            Network trouble or a paused capture can leave a stretch of audio that was never recognized. Instead of
+            hiding it, an honest transcript marks that stretch as a gap.
+          </p>
+
+          <h2>Reading captions comfortably</h2>
+          <p>Different readers need different presentation. Useful settings include:</p>
+          <ul>
+            <li>larger text and wider line spacing;</li>
+            <li>strong contrast between text and background;</li>
+            <li>a searchable transcript to recover a missed moment;</li>
+            <li>a way to jump back to the matching point in the video.</li>
+          </ul>
+          <blockquote>
+            <p>
+              A caption that arrives late but is marked clearly is more useful than a fast caption the reader cannot
+              trust.
+            </p>
+            <footer>— <cite>Kiroween Accessibility Suite team</cite></footer>
+          </blockquote>
+
+          <h2>Further reading</h2>
+          <p>
+            The W3C Web Accessibility Initiative explains
+            <a href="https://www.w3.org/WAI/media/av/captions/">captions and transcripts</a> in more depth, and the
+            <a href="https://www.w3.org/TR/WCAG22/">WCAG 2.2 specification</a> lists the related success criteria.
+            You can also return to the <a href="/">lesson video</a> on this demo site.
+          </p>
+        </article>
+      </main>
+
+      <aside class="sidebar" aria-label="Sponsored">
+        <div class="promo">
+          <p><strong>Advertisement</strong></p>
+          <p>Upgrade to Premium Lessons today! Limited offer.</p>
+          <!-- TEST FIXTURE (sanitization, Reader Task 3): inline event handler. Inert: it only cancels the click. -->
+          <button type="button" onclick="return false">Claim offer</button>
+        </div>
+        <div class="promo">
+          <p><strong>Sponsored</strong></p>
+          <!-- TEST FIXTURE (sanitization, Reader Task 3): javascript: URL. Inert: void(0) does nothing. -->
+          <p><a href="javascript:void(0)">Win a free webcam</a></p>
+        </div>
+        <!-- TEST FIXTURE (sanitization, Reader Task 3): embedded frame. Sandboxed, static srcdoc, no network. -->
+        <iframe
+          title="Advertisement placeholder"
+          sandbox=""
+          width="240"
+          height="80"
+          srcdoc="&lt;p&gt;Ad placeholder&lt;/p&gt;"
+        ></iframe>
+        <section class="related" aria-labelledby="related-title">
+          <h2 id="related-title">Related links</h2>
+          <ul>
+            <li><a href="/">Watch the demo lesson</a></li>
+            <li><a href="https://www.w3.org/WAI/">W3C Web Accessibility Initiative</a></li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+
+    <div class="cookie-banner" role="region" aria-label="Cookie notice">
+      <p>
+        This demo site pretends to use cookies. It does not.
+        <a href="#article-title">Accept</a>
+      </p>
+    </div>
+
+    <footer class="site-footer">
+      <p>Demo content written for the Kiroween Accessibility Suite. MIT licence.</p>
+    </footer>
+  </body>
+</html>
