@@ -11,6 +11,9 @@ body {
   font: var(--a11y-font-size-md) / var(--a11y-line-height) var(--a11y-font-family);
   color: var(--a11y-color-fg);
   background: var(--a11y-color-bg);
+  /* At 400% zoom the default side panel is about 90 CSS px wide: break long words instead of
+     scrolling sideways (measured in the Task 14 browser run). */
+  overflow-wrap: anywhere;
 }
 main {
   padding: var(--a11y-space-4);
@@ -46,6 +49,7 @@ button {
   background: var(--a11y-color-accent);
   color: var(--a11y-color-on-accent);
   cursor: pointer;
+  max-width: 100%;
 }
 button[aria-disabled="true"] {
   background: var(--a11y-color-disabled-bg);
@@ -133,6 +137,8 @@ button[aria-disabled="true"] {
   border: 0;
   margin: 0;
   padding: 0;
+  /* Fieldsets default to min-content width, which overflows a narrow (zoomed) panel. */
+  min-inline-size: 0;
 }
 .recovery legend {
   padding: 0;
@@ -230,4 +236,13 @@ mark {
 .document-entries .controls,
 .bookmarks .controls {
   margin: var(--a11y-space-1) 0 0;
+}
+/* Very narrow panel (high zoom): keep more of the width for text. */
+@media (max-width: 20rem) {
+  main {
+    padding: var(--a11y-space-2);
+  }
+  button {
+    padding-inline: var(--a11y-space-2);
+  }
 }
