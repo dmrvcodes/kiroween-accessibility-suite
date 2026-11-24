@@ -9,6 +9,7 @@ import {
   parseReaderMessage,
   readerReadySchema,
   type MessageRejection,
+  type ReaderContent,
   type ReaderOpenMessage,
   type ReaderOpenReply,
 } from "../protocol/runtime-messages";
@@ -17,8 +18,11 @@ import {
 export const MAX_PENDING_OPEN_REQUESTS = 16;
 
 export interface OpenRequests {
-  /** Records a request for the tab the user invoked Reader on and returns the message to deliver. */
-  register(sourceTabId: number | null): ReaderOpenMessage;
+  /**
+   * Records a request for the tab the user invoked Reader on, with that tab's extraction outcome,
+   * and returns the message to deliver.
+   */
+  register(sourceTabId: number | null, content: ReaderContent): ReaderOpenMessage;
   /** Answers a `reader.ready` message. Each request is delivered at most once. */
   answer(raw: unknown): ReadyAnswer;
 }
@@ -32,12 +36,13 @@ export type ReadyAnswer =
 export function createOpenRequests(createId: () => string): OpenRequests {
   const pending = new Map<string, ReaderOpenMessage>();
   return {
-    register(sourceTabId) {
+    register(sourceTabId, content) {
       const message: ReaderOpenMessage = {
         type: "reader.open",
         protocolVersion: READER_PROTOCOL_VERSION,
         requestId: createId(),
         sourceTabId: sourceTabId !== null && Number.isInteger(sourceTabId) && sourceTabId >= 0 ? sourceTabId : null,
+        content,
       };
       pending.set(message.requestId, message);
       while (pending.size > MAX_PENDING_OPEN_REQUESTS) {

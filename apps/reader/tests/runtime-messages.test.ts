@@ -7,10 +7,23 @@ import {
   readerReadySchema,
   type ReaderOpenReply,
 } from "../src/protocol/runtime-messages";
-import { openFailureText, OPEN_FAILURES, resolveOpenRequest } from "../src/reader/open-request";
+import { EXTRACTION_ERRORS } from "../src/extraction/contract";
+import { extractionFailureText, openFailureText, OPEN_FAILURES, resolveOpenRequest } from "../src/reader/open-request";
+import type { ReaderContent } from "../src/protocol/runtime-messages";
 
 const ID = "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5";
 const OTHER_ID = "0a1b2c3d-4e5f-4a6b-9c7d-8e9fa0b1c2d3";
+
+const NO_CONTENT: ReaderContent = { status: "failed", error: "no_readable_content" };
+const DOCUMENT = {
+  schemaVersion: 1,
+  id: "doc-1",
+  title: "Lesson",
+  createdAt: "2026-11-24T08:00:00.000Z",
+  updatedAt: "2026-11-24T08:00:00.000Z",
+  blocks: [{ id: "doc-1:1", kind: "heading", level: 1, text: "Lesson", source: { sourceUrl: "https://lesson.example/", sourceType: "web-page" } }],
+} as const;
+const READY: ReaderContent = { status: "ready", choices: [{ mode: "article", document: DOCUMENT }] };
 
 function counterIds(): () => string {
   let next = 0;
@@ -24,8 +37,8 @@ describe("Reader runtime message schemas", () => {
       value: { type: "reader.ready", protocolVersion: 1, requestId: ID },
     });
     const replies: ReaderOpenReply[] = [
-      { type: "reader.open", protocolVersion: 1, requestId: ID, sourceTabId: 42 },
-      { type: "reader.open", protocolVersion: 1, requestId: ID, sourceTabId: null },
+      { type: "reader.open", protocolVersion: 1, requestId: ID, sourceTabId: 42, content: READY },
+      { type: "reader.open", protocolVersion: 1, requestId: ID, sourceTabId: null, content: NO_CONTENT },
       { type: "reader.open-failed", protocolVersion: 1, requestId: ID, reason: "unknown_request" },
     ];
     for (const reply of replies) expect(parseReaderMessage(readerOpenReplySchema, reply)).toEqual({ ok: true, value: reply });
@@ -48,15 +61,32 @@ describe("Reader runtime message schemas", () => {
       expect(parseReaderMessage(readerReadySchema, raw)).toEqual({ ok: false, rejection: "invalid_message" });
     }
     expect(
-      parseReaderMessage(readerOpenReplySchema, { type: "reader.open", protocolVersion: 1, requestId: ID, sourceTabId: -1 }),
+      parseReaderMessage(readerOpenReplySchema, { type: "reader.open", protocolVersion: 1, requestId: ID, sourceTabId: -1, content: NO_CONTENT }),
     ).toEqual({ ok: false, rejection: "invalid_message" });
+  });
+
+  it("rejects open replies whose content is missing, empty, duplicated or carries HTML", () => {
+    const open = (content: unknown) => ({ type: "reader.open", protocolVersion: 1, requestId: ID, sourceTabId: 1, content });
+    const block = DOCUMENT.blocks[0];
+    for (const content of [
+      undefined,
+      { status: "failed", error: "teapot" },
+      { status: "ready", choices: [] },
+      { status: "ready", choices: [{ mode: "article", document: { ...DOCUMENT, blocks: [] } }] },
+      { status: "ready", choices: [{ mode: "article", document: DOCUMENT }, { mode: "article", document: DOCUMENT }] },
+      { status: "ready", choices: [{ mode: "article", document: { ...DOCUMENT, blocks: [{ ...block, html: "<img onerror=x>" }] } }] },
+      { status: "ready", choices: [{ mode: "article", document: { ...DOCUMENT, blocks: [{ ...block, links: [{ text: "x", href: "javascript:alert(1)" }] }] } }] },
+      { status: "ready", choices: [{ mode: "page", document: DOCUMENT }] },
+    ]) {
+      expect(parseReaderMessage(readerOpenReplySchema, open(content))).toEqual({ ok: false, rejection: "invalid_message" });
+    }
   });
 });
 
 describe("open requests", () => {
   it("delivers each registered request once, then answers unknown_request", () => {
     const requests = createOpenRequests(counterIds());
-    const message = requests.register(7);
+    const message = requests.register(7, NO_CONTENT);
     const ready = { type: "reader.ready", protocolVersion: 1, requestId: message.requestId };
     expect(requests.answer(ready)).toEqual({ kind: "reply", reply: message });
     expect(requests.answer(ready)).toEqual({
@@ -77,11 +107,11 @@ describe("open requests", () => {
 
   it("stores a missing or invalid tab ID as null and every reply validates", () => {
     const requests = createOpenRequests(counterIds());
-    expect(requests.register(null).sourceTabId).toBeNull();
-    expect(requests.register(-1).sourceTabId).toBeNull();
+    expect(requests.register(null, NO_CONTENT).sourceTabId).toBeNull();
+    expect(requests.register(-1, NO_CONTENT).sourceTabId).toBeNull();
     fc.assert(
       fc.property(fc.option(fc.integer({ min: -5, max: 2 ** 31 }), { nil: null }), (tabId) => {
-        const message = requests.register(tabId);
+        const message = requests.register(tabId, READY);
         expect(readerOpenReplySchema.safeParse(message).success).toBe(true);
       }),
     );
@@ -89,7 +119,7 @@ describe("open requests", () => {
 
   it("keeps at most the newest MAX_PENDING_OPEN_REQUESTS requests", () => {
     const requests = createOpenRequests(counterIds());
-    const messages = Array.from({ length: MAX_PENDING_OPEN_REQUESTS + 1 }, (_, index) => requests.register(index));
+    const messages = Array.from({ length: MAX_PENDING_OPEN_REQUESTS + 1 }, (_, index) => requests.register(index, NO_CONTENT));
     const answer = (requestId: string) => requests.answer({ type: "reader.ready", protocolVersion: 1, requestId });
     expect(answer(messages[0]!.requestId)).toMatchObject({ reply: { type: "reader.open-failed" } });
     expect(answer(messages[MAX_PENDING_OPEN_REQUESTS]!.requestId)).toEqual({
@@ -102,12 +132,12 @@ describe("open requests", () => {
 describe("resolveOpenRequest", () => {
   it("completes the handshake with the background's open requests", async () => {
     const requests = createOpenRequests(() => ID);
-    requests.register(42);
+    requests.register(42, READY);
     const state = await resolveOpenRequest(`?request=${ID}`, (message) => {
       const answer = requests.answer(message);
       return Promise.resolve(answer.kind === "reply" ? answer.reply : undefined);
     });
-    expect(state).toEqual({ status: "opened", sourceTabId: 42 });
+    expect(state).toEqual({ status: "opened", sourceTabId: 42, content: READY });
   });
 
   it("treats a missing or malformed request parameter as a direct open without messaging", async () => {
@@ -130,12 +160,12 @@ describe("resolveOpenRequest", () => {
     ).toEqual({ status: "failed", failure: "unknown_request" });
     expect(
       await resolveOpenRequest(search, () =>
-        Promise.resolve({ type: "reader.open", protocolVersion: 2, requestId: ID, sourceTabId: 1 }),
+        Promise.resolve({ type: "reader.open", protocolVersion: 2, requestId: ID, sourceTabId: 1, content: NO_CONTENT }),
       ),
     ).toEqual({ status: "failed", failure: "unsupported_version" });
     expect(
       await resolveOpenRequest(search, () =>
-        Promise.resolve({ type: "reader.open", protocolVersion: 1, requestId: OTHER_ID, sourceTabId: 1 }),
+        Promise.resolve({ type: "reader.open", protocolVersion: 1, requestId: OTHER_ID, sourceTabId: 1, content: NO_CONTENT }),
       ),
     ).toEqual({ status: "failed", failure: "invalid_response" });
     expect(await resolveOpenRequest(search, () => Promise.resolve({ type: "reader.open" }))).toEqual({
@@ -146,5 +176,6 @@ describe("resolveOpenRequest", () => {
 
   it("has guidance text for every failure", () => {
     for (const failure of OPEN_FAILURES) expect(openFailureText(failure)).toMatch(/\.$/);
+    for (const error of EXTRACTION_ERRORS) expect(extractionFailureText(error)).toMatch(/toolbar button again\.$/);
   });
 });

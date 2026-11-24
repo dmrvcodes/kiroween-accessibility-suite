@@ -9,11 +9,15 @@
  *    `reader.open-failed` when it does not hold that request (already used, evicted or lost in a
  *    service-worker restart).
  *
- * Only the request ID travels in the URL. Task 3 will add the extracted document to the
- * `reader.open` reply, which is why the payload goes through messaging and not the URL.
- * Both sides validate every message with these schemas; unknown fields are rejected.
+ * Only the request ID travels in the URL. Since Task 3 the `reader.open` reply carries the
+ * extraction outcome (`content`): one or two validated documents to choose from (selection and
+ * article), or a typed extraction error. Documents are plain text blocks; no HTML is sent.
+ * Both sides validate every message with these schemas; unknown fields are rejected. The
+ * protocol version stays 1 because no earlier build was released.
  */
 import { z } from "zod";
+import { copyDocument, documentSchema, type AccessibleDocument } from "@accessibility/core";
+import { EXTRACTION_ERRORS, EXTRACTION_MODES, type ExtractionError, type ExtractionMode } from "../extraction/contract";
 
 export const READER_PROTOCOL_VERSION = 1 as const;
 
@@ -29,11 +33,42 @@ export const readerReadySchema = z.strictObject({
 });
 export type ReaderReadyMessage = z.infer<typeof readerReadySchema>;
 
+export interface DocumentChoice {
+  readonly mode: ExtractionMode;
+  readonly document: AccessibleDocument;
+}
+
+/** What the toolbar click produced: documents to choose from, or a typed extraction failure. */
+export type ReaderContent =
+  | { readonly status: "ready"; readonly choices: readonly DocumentChoice[] }
+  | { readonly status: "failed"; readonly error: ExtractionError };
+
+const documentChoiceSchema = z.strictObject({
+  mode: z.enum(EXTRACTION_MODES),
+  // Core's schema validates the document; copyDocument rebuilds it from allowlisted fields.
+  document: documentSchema
+    .refine((document) => document.blocks.length > 0, "A document must not be empty")
+    .transform((document): AccessibleDocument => copyDocument(document)),
+});
+
+export const readerContentSchema: z.ZodType<ReaderContent> = z.discriminatedUnion("status", [
+  z.strictObject({
+    status: z.literal("ready"),
+    choices: z
+      .array(documentChoiceSchema)
+      .min(1)
+      .max(EXTRACTION_MODES.length)
+      .refine((choices) => new Set(choices.map((choice) => choice.mode)).size === choices.length, "Duplicate mode"),
+  }),
+  z.strictObject({ status: z.literal("failed"), error: z.enum(EXTRACTION_ERRORS) }),
+]);
+
 export const readerOpenSchema = z.strictObject({
   type: z.literal("reader.open"),
   protocolVersion: protocolVersionSchema,
   requestId: requestIdSchema,
   sourceTabId: sourceTabIdSchema,
+  content: readerContentSchema,
 });
 export type ReaderOpenMessage = z.infer<typeof readerOpenSchema>;
 

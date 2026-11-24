@@ -34,3 +34,57 @@ h1:focus {
 p {
   margin: 0 0 var(--a11y-space-2);
 }
+
+/* Task 3 minimal document view and selection choice; Task 4 replaces it with the reading surface. */
+.reader-document h2,
+.reader-document h3,
+.reader-document h4,
+.reader-document h5,
+.reader-document h6 {
+  margin: var(--a11y-space-3) 0 var(--a11y-space-2);
+  overflow-wrap: anywhere;
+}
+
+.reader-document blockquote {
+  margin: 0 0 var(--a11y-space-2);
+  padding-inline-start: var(--a11y-space-3);
+  border-inline-start: 0.25rem solid currentColor;
+}
+
+.reader-document p,
+.reader-document li {
+  overflow-wrap: anywhere;
+}
+
+.reader-links {
+  font-size: 0.9em;
+}
+
+.reader-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--a11y-space-2);
+}
+
+.reader-choices button {
+  font: inherit;
+  padding: var(--a11y-space-2) var(--a11y-space-3);
+}
+
+.reader-choices button:focus-visible,
+.reader-document a:focus-visible {
+  outline: var(--a11y-focus-width, 3px) solid var(--a11y-color-focus);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
