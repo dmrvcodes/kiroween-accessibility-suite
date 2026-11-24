@@ -9,6 +9,7 @@ Implementation is driven by `.kiro/specs/captions/`. Audio capture must begin fr
 - Captures the selected tab's audio and keeps it audible.
 - Streams in-memory PCM16 mono frames to the **speech gateway** (`apps/speech-gateway`) running locally with its **deterministic fake provider**, which returns scripted sample captions. There is no speech recognition, no real provider and no transcript persistence yet.
 - **Caption access (Task 6).** The user enters an invited access code once in the side panel. The service worker exchanges it at the gateway (`POST /v1/session-credentials`), validates the reply with Zod, and keeps only the short-lived credential and its expiry in `chrome.storage.session`. The access code is not stored anywhere. Start is refused (`credential_required`) until a credential exists; when it expires or the gateway rejects it, the panel asks for the code again. Gateway refusals (`unauthorized`, `quota_exhausted`, `concurrency_limit`, `server_busy`) are shown as distinct, actionable messages.
+- **Side panel (Task 9).** Text status for every session phase, provisional text marked by a visible label, italics and a dashed rule (not announced by default; an opt-in "Announce provisional captions" mode reads it politely at most every 2 s), finals and gaps in a `role="log"`. **Recover missed moment** freezes the finalized captions and gaps of the 45 seconds before activation, counts newer finalized captions and returns only through **Return to live captions**. **Caption display** sets text size, a named colour pair (each ≥ 4.5:1), reduced motion and the announcement mode; these are kept in `chrome.storage.local`. The browser, not the extension, decides whether the side panel opens on the left or right.
 - Audio is never written to disk or logged.
 - The gateway WebSocket contract is shared with the gateway through `@accessibility/core/speech-protocol`.
 
@@ -20,7 +21,7 @@ Implementation is driven by `.kiro/specs/captions/`. Audio capture must begin fr
 | `tabCapture` | Gets a media stream ID for the selected tab's audio (`tabCapture.getMediaStreamId`). |
 | `offscreen`  | Creates the hidden document that owns the `MediaStream`, the `AudioContext` that keeps the tab audible, and the gateway WebSocket. |
 | `sidePanel`  | Shows the Captions interface. |
-| `storage`    | Keeps the short-lived stream credential in `storage.session` (held in memory and cleared when the browser quits; not readable by content scripts). The access code is never stored. |
+| `storage`    | Keeps the short-lived stream credential in `storage.session` (held in memory and cleared when the browser quits; not readable by content scripts). The access code is never stored. Caption display preferences (size, colours, reduced motion, announcement mode; no transcript text) are kept in `storage.local` so they survive a browser restart. |
 | Host permission `http://127.0.0.1:8787/*` | Lets the service worker POST the access-code exchange to the configured gateway without CORS. It is derived from `GATEWAY_BASE_URL` in `src/config.ts`, the only gateway setting; the WebSocket stream does not need it. Change the base URL and rebuild to use another gateway (a hosted gateway must use `https://`). |
 
 `scripting` is not requested yet; it will be added with the task that uses it.

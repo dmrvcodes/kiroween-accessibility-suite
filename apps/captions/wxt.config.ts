@@ -19,6 +19,7 @@ export default defineConfig({
     // - sidePanel:  show the captions UI (WXT also adds it for the sidepanel entrypoint).
     // - storage:    keep the short-lived stream credential in storage.session (in memory,
     //               cleared when the browser quits). The access code itself is never stored.
+    //               Caption display preferences in storage.local (no transcript text).
     permissions: ["activeTab", "tabCapture", "offscreen", "sidePanel", "storage"],
     // Only the configured gateway origin (src/config.ts), so the service worker can POST the
     // access-code exchange without CORS. The WebSocket stream does not need it.

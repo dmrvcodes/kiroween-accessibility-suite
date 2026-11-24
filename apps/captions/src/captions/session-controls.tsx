@@ -1,0 +1,94 @@
+/**
+ * Session section (C-1, C-6, C-11): textual status for every lifecycle phase, the consent
+ * checkbox, Start/Stop and failure or info notices.
+ *
+ * - Status: polite `role="status"`; failures: an always-mounted `role="alert"`.
+ * - Start/Stop use `aria-disabled` instead of `disabled`, so a focused button keeps focus when
+ *   the session state changes.
+ * - Consent is panel-local and must be confirmed again each time the panel opens (decision for
+ *   the Task 1 finding): capture and transmission start only after an explicit confirmation.
+ */
+import { CheckboxField, ErrorMessage, StatusMessage } from "@accessibility/ui";
+import { useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import type { SessionState } from "../session/session-state";
+import { canStart, statusText, stoppableSessionId, terminalNotice } from "./session-view";
+
+export interface SessionControlsProps {
+  readonly state: SessionState | null;
+  readonly accessReady: boolean;
+  /** Called instead of starting when access is missing; the caller moves focus to the access field. */
+  readonly onAccessMissing: () => void;
+  readonly onStart: () => Promise<void>;
+  readonly onStop: (sessionId: string) => void;
+}
+
+export function SessionControls({ state, accessReady, onAccessMissing, onStart, onStop }: SessionControlsProps): ReactElement {
+  const ids = useId();
+  const consentRef = useRef<HTMLInputElement>(null);
+  const [consented, setConsented] = useState(false);
+  const [consentError, setConsentError] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const startAllowed = state !== null && canStart(state);
+  const stopSessionId = state === null ? null : stoppableSessionId(state);
+  const notice = state?.phase === "stopped" || state?.phase === "failed" ? terminalNotice(state.reason) : null;
+  const errorText = localError ?? (notice?.severity === "error" ? notice.text : null);
+  const infoText = localError === null && notice?.severity === "info" ? notice.text : null;
+
+  const handleStart = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (!startAllowed) return;
+    if (!accessReady) {
+      onAccessMissing();
+      return;
+    }
+    if (!consented) {
+      setConsentError(true);
+      consentRef.current?.focus(); // user-initiated: move focus to the field that needs action
+      return;
+    }
+    setLocalError(null);
+    onStart().catch((error: unknown) => {
+      setLocalError(error instanceof Error ? error.message : "Captions could not start. Choose Start captions to try again.");
+    });
+  };
+
+  return (
+    <section aria-labelledby={`${ids}-session`}>
+      <h2 id={`${ids}-session`}>Session</h2>
+      <StatusMessage>
+        <strong>Status: </strong>
+        {state === null ? "Connecting to Captions." : statusText(state)}
+      </StatusMessage>
+      <form onSubmit={handleStart} noValidate>
+        <CheckboxField
+          ref={consentRef}
+          id={`${ids}-consent`}
+          label="I understand that this tab's audio will be sent to the caption gateway."
+          checked={consented}
+          error={consentError && !consented ? "Select the checkbox above to confirm, then choose Start captions." : null}
+          onChange={(event) => {
+            setConsented(event.currentTarget.checked);
+            if (event.currentTarget.checked) setConsentError(false);
+          }}
+        />
+        <div className="controls" role="group" aria-label="Capture controls">
+          <button type="submit" aria-disabled={!startAllowed}>
+            Start captions
+          </button>
+          <button
+            type="button"
+            aria-disabled={stopSessionId === null}
+            onClick={() => {
+              if (stopSessionId !== null) onStop(stopSessionId);
+            }}
+          >
+            Stop captions
+          </button>
+        </div>
+      </form>
+      <ErrorMessage message={errorText} />
+      {infoText === null ? null : <p className="info">{infoText}</p>}
+    </section>
+  );
+}

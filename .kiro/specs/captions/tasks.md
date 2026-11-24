@@ -56,7 +56,7 @@
   - Add property-based tests across reordered, duplicated and delayed events.
   - _Requirements: C-4, C-5, C-7_
 
-- [ ] 9. Build the accessible side panel
+- [x] 9. Build the accessible side panel
   - Implement disclosure, Start/Stop, textual session state and current captions.
   - Distinguish provisional and final text with semantic text and visual styling.
   - Add caption size, foreground, background and reduced-motion preferences.
@@ -474,3 +474,37 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - `pnpm build`: exit 0. `git diff --check`: exit 0.
 
 **Not verified:** the gap and capped-view rendering in a real side panel, screen-reader announcement of gap entries, and transcript size and memory over a 20-minute run (Task 14).
+
+### 2026-11-24 — Task 9 accessible side panel
+
+**Scope:** the side panel views for C-1, C-6, C-11 and C-13: disclosure, Start/Stop, textual status, current and final captions, caption display preferences, an opt-in provisional-announcement mode and missed-moment recovery. Not included: reconnect policy (Task 10), persistence/search/bookmarks (Task 11), source navigation (Task 12), export (Task 13). No browser or screen-reader run was performed.
+
+**Structure** (`apps/captions/src/captions/`): `captions-app.tsx` composes the disclosure, caption access, `session-controls.tsx` (status, consent, Start/Stop, alerts), `live-caption.tsx` (current provisional text and the opt-in announcer), `transcript-view.tsx` (finals and gaps in `role="log"`), `recovery-view.tsx` and `caption-preferences.tsx`. Pure modules: `recovery-window.ts`, `announcement-throttle.ts`, `contrast.ts`, `preferences-model.ts`; `preferences-store.ts` is the storage port; `use-throttled-announcement.ts` binds the throttle to React. Existing behaviour is kept: `aria-disabled` Start/Stop, access first then consent, polite status, always-mounted alert, provisional text outside live regions, "Gap:" labels, omitted-entry note.
+
+**Decisions**
+- **Initial focus:** on open the `h1` "Captions" (tabindex -1, `preventScroll`) receives focus, so the first Tab reaches the first control and a screen reader entering the panel hears the application name (Task 1 finding 2). Nothing else moves focus without a user action.
+- **Consent** stays panel-local and must be confirmed again whenever the panel opens (Task 1 finding 3): transmission requires an explicit confirmation each time, and the checkbox has no effect while a session is active.
+- **Recovery boundary:** the latest finalized capture end time (largest `endSeconds` of any caption or gap) at activation. The panel has no capture clock, and later audio is at most provisional, which recovery never shows. Window: closed interval `[boundary − 45 s, boundary]`; an entry is included when `start <= boundary && end >= boundary − 45`. The window is snapshotted once (`openRecovery`) and never recomputed, so its content cannot change or scroll.
+- **Newer count:** finalized captions whose IDs were not present at activation (so a delayed final landing inside the window is counted too); gaps are not counted. Shown as "N newer caption blocks are available." in a polite `role="status"`, first value immediately, then at most once per 5 s with the latest count.
+- **Recovery enablement:** "Recover missed moment" is enabled only in `streaming`/`reconnecting` with at least one finalized entry or gap; otherwise `aria-disabled` with a linked hint. While open it replaces the final-captions log (the current provisional caption stays visible above), and the button is not rendered.
+- **Recovery focus:** Recover moves focus to the recovery heading ("Missed moment: 0:21 to 1:06"); Return to live captions closes the view, shows the current log and restores focus to the Recover button (its trigger, per accessibility.md).
+- **Selection:** captions in the window are a native radio group; gaps are not selectable. The choice is held in panel state and reported through `onRecoverySelectionChange({sessionId, entryId, segmentId, range})`, and cleared (`null`) on Return. No export UI (Task 13).
+- **Time ranges:** each recovery entry shows `0:12–0:19` visibly and "0:12 to 0:19" to assistive technology (start floored, end ceiled, as in gap text).
+- **Provisional announcements:** off by default. With "Announce provisional captions" on, a visually hidden polite region receives provisional text at most every 2 s (`reduceAnnouncement`); pending text is dropped when a caption becomes final and the interval restarts, so the final, read by the log, is not followed at once by new provisional text.
+- **Colours:** six named pairs instead of free pickers, each with its measured ratio in the option label: black on white 21.0, white on black 21.0, yellow (#ffff00) on black 19.5, black on yellow 19.5, white on dark blue (#002a5c) 14.1, black on cream (#fbf3d5) 18.8 (rounded down). The schema rejects any pair under 4.5:1 (`contrastRatio`, WCAG 2.2 formula, tested). Caption surfaces use the pair's foreground for borders and the focus ring and set `color-scheme`/`accent-color`, so native radios stay visible on dark pairs. Provisional text uses the caption foreground (not a muted colour), distinguished by label, italics and dashed rule.
+- **Text size:** 100–250 % of the standard caption size (default 125 %), applied through `--caption-scale`. Colours through `--caption-fg`, `--caption-bg`, `--caption-scheme` on `<main>`.
+- **Reduced motion:** the panel has no animation. The toggle sets `data-reduce-motion="true"` (shared tokens then disable transitions and smooth scrolling); with it or the system `prefers-reduced-motion`, the scroll to the recovery heading is instant instead of smooth.
+- **Panel position: not applicable.** Chrome decides whether the side panel opens on the left or right (Settings › Appearance › Side panel) and offers no extension API for it, so the preferences section explains this instead of providing a control. The Edge equivalent was not checked.
+- **Persistence:** preferences in `chrome.storage.local` (`captions.preferences`) behind the `CaptionPreferencesStore` port; Zod-validated on read with per-field repair (an invalid field falls back to its default and the panel says so), validated again before save. Load/save failures are reported in text and through `reportError`; changes apply immediately and focus stays on the control. Task 11 may move them behind the same port.
+
+**Dependencies:** `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `jsdom` 31.0.1 and `axe-core` 4.14.1 were added as Captions dev dependencies at the versions already in the lockfile (packages/ui). `pnpm add --offline` failed on missing registry metadata for the supply-chain check; an online `pnpm install` resolved them with no new package versions (12 lockfile lines, importer entries only). `fast-check` still comes from the root.
+
+**Tests** (Captions 16 files / 157 tests, was 12 / 128): `recovery-window.test.ts` (boundary from captions and gaps, inclusive edges, gap-before-caption order, no provisional text, newer count incl. a delayed final; properties: exact overlapping set in chronological order independent of input order with gaps included, and a frozen window that later entries never enter with each later caption counted once), `announcement-throttle.test.ts` (immediate first, trailing latest, supersede drops pending, interval after final, no repeats; property: at most one announcement per interval and nothing superseded announced), `caption-preferences.test.ts` (WCAG reference ratios, invalid hex, every pair ≥ 4.5:1, schema defaults, per-field repair, CSS variables, store round trip, repaired flag, invalid save refused), `captions-app.test.tsx` (jsdom: axe on stopped, active and recovery-open views with `color-contrast` disabled because jsdom has no layout; initial heading focus; access → consent → Start; reconnecting/failed text; provisional text outside live regions and no announcer by default; opt-in polite announcer; preference change keeps focus and updates CSS variables and `data-reduce-motion`; recovery frozen while a new final and provisional text arrive, focus kept on the heading, count after 5 s, selection callback, Return restores focus to the trigger and clears selection; disabled Recover does nothing). Neither property test is flagged as a PBT task in the spec tooling, so no PBT status was recorded.
+
+**Automated evidence (2026-11-24, repository root)**
+- `pnpm typecheck`: exit 0.
+- `pnpm test`: exit 0. Captions 16 / 157, Core 6 / 71, Speech gateway 4 / 102, Browser 4 / 39, UI 3 / 17.
+- `pnpm build`: exit 0; manifest permissions unchanged (`activeTab`, `tabCapture`, `offscreen`, `sidePanel`, `storage`).
+- `git diff --check`: exit 0.
+
+**Not verified:** any of this in a real Chrome/Edge side panel: initial focus behaviour after a toolbar click, keyboard-only flow, 200 %/400 % zoom with large caption sizes, real colour rendering and contrast of native radios on dark pairs, axe in a real browser, VoiceOver/NVDA announcement of status, log, the opt-in provisional announcer and the newer-count status; preference persistence across a browser restart; Edge's side-panel position setting.

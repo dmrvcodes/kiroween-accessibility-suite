@@ -1,70 +1,160 @@
 /**
- * Captions side panel (C-1, C-6, C-11 subset for task 1).
+ * Captions side panel (C-1, C-6, C-11, C-13). Composes the disclosure, caption access, session
+ * controls, live captions, missed-moment recovery and caption display preferences.
  *
- * Screen-reader behavior
- * - Session status: polite `role="status"` (shared `StatusMessage`).
- * - Failures: `role="alert"` container that is always in the DOM (shared `ErrorMessage`).
- * - Consent: shared `CheckboxField`, which links its error through `aria-describedby`.
- * - Caption access: shared `TextField` for the access code (error linked through
- *   `aria-describedby`) and a polite status for the exchange result. The code is cleared from
- *   the field once submitted and is never shown back.
- * - Final captions: `role="log"` (polite) announces each newly finalized segment once.
- * - Provisional captions: outside any live region (`aria-live="off"`), so revisions are not announced.
- * Focus is never moved by updates. Start/Stop use `aria-disabled` instead of `disabled`
- * so a focused button keeps focus when the session state changes.
+ * Focus decisions
+ * - On open, focus goes to the `h1` (tabindex -1, no scroll), so a screen reader that enters the
+ *   panel hears the application name and the next Tab reaches the first control. Nothing else
+ *   moves focus unless the user acts.
+ * - Start without access or consent moves focus to the field that needs action.
+ * - Recover missed moment moves focus to the recovery heading. Return to live captions closes
+ *   the view and restores focus to the Recover missed moment button (its trigger).
+ * - Caption updates and preference changes never move focus.
+ *
+ * Screen-reader behaviour
+ * - Status and the newer-caption count are polite `role="status"` regions; failures use an
+ *   always-mounted `role="alert"`.
+ * - Final captions and gaps are announced once through `role="log"`. Provisional text is not
+ *   announced unless the user turns on "Announce provisional captions".
  */
-import { CheckboxField, ErrorMessage, StatusMessage, TextField } from "@accessibility/ui";
-import { useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { StatusMessage, TextField } from "@accessibility/ui";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactElement } from "react";
 import type { AccessView } from "../access/access-state";
+import { reportError } from "../diagnostics";
 import type { SessionSnapshot } from "../protocol/runtime-messages";
 import { accessFieldError, accessStatusText, hasAccess } from "./access-view";
-import { canStart, statusText, stoppableSessionId, terminalNotice } from "./session-view";
+import { CaptionPreferencesPanel } from "./caption-preferences";
+import { LiveCaption } from "./live-caption";
+import { captionSurfaceStyle, DEFAULT_CAPTION_PREFERENCES, type CaptionPreferences } from "./preferences-model";
+import type { CaptionPreferencesStore } from "./preferences-store";
+import { RecoveryView, type RecoverySelection } from "./recovery-view";
+import { countNewerCaptions, openRecovery, type RecoverySnapshot } from "./recovery-window";
+import { SessionControls } from "./session-controls";
+import { TranscriptView } from "./transcript-view";
 
 export interface CaptionsAppProps {
   readonly snapshot: SessionSnapshot | null;
   readonly access: AccessView | null;
+  readonly preferencesStore: CaptionPreferencesStore;
   readonly onSubmitAccessCode: (accessCode: string) => void;
   readonly onStart: () => Promise<void>;
   readonly onStop: (sessionId: string) => void;
+  /** The finalized segment chosen in the recovery view (export resume target, Task 13); `null` when none. */
+  readonly onRecoverySelectionChange?: (selection: RecoverySelection | null) => void;
+  /** System `prefers-reduced-motion`; read from `matchMedia` when omitted. */
+  readonly systemReducedMotion?: boolean;
 }
 
 const formatTime = (epochMs: number): string =>
   new Date(epochMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-export function CaptionsApp({ snapshot, access, onSubmitAccessCode, onStart, onStop }: CaptionsAppProps): ReactElement {
+const PREFERENCES_LOAD_ERROR = "Saved caption display settings could not be read, so the defaults are shown.";
+const PREFERENCES_REPAIRED = "Some saved caption display settings were not valid and were reset to their defaults.";
+const PREFERENCES_SAVE_ERROR = "Caption display settings could not be saved. They apply until you close the panel.";
+
+export function CaptionsApp({
+  snapshot,
+  access,
+  preferencesStore,
+  onSubmitAccessCode,
+  onStart,
+  onStop,
+  onRecoverySelectionChange,
+  systemReducedMotion,
+}: CaptionsAppProps): ReactElement {
   const ids = useId();
-  const consentRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const accessCodeRef = useRef<HTMLInputElement>(null);
+  const recoverButtonRef = useRef<HTMLButtonElement>(null);
+  const recoveryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const pendingFocus = useRef<"recovery" | "recover-button" | null>(null);
+
   const [accessCode, setAccessCode] = useState("");
   const [accessPrompt, setAccessPrompt] = useState<string | null>(null);
+  const [preferences, setPreferences] = useState<CaptionPreferences>(DEFAULT_CAPTION_PREFERENCES);
+  const [preferencesError, setPreferencesError] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<RecoverySnapshot | null>(null);
+  const [selection, setSelection] = useState<RecoverySelection | null>(null);
+
   const now = Date.now();
   const accessReady = hasAccess(access, now);
   const exchanging = access?.status === "exchanging";
   const accessError = accessPrompt ?? accessFieldError(access);
-  const [consented, setConsented] = useState(false);
-  const [consentError, setConsentError] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
-
   const state = snapshot?.state ?? null;
-  const startAllowed = state !== null && canStart(state);
-  const stopSessionId = state === null ? null : stoppableSessionId(state);
-  const notice =
-    state?.phase === "stopped" || state?.phase === "failed"
-      ? terminalNotice(state.reason)
-      : null;
-  const errorText = localError ?? (notice?.severity === "error" ? notice.text : null);
-  const infoText = localError === null && notice?.severity === "info" ? notice.text : null;
-  const entries = snapshot?.transcript.entries ?? [];
-  const omittedEntryCount = snapshot?.transcript.omittedEntryCount ?? 0;
-  const interim = snapshot?.transcript.interim ?? [];
+  const transcript = snapshot?.transcript ?? null;
+  const entries = transcript?.entries ?? [];
+  const finalizedCount = (transcript?.omittedEntryCount ?? 0) + entries.length;
+  const active = state?.phase === "streaming" || state?.phase === "reconnecting";
+  const recoverAllowed = active && entries.length > 0;
+  const reducedMotion = preferences.reduceMotion || (systemReducedMotion ?? prefersReducedMotion());
+
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    preferencesStore.load().then(
+      (read) => {
+        if (cancelled) return;
+        setPreferences(read.value);
+        setPreferencesError(read.repaired ? PREFERENCES_REPAIRED : null);
+      },
+      (error: unknown) => {
+        reportError("sidepanel", error);
+        if (!cancelled) setPreferencesError(PREFERENCES_LOAD_ERROR);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [preferencesStore]);
+
+  // Focus after the view change has rendered; only ever in response to the user's own action.
+  useLayoutEffect(() => {
+    if (pendingFocus.current === "recovery" && recovery !== null) {
+      const heading = recoveryHeadingRef.current;
+      heading?.focus({ preventScroll: true });
+      if (typeof heading?.scrollIntoView === "function") {
+        heading.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+      }
+      pendingFocus.current = null;
+    } else if (pendingFocus.current === "recover-button" && recovery === null) {
+      recoverButtonRef.current?.focus();
+      pendingFocus.current = null;
+    }
+  }, [recovery, reducedMotion]);
+
+  const updateSelection = useCallback(
+    (next: RecoverySelection | null) => {
+      setSelection(next);
+      onRecoverySelectionChange?.(next);
+    },
+    [onRecoverySelectionChange],
+  );
+
+  const changePreferences = (next: CaptionPreferences): void => {
+    setPreferences(next);
+    preferencesStore.save(next).then(
+      () => setPreferencesError(null),
+      (error: unknown) => {
+        reportError("sidepanel", error);
+        setPreferencesError(PREFERENCES_SAVE_ERROR);
+      },
+    );
+  };
+
+  const focusAccessField = (message: string): void => {
+    setAccessPrompt(message);
+    accessCodeRef.current?.focus(); // user-initiated: move focus to the field that needs action
+  };
 
   const handleAccessSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (exchanging) return;
     const code = accessCode.trim();
     if (code.length === 0) {
-      setAccessPrompt("Enter the access code from your invitation, then choose Unlock captions.");
-      accessCodeRef.current?.focus();
+      focusAccessField("Enter the access code from your invitation, then choose Unlock captions.");
       return;
     }
     setAccessPrompt(null);
@@ -76,55 +166,43 @@ export function CaptionsApp({ snapshot, access, onSubmitAccessCode, onStart, onS
     }
   };
 
-  const handleStart = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    if (!startAllowed) return;
-    if (!accessReady) {
-      setAccessPrompt("Enter your access code and choose Unlock captions before starting.");
-      accessCodeRef.current?.focus(); // user-initiated: move focus to the field that needs action
-      return;
-    }
-    if (!consented) {
-      setConsentError(true);
-      consentRef.current?.focus(); // user-initiated: move focus to the field that needs action
-      return;
-    }
-    setLocalError(null);
-    onStart().catch((error: unknown) => {
-      setLocalError(
-        error instanceof Error ? error.message : "Captions could not start. Choose Start captions to try again.",
-      );
-    });
+  const handleRecover = (): void => {
+    if (!recoverAllowed || transcript === null) return;
+    const opened = openRecovery(transcript);
+    if (opened === null) return;
+    pendingFocus.current = "recovery";
+    setRecovery(opened);
   };
 
-  const handleStop = (): void => {
-    if (stopSessionId !== null) onStop(stopSessionId);
+  const handleReturn = (): void => {
+    pendingFocus.current = "recover-button";
+    setRecovery(null);
+    updateSelection(null);
   };
 
+  const surfaceStyle = captionSurfaceStyle(preferences) as unknown as CSSProperties;
 
   return (
-    <main>
-      <h1>Captions</h1>
-
+    <main data-reduce-motion={preferences.reduceMotion ? "true" : "false"} style={surfaceStyle}>
+      <h1 ref={titleRef} tabIndex={-1}>
+        Captions
+      </h1>
       <section aria-labelledby={`${ids}-about`}>
         <h2 id={`${ids}-about`}>Before you start</h2>
-        <div>
-          <p>
-            When you choose <strong>Start captions</strong>, Captions captures the audio of the tab you are viewing and
-            sends it through the project gateway to the configured speech provider to create captions. You keep hearing
-            the tab while it is captured. Audio is not saved.
-          </p>
-          <p>
-            In this development build the gateway is a local test service on this computer (127.0.0.1). It does not
-            transcribe speech; it returns sample captions.
-          </p>
-          <p>
-            Capture continues until you choose <strong>Stop captions</strong> or close the tab. To caption a tab, click
-            the Captions button in the browser toolbar while viewing that tab, then start here.
-          </p>
-        </div>
+        <p>
+          When you choose <strong>Start captions</strong>, Captions captures the audio of the tab you are viewing and sends
+          it through the project gateway to the configured speech provider to create captions. You keep hearing the tab
+          while it is captured. Audio is not saved.
+        </p>
+        <p>
+          In this development build the gateway is a local test service on this computer (127.0.0.1). It does not
+          transcribe speech; it returns sample captions.
+        </p>
+        <p>
+          Capture continues until you choose <strong>Stop captions</strong> or close the tab. To caption a tab, click the
+          Captions button in the browser toolbar while viewing that tab, then start here.
+        </p>
       </section>
-
       <section aria-labelledby={`${ids}-access`}>
         <h2 id={`${ids}-access`}>Caption access</h2>
         <StatusMessage>{accessStatusText(access, now, formatTime)}</StatusMessage>
@@ -151,82 +229,56 @@ export function CaptionsApp({ snapshot, access, onSubmitAccessCode, onStart, onS
           </form>
         )}
       </section>
-
-      <section aria-labelledby={`${ids}-session`}>
-        <h2 id={`${ids}-session`}>Session</h2>
-        <StatusMessage>
-          <strong>Status: </strong>
-          {state === null ? "Connecting to Captions." : statusText(state)}
-        </StatusMessage>
-
-        <form onSubmit={handleStart} noValidate>
-          <CheckboxField
-            ref={consentRef}
-            id={`${ids}-consent`}
-            label="I understand that this tab's audio will be sent to the caption gateway."
-            checked={consented}
-            error={consentError && !consented ? "Select the checkbox above to confirm, then choose Start captions." : null}
-            onChange={(event) => {
-              setConsented(event.currentTarget.checked);
-              if (event.currentTarget.checked) setConsentError(false);
-            }}
-          />
-
-          <div className="controls" role="group" aria-label="Capture controls">
-            <button type="submit" aria-disabled={!startAllowed}>
-              Start captions
-            </button>
-            <button type="button" aria-disabled={stopSessionId === null} onClick={handleStop}>
-              Stop captions
-            </button>
-          </div>
-        </form>
-
-        <ErrorMessage message={errorText} />
-        {infoText === null ? null : <p className="info">{infoText}</p>}
-      </section>
-
+      <SessionControls
+        state={state}
+        accessReady={accessReady}
+        onAccessMissing={() => focusAccessField("Enter your access code and choose Unlock captions before starting.")}
+        onStart={onStart}
+        onStop={onStop}
+      />
       <section aria-labelledby={`${ids}-captions`}>
-        <h2 id={`${ids}-captions`}>Captions</h2>
-
-        <h3 id={`${ids}-final`}>Final captions</h3>
-        {entries.length === 0 ? <p className="empty">No final captions yet.</p> : null}
-        {omittedEntryCount === 0 ? null : (
-          <p className="info">
-            {omittedEntryCount === 1
-              ? "1 earlier entry is not shown here."
-              : `${omittedEntryCount} earlier entries are not shown here.`}
-          </p>
-        )}
-        <div role="log" aria-labelledby={`${ids}-final`} aria-relevant="additions">
-          <ol className="finals">
-            {entries.map((entry) =>
-              entry.kind === "caption" ? (
-                <li key={entry.id}>{entry.text}</li>
-              ) : (
-                <li key={entry.id} className="gap">
-                  <strong>Gap: </strong>
-                  {entry.text}.
-                </li>
-              ),
-            )}
-          </ol>
-        </div>
-
-        <h3 id={`${ids}-interim`}>Provisional caption</h3>
-        <div aria-live="off" className="interim-region">
-          {interim.length === 0 ? (
-            <p className="empty">No provisional text.</p>
-          ) : (
-            interim.map((segment) => (
-              <p key={segment.segmentId} className="interim">
-                <span className="tag">Provisional: </span>
-                {segment.text}
+        <h2 id={`${ids}-captions`}>Live captions</h2>
+        <LiveCaption
+          interim={transcript?.interim ?? []}
+          finalizedCount={finalizedCount}
+          announce={preferences.announceProvisional}
+        />
+        {recovery === null ? (
+          <>
+            <div className="controls">
+              <button
+                ref={recoverButtonRef}
+                type="button"
+                aria-disabled={!recoverAllowed}
+                aria-describedby={recoverAllowed ? undefined : `${ids}-recover-hint`}
+                onClick={handleRecover}
+              >
+                Recover missed moment
+              </button>
+            </div>
+            {recoverAllowed ? null : (
+              <p id={`${ids}-recover-hint`} className="hint">
+                Available while captions are active and at least one caption is final.
               </p>
-            ))
-          )}
-        </div>
+            )}
+            <TranscriptView entries={entries} omittedEntryCount={transcript?.omittedEntryCount ?? 0} />
+          </>
+        ) : (
+          <RecoveryView
+            recovery={recovery}
+            newerCount={countNewerCaptions(recovery, entries)}
+            selectedEntryId={selection?.entryId ?? null}
+            onSelect={updateSelection}
+            onReturn={handleReturn}
+            headingRef={recoveryHeadingRef}
+          />
+        )}
       </section>
+      <CaptionPreferencesPanel preferences={preferences} onChange={changePreferences} error={preferencesError} />
     </main>
   );
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
