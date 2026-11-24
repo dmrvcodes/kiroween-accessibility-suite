@@ -11,3 +11,6 @@ test-results/
 !.env.example
 *.log
 .DS_Store
+
+# Local-only narrated demo media (macOS System Voice output must not be redistributed)
+apps/demo/public/media/*.local.webm

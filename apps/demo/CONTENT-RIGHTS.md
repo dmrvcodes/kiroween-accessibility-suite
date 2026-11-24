@@ -1,0 +1,20 @@
+# Demo content rights
+
+## `public/media/lesson.webm` (committed)
+
+- **Author:** the Kiroween Accessibility Suite project. Licence: MIT, the repository's [LICENSE](../../LICENSE).
+- **How it was made:** `sh scripts/generate-media.sh` (FFmpeg 9.0.2, libvpx-vp9, libopus). FFmpeg synthesizes every frame and audio sample from its built-in `testsrc2` test pattern and an `aevalsrc` formula written in that script. FFmpeg's licence covers the FFmpeg program and not the media it generates.
+- **What it contains:** 90 seconds of a 640×360 test pattern showing a running time counter, at 5 frames per second, and a mono 220 Hz tone that is on for 2.5 s and off for 1.5 s in every 4 s. It contains no speech, recording, voice, photograph, font rendering, music or third-party clip.
+- **Determinism:** the script uses bit-exact flags and strips metadata. Two runs on the same FFmpeg build produced the same file (SHA-1 `8776e3a8e5d66e7bc22d998c61773ccc19f50894`, 1,041,612 bytes). Another FFmpeg version may produce different bytes from the same parameters.
+
+## `public/media/lesson-narrated.local.webm` (local only, never committed)
+
+`sh scripts/generate-media.sh --local-narration` also speaks a short narration, written by the project and included in the script, with the macOS `say` command (voice "Samantha"). The file is for testing a real speech provider on the computer that made it, and the demo page uses it only with `?narration=local`.
+
+**Rights uncertainty:** as quoted in a [public discussion of the macOS software licence](https://apple.stackexchange.com/questions/375093/is-speech-synthesis-protected-by-copyright-or-patent-law-what-does-mac-os-licen), System Voices may be used for personal, non-commercial content, and publishing or redistributing them in a public-sharing context is not permitted. The project has not had this reviewed. To be safe, the narrated file is git-ignored and must not be committed, hosted, put in a Devpost video or submitted. The project has not verified that Apple's current licence text says exactly this.
+
+**Open item for judging (Captions Task 15):** a real speech provider needs spoken audio. Before submission, a team member should record the narration in their own voice and release it under MIT or CC0, or the judged path must use the fake provider. Until then, the committed media gives captions only with the fake provider.
+
+## Article text
+
+The text on the demo page was written by the project and is under the repository's MIT licence.
