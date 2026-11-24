@@ -15,7 +15,7 @@ import type { ReaderPageState } from "../src/reader/open-request";
 import { MAIN_CONTENT_ID, ReaderApp } from "../src/reader/reader-app";
 import { contentWidthRange, LAYOUT_STORAGE_KEY, validateContentWidth, type ReaderPreferenceStore } from "../src/reader/reader-preferences";
 import { LOAD_FAILED_MESSAGE } from "../src/reader/use-reader-preferences";
-import { resetReaderStorage, testPreferenceStore } from "./support/preference-store";
+import { resetReaderStorage, testLibrary, testPreferenceStore } from "./support/preference-store";
 
 beforeEach(() => {
   document.documentElement.lang = "en";
@@ -61,7 +61,7 @@ function openedWith(document: AccessibleDocument): ReaderPageState {
 }
 
 function renderReader(state: ReaderPageState, store: ReaderPreferenceStore = testPreferenceStore()) {
-  return render(<ReaderApp state={state} preferenceStore={store} />);
+  return render(<ReaderApp state={state} preferenceStore={store} library={testLibrary()} />);
 }
 
 // jsdom replaces the global URL class, which node:fs rejects, so pass a path string.

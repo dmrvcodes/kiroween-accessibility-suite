@@ -300,3 +300,75 @@ mark {
   white-space: nowrap;
   border: 0;
 }
+
+/* Saved documents and bookmarks (Task 7). */
+.reader-actions,
+.reader-library__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-2);
+  margin-block: var(--a11y-space-3);
+}
+.reader-actions__note,
+.reader-library__question,
+.reader-bookmarks__reason {
+  margin: 0;
+}
+.reader-library__question {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+.reader-actions button,
+.reader-library button {
+  font: inherit;
+  min-height: var(--a11y-target-size);
+  padding: var(--a11y-space-2) var(--a11y-space-3);
+}
+.reader-actions button[aria-disabled="true"] {
+  background: var(--a11y-color-disabled-bg);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.reader-library {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reader-library__item {
+  padding-block: var(--a11y-space-3);
+  border-block-end: 0.0625em solid currentColor;
+}
+.reader-library__title {
+  font-size: 1.25em;
+  line-height: 1.3;
+  margin: 0 0 var(--a11y-space-1);
+}
+.reader-library__meta {
+  margin: 0;
+}
+.reader-bookmarks form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--a11y-space-2);
+}
+.reader-bookmarks form > .a11y-field {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+.reader-bookmarks input {
+  font: inherit;
+  max-width: 100%;
+}
+.reader-bookmarks h2:focus {
+  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
+  outline-offset: var(--a11y-focus-offset);
+}
+.reader-bookmarks__list {
+  margin: var(--a11y-space-2) 0 0;
+  padding-inline-start: 1.5em;
+}
+.reader-bookmarks__list li {
+  margin-block: var(--a11y-space-1);
+}

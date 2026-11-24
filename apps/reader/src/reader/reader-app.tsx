@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import type { AccessibleDocument, BlockSearchHit, SearchRange } from "@accessibility/core";
+import { BOOKMARK_LABEL_MAX_LENGTH, resolveBookmark, type AccessibleDocument, type BlockSearchHit, type Bookmark, type SearchRange } from "@accessibility/core";
 import { ErrorMessage, StatusMessage } from "@accessibility/ui";
 import type { ExtractionMode } from "../extraction/contract";
 import type { DocumentChoice } from "../protocol/runtime-messages";
+import { libraryFailureText, type LibraryFailure, type ReaderLibrary, type SavedDocumentSummary } from "../storage/reader-library";
 import { blockElementId, revealBlock } from "./block-dom";
 import { BlockNavigation } from "./block-navigation";
+import { BOOKMARK_UNAVAILABLE_MESSAGE, BookmarksPanel, bookmarkName, type CreateBookmarkOutcome } from "./bookmarks-panel";
 import { DocumentSearch, searchSummary, type SubmittedSearch } from "./document-search";
-import { extractionFailureText, openFailureText, type ReaderPageState } from "./open-request";
+import { LibraryView } from "./library-view";
+import { extractionFailureText, openFailureText, readerSearch, type ReaderPageState } from "./open-request";
 import { PreferencesPanel } from "./preferences-panel";
 import type { SpeechSynthesisPort } from "../speech/speech-port";
 import { SpeechControls, speechFailureText } from "./speech-controls";
@@ -21,6 +24,14 @@ import { useReaderPreferences } from "./use-reader-preferences";
 export const PLACEHOLDER_DOCUMENT_TITLE = "No document yet";
 export const CHOICE_TITLE = "Choose what to read";
 export const EXTRACTION_FAILED_TITLE = "Could not open the page";
+export const LIBRARY_TITLE = "Saved documents";
+export const SAVED_LOADING_TITLE = "Opening saved document";
+export const SAVED_MISSING_TITLE = "Saved document not found";
+export const SAVED_MISSING_MESSAGE =
+  "Reader has no saved document at this address. It may have been deleted. Choose Saved documents to see what is saved, or open the lesson again with the Reader toolbar button.";
+export const DOCUMENT_GONE_MESSAGE = "This document is no longer saved in Reader. The list has been refreshed.";
+export const ALREADY_SAVED_MESSAGE = "This document is already saved in Reader.";
+export const DIRECT_STATUS = "Reader was opened directly. Use the Reader toolbar button on a lesson page to start.";
 
 export function pageTitle(documentTitle: string): string {
   return `${documentTitle} – Reader`;
@@ -29,39 +40,65 @@ export function pageTitle(documentTitle: string): string {
 export interface ReaderAppProps {
   readonly state: ReaderPageState;
   readonly preferenceStore: ReaderPreferenceStore;
+  /** Saved documents and bookmarks in Reader's IndexedDB database. */
+  readonly library: ReaderLibrary;
   /** Browser speech engine; `null` or omitted when speech synthesis is unavailable. */
   readonly speechPort?: SpeechSynthesisPort | null;
 }
 
 export const MAIN_CONTENT_ID = "reader-main";
 
+/** Where an open document came from: an extraction mode, or Reader's saved documents. */
+type Origin = ExtractionMode | "saved";
+
+interface OpenDocument {
+  readonly document: AccessibleDocument;
+  readonly origin: Origin;
+}
+
 type View =
   | { readonly kind: "placeholder"; readonly status: string; readonly error: string | null }
   | { readonly kind: "extraction-failed"; readonly error: string }
   | { readonly kind: "choose"; readonly choices: readonly DocumentChoice[] }
-  | { readonly kind: "document"; readonly choice: DocumentChoice };
+  | { readonly kind: "document"; readonly open: OpenDocument }
+  | { readonly kind: "library"; readonly direct: boolean }
+  | { readonly kind: "saved-loading" }
+  | { readonly kind: "saved-missing"; readonly error: string };
 
-function placeholderStatus(state: ReaderPageState): string {
+/** What the user navigated to inside this page; `initial` follows the page state. */
+type Screen = { readonly kind: "initial" } | { readonly kind: "library" } | { readonly kind: "document"; readonly open: OpenDocument };
+
+type SavedLoad =
+  | { readonly documentId: string; readonly status: "ready"; readonly document: AccessibleDocument }
+  | { readonly documentId: string; readonly status: "missing" }
+  | { readonly documentId: string; readonly status: "failed"; readonly failure: LibraryFailure };
+
+type LibraryList = { readonly status: "loading" } | { readonly status: "ready"; readonly documents: readonly SavedDocumentSummary[] } | { readonly status: "failed" };
+
+type BookmarkList = { readonly documentId: string; readonly bookmarks: readonly Bookmark[] | null };
+
+function initialView(state: ReaderPageState, chosen: ExtractionMode | null, savedLoad: SavedLoad | null): View {
   switch (state.status) {
     case "loading":
-      return "Opening Reader…";
-    case "direct":
-      return "Reader was opened directly. Use the Reader toolbar button on a lesson page to start.";
-    case "opened":
+      return { kind: "placeholder", status: "Opening Reader…", error: null };
     case "failed":
-      return "";
+      return { kind: "placeholder", status: "", error: openFailureText(state.failure) };
+    case "direct":
+      return { kind: "library", direct: true };
+    case "saved": {
+      if (savedLoad === null || savedLoad.documentId !== state.documentId) return { kind: "saved-loading" };
+      if (savedLoad.status === "ready") return { kind: "document", open: { document: savedLoad.document, origin: "saved" } };
+      return { kind: "saved-missing", error: savedLoad.status === "missing" ? SAVED_MISSING_MESSAGE : libraryFailureText(savedLoad.failure) };
+    }
+    case "opened":
+      break;
   }
-}
-
-function toView(state: ReaderPageState, chosen: ExtractionMode | null): View {
-  if (state.status === "failed") return { kind: "placeholder", status: "", error: openFailureText(state.failure) };
-  if (state.status !== "opened") return { kind: "placeholder", status: placeholderStatus(state), error: null };
   const { content } = state;
   if (content.status === "failed") return { kind: "extraction-failed", error: extractionFailureText(content.error) };
   const picked = content.choices.find((choice) => choice.mode === chosen);
-  if (picked !== undefined) return { kind: "document", choice: picked };
+  if (picked !== undefined) return { kind: "document", open: { document: picked.document, origin: picked.mode } };
   const [only] = content.choices;
-  if (content.choices.length === 1 && only !== undefined) return { kind: "document", choice: only };
+  if (content.choices.length === 1 && only !== undefined) return { kind: "document", open: { document: only.document, origin: only.mode } };
   return { kind: "choose", choices: content.choices };
 }
 
@@ -74,32 +111,82 @@ function viewTitle(view: View): string {
     case "choose":
       return CHOICE_TITLE;
     case "document":
-      return view.choice.document.title;
+      return view.open.document.title;
+    case "library":
+      return LIBRARY_TITLE;
+    case "saved-loading":
+      return SAVED_LOADING_TITLE;
+    case "saved-missing":
+      return SAVED_MISSING_TITLE;
   }
 }
 
-function documentStatus(choice: DocumentChoice): string {
-  const count = choice.document.blocks.length;
-  const source = choice.mode === "selection" ? "your selection" : "the page's article";
-  return `Opened a document from ${source} with ${count} ${count === 1 ? "block" : "blocks"}.`;
+function blockCount(document: AccessibleDocument): string {
+  const count = document.blocks.length;
+  return `${count} ${count === 1 ? "block" : "blocks"}`;
 }
+
+function documentStatus({ document, origin }: OpenDocument): string {
+  if (origin === "saved") return `Opened a saved document with ${blockCount(document)}.`;
+  const source = origin === "selection" ? "your selection" : "the page's article";
+  return `Opened a document from ${source} with ${blockCount(document)}.`;
+}
+
+function baseStatus(view: View): string {
+  switch (view.kind) {
+    case "placeholder":
+      return view.status;
+    case "document":
+      return documentStatus(view.open);
+    case "choose":
+      return "Reader found your selection and the page's article.";
+    case "library":
+      return view.direct ? DIRECT_STATUS : "";
+    case "saved-loading":
+      return "Opening the saved document…";
+    case "extraction-failed":
+    case "saved-missing":
+      return "";
+  }
+}
+
 const ANNOUNCED_TEXT_LENGTH = 80;
+
 /** Short block context for announcements: the start of the block text. */
 function blockSummary(document: AccessibleDocument, blockId: string): string {
   const text = document.blocks.find((block) => block.id === blockId)?.text.trim() ?? "";
   return text.length > ANNOUNCED_TEXT_LENGTH ? `${text.slice(0, ANNOUNCED_TEXT_LENGTH).trimEnd()}…` : text;
 }
 
-export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderAppProps): ReactElement {
+/** Makes a reload of this tab reopen the saved document (`?document=<id>`) or the saved-documents list. */
+function replaceLocation(documentId: string | null): void {
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${readerSearch(documentId)}`);
+}
+
+export function ReaderApp({ state, preferenceStore, library, speechPort = null }: ReaderAppProps): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const [chosen, setChosen] = useState<ExtractionMode | null>(null);
+  const [screen, setScreen] = useState<Screen>({ kind: "initial" });
+  // The document that was open before the user went to the saved-documents list.
+  const [returnTo, setReturnTo] = useState<OpenDocument | null>(null);
+  const [savedLoad, setSavedLoad] = useState<SavedLoad | null>(null);
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [saving, setSaving] = useState(false);
+  const [libraryList, setLibraryList] = useState<LibraryList>({ status: "loading" });
+  const [libraryRevision, setLibraryRevision] = useState(0);
+  const [bookmarkList, setBookmarkList] = useState<BookmarkList | null>(null);
+  const [bookmarkRevision, setBookmarkRevision] = useState(0);
   const preferences = useReaderPreferences(preferenceStore);
-  const view = toView(state, chosen);
+
+  const view: View =
+    screen.kind === "initial" ? initialView(state, chosen, savedLoad) : screen.kind === "library" ? { kind: "library", direct: false } : { kind: "document", open: screen.open };
   const title = viewTitle(view);
-  const viewKey = view.kind === "document" ? `document:${view.choice.document.id}` : view.kind;
+  const viewKey = view.kind === "document" ? `document:${view.open.document.id}` : view.kind;
+  const doc = view.kind === "document" ? view.open.document : null;
+  const docSaved = doc !== null && savedIds.has(doc.id);
   // The document's own title heading block (if any) is the page h1, so it keeps its block ID.
-  const titleBlockId = view.kind === "document" ? documentOutline(view.choice.document).titleBlockId : null;
-  const doc = view.kind === "document" ? view.choice.document : null;
+  const titleBlockId = doc === null ? null : documentOutline(doc).titleBlockId;
+
   // Navigation state belongs to one document; a different document starts fresh.
   const [storedPosition, setPosition] = useState<ReadingPosition | null>(null);
   const position = doc === null ? null : storedPosition?.documentId === doc.id ? storedPosition : createReadingPosition(doc);
@@ -107,6 +194,68 @@ export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderA
   const search = doc !== null && storedSearch?.result.documentId === doc.id ? storedSearch : null;
   const [announcement, setAnnouncement] = useState<{ readonly viewKey: string; readonly text: string } | null>(null);
   const announce = (text: string): void => setAnnouncement({ viewKey, text });
+  // Library failures, shown in the alert region of the view they happened in.
+  const [libraryError, setLibraryError] = useState<{ readonly viewKey: string; readonly text: string } | null>(null);
+  const reportLibrary = (text: string | null): void => setLibraryError(text === null ? null : { viewKey, text });
+
+  // `?document=<id>`: load the saved document (reload or browser restart, R-7).
+  const savedDocumentId = state.status === "saved" ? state.documentId : null;
+  useEffect(() => {
+    if (savedDocumentId === null) return undefined;
+    let active = true;
+    void library.getDocument(savedDocumentId).then((result) => {
+      if (!active) return;
+      if (!result.ok) setSavedLoad({ documentId: savedDocumentId, status: "failed", failure: result.failure });
+      else if (result.value === undefined) setSavedLoad({ documentId: savedDocumentId, status: "missing" });
+      else {
+        const loaded = result.value;
+        setSavedIds((ids) => new Set(ids).add(loaded.id));
+        setSavedLoad({ documentId: savedDocumentId, status: "ready", document: loaded });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [library, savedDocumentId]);
+
+  const showingLibrary = view.kind === "library";
+  useEffect(() => {
+    if (!showingLibrary) return undefined;
+    let active = true;
+    void library.listDocuments().then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        setLibraryList({ status: "ready", documents: result.value });
+        setSavedIds((ids) => {
+          const next = new Set(ids);
+          for (const summary of result.value) next.add(summary.id);
+          return next;
+        });
+      } else {
+        setLibraryList({ status: "failed" });
+        setLibraryError({ viewKey: "library", text: libraryFailureText(result.failure) });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [library, showingLibrary, libraryRevision]);
+
+  const bookmarkDocumentId = docSaved ? doc.id : null;
+  useEffect(() => {
+    if (bookmarkDocumentId === null) return undefined;
+    let active = true;
+    void library.listBookmarks(bookmarkDocumentId).then((result) => {
+      if (!active) return;
+      setBookmarkList({ documentId: bookmarkDocumentId, bookmarks: result.ok ? result.value : null });
+      if (!result.ok) setLibraryError({ viewKey: `document:${bookmarkDocumentId}`, text: libraryFailureText(result.failure) });
+    });
+    return () => {
+      active = false;
+    };
+  }, [library, bookmarkDocumentId, bookmarkRevision]);
+  const bookmarks = bookmarkList !== null && bookmarkList.documentId === bookmarkDocumentId ? bookmarkList.bookmarks : [];
+
   // Speech moves the active block by itself: highlight and scroll to it, never move focus (R-5).
   const followSpeech = useCallback(
     (blockId: string): void => {
@@ -119,6 +268,7 @@ export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderA
   const speech = useSpeech({ port: speechPort, document: doc, preferences: preferences.preferences.speech, onBlock: followSpeech, announce });
   const tableOfContents = useMemo(() => (doc === null ? [] : buildTableOfContents(doc)), [doc]);
   const highlights = useMemo(() => new Map<string, readonly SearchRange[]>(search?.result.hits.map((hit) => [hit.blockId, hit.ranges]) ?? []), [search]);
+
   const moveTo = (current: ReadingPosition, next: ReadingPosition, focus: boolean, message: string): void => {
     if (next.activeBlockId === null) return;
     if (next !== current) setPosition(next);
@@ -141,6 +291,124 @@ export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderA
     if (next.activeBlockId !== null && index !== null) moveTo(position, next, false, `Block ${index + 1} of ${next.blockIds.length}: ${blockSummary(doc, next.activeBlockId)}`);
   };
 
+  // Documents (R-7). The open document object is never replaced on save, so speech, position and
+  // search continue, and a failed save leaves it open unchanged.
+  const saveDocument = async (): Promise<void> => {
+    if (doc === null) return;
+    if (docSaved) {
+      announce(ALREADY_SAVED_MESSAGE);
+      return;
+    }
+    if (saving) return;
+    setSaving(true);
+    const result = await library.saveDocument(doc);
+    setSaving(false);
+    if (!result.ok) {
+      reportLibrary(libraryFailureText(result.failure));
+      return;
+    }
+    setSavedIds((ids) => new Set(ids).add(doc.id));
+    reportLibrary(null);
+    replaceLocation(doc.id);
+    announce(`Saved “${doc.title}” in Reader. Reloading this tab or choosing Saved documents reopens it.`);
+  };
+
+  const showLibrary = (): void => {
+    if (view.kind === "document") setReturnTo(view.open);
+    setScreen({ kind: "library" });
+    setLibraryRevision((value) => value + 1);
+    replaceLocation(null);
+  };
+
+  const backToDocument = (): void => {
+    if (returnTo === null) return;
+    setScreen({ kind: "document", open: returnTo });
+    replaceLocation(savedIds.has(returnTo.document.id) ? returnTo.document.id : null);
+    setReturnTo(null);
+  };
+
+  const openSaved = async (documentId: string): Promise<void> => {
+    const result = await library.getDocument(documentId);
+    if (!result.ok) {
+      reportLibrary(libraryFailureText(result.failure));
+      return;
+    }
+    if (result.value === undefined) {
+      reportLibrary(DOCUMENT_GONE_MESSAGE);
+      setLibraryRevision((value) => value + 1);
+      return;
+    }
+    const opened = result.value;
+    setSavedIds((ids) => new Set(ids).add(opened.id));
+    setScreen({ kind: "document", open: { document: opened, origin: "saved" } });
+    setReturnTo(null);
+    replaceLocation(opened.id);
+  };
+
+  const deleteSaved = async (summary: SavedDocumentSummary): Promise<boolean> => {
+    const result = await library.deleteDocument(summary.id);
+    if (!result.ok) {
+      reportLibrary(libraryFailureText(result.failure));
+      return false;
+    }
+    // Bookmarks are removed with the document. A document still open in this tab stays in memory
+    // as unsaved, so it can be saved again (without its old bookmarks).
+    setSavedIds((ids) => {
+      const next = new Set(ids);
+      next.delete(summary.id);
+      return next;
+    });
+    reportLibrary(null);
+    setLibraryList((list) => (list.status === "ready" ? { status: "ready", documents: list.documents.filter((item) => item.id !== summary.id) } : list));
+    setLibraryRevision((value) => value + 1);
+    announce(`Deleted “${summary.title}” and its bookmarks.`);
+    return true;
+  };
+
+  // Bookmarks (R-7).
+  const createBookmark = async (label: string): Promise<CreateBookmarkOutcome> => {
+    const blockId = position?.activeBlockId ?? null;
+    if (doc === null || blockId === null) return { ok: false, labelError: null };
+    const result = await library.addBookmark(doc, blockId, label);
+    if (!result.ok) {
+      const { error } = result.failure;
+      if (error.kind === "ValidationError" && error.path[0] === "label") {
+        return { ok: false, labelError: `Use at most ${BOOKMARK_LABEL_MAX_LENGTH} characters for the label.` };
+      }
+      reportLibrary(libraryFailureText(result.failure));
+      return { ok: false, labelError: null };
+    }
+    reportLibrary(null);
+    setBookmarkRevision((value) => value + 1);
+    const index = doc.blocks.findIndex((block) => block.id === blockId);
+    announce(`Bookmarked block ${index + 1} of ${doc.blocks.length}: ${bookmarkName(doc, result.value)}`);
+    return { ok: true };
+  };
+
+  const openBookmark = (bookmark: Bookmark): void => {
+    if (doc === null || position === null) return;
+    if (!resolveBookmark(doc, bookmark).ok) {
+      reportLibrary(BOOKMARK_UNAVAILABLE_MESSAGE);
+      return;
+    }
+    reportLibrary(null);
+    moveTo(position, moveToBlock(position, bookmark.blockId), true, `Moved to bookmark: ${bookmarkName(doc, bookmark)}`);
+  };
+
+  const deleteBookmark = async (bookmark: Bookmark): Promise<boolean> => {
+    if (doc === null) return false;
+    const result = await library.deleteBookmark(bookmark.id);
+    if (!result.ok) {
+      reportLibrary(libraryFailureText(result.failure));
+      return false;
+    }
+    reportLibrary(null);
+    setBookmarkList((list) => (list === null || list.bookmarks === null ? list : { ...list, bookmarks: list.bookmarks.filter((item) => item.id !== bookmark.id) }));
+    setBookmarkRevision((value) => value + 1);
+    announce(`Deleted bookmark: ${bookmarkName(doc, bookmark)}`);
+    return true;
+  };
+
   useEffect(() => {
     document.title = pageTitle(title);
   }, [title]);
@@ -150,10 +418,11 @@ export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderA
     heading.current?.focus();
   }, [viewKey]);
 
-  const baseStatus = view.kind === "placeholder" ? view.status : view.kind === "document" ? documentStatus(view.choice) : view.kind === "choose" ? "Reader found your selection and the page's article." : "";
-  const status = announcement?.viewKey === viewKey ? announcement.text : baseStatus;
-  const viewError = view.kind === "placeholder" ? view.error : view.kind === "extraction-failed" ? view.error : null;
+  const status = announcement?.viewKey === viewKey ? announcement.text : baseStatus(view);
+  const viewError = view.kind === "placeholder" || view.kind === "extraction-failed" || view.kind === "saved-missing" ? view.error : null;
   const speechError = speech.snapshot.failure === null ? null : speechFailureText(speech.snapshot.failure);
+  const storageError = libraryError?.viewKey === viewKey ? libraryError.text : null;
+  const SAVED_NOTE_ID = "reader-saved-note";
 
   return (
     <div className="reader-page">
@@ -171,8 +440,38 @@ export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderA
           Reader: {title}
         </h1>
         <StatusMessage>{status}</StatusMessage>
-        {/* One alert region for view, speech and preference-storage failures, so each is announced once. */}
-        <ErrorMessage message={[viewError, speechError, preferences.storageMessage].filter((text) => text !== null).join(" ") || null} />
+        {/* One alert region for view, speech, storage and preference failures, so each is announced once. */}
+        <ErrorMessage message={[viewError, speechError, storageError, preferences.storageMessage].filter((text) => text !== null).join(" ") || null} />
+        <div className="reader-actions">
+          {doc !== null ? (
+            <>
+              <button
+                type="button"
+                aria-disabled={docSaved || saving ? "true" : undefined}
+                aria-describedby={docSaved ? SAVED_NOTE_ID : undefined}
+                onClick={() => void saveDocument()}
+              >
+                Save document
+              </button>
+              {docSaved ? (
+                <p id={SAVED_NOTE_ID} className="reader-actions__note">
+                  Saved in Reader.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          {view.kind === "library" ? (
+            returnTo === null ? null : (
+              <button type="button" onClick={backToDocument}>
+                Back to: {returnTo.document.title}
+              </button>
+            )
+          ) : (
+            <button type="button" onClick={showLibrary}>
+              Saved documents
+            </button>
+          )}
+        </div>
         <PreferencesPanel key={preferences.revision} state={preferences} />
       </header>
       {doc !== null && position !== null ? (
@@ -185,6 +484,17 @@ export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderA
             announce={announce}
           />
           <BlockNavigation position={position} onStep={step} onUnavailable={announce} />
+          <BookmarksPanel
+            key={`bookmarks:${doc.id}`}
+            document={doc}
+            saved={docSaved}
+            position={position}
+            bookmarks={bookmarks}
+            onCreate={createBookmark}
+            onOpen={openBookmark}
+            onDelete={deleteBookmark}
+            onUnavailable={announce}
+          />
           <DocumentSearch
             key={doc.id}
             document={doc}
@@ -199,12 +509,21 @@ export function ReaderApp({ state, preferenceStore, speechPort = null }: ReaderA
         </div>
       ) : null}
       <main id={MAIN_CONTENT_ID} tabIndex={-1} className="reader-main reader-column">
-        {view.kind === "placeholder" ? <p>Reader shows the lesson you open here as a focused, adjustable reading view.</p> : null}
+        {view.kind === "placeholder" || view.kind === "saved-loading" ? <p>Reader shows the lesson you open here as a focused, adjustable reading view.</p> : null}
         {view.kind === "choose" ? <ChoiceView choices={view.choices} onChoose={setChosen} /> : null}
+        {view.kind === "library" ? (
+          <LibraryView
+            documents={libraryList.status === "ready" ? libraryList.documents : null}
+            loading={libraryList.status === "loading"}
+            onOpen={(documentId) => void openSaved(documentId)}
+            onDelete={deleteSaved}
+            onListEmptied={() => heading.current?.focus()}
+          />
+        ) : null}
         {view.kind === "document" ? (
           <ReadingSurface
-            document={view.choice.document}
-            originLabel={view.choice.mode === "selection" ? "Your selection" : "Whole article"}
+            document={view.open.document}
+            originLabel={view.open.origin === "saved" ? undefined : view.open.origin === "selection" ? "Your selection" : "Whole article"}
             activeBlockId={position?.activeBlockId ?? null}
             highlights={highlights}
           />

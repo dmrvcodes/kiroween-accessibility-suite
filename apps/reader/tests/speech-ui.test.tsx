@@ -10,7 +10,7 @@ import { SPEECH_STORAGE_KEY } from "../src/reader/reader-preferences";
 import type { SpeechSynthesisPort } from "../src/speech/speech-port";
 import { voicePreferenceOf } from "../src/speech/voice-selection";
 import { FakeSpeechPort, LOCAL_EN, LOCAL_EN_GB, NETWORK_EN } from "./support/fake-speech";
-import { resetReaderStorage, testPreferenceStore } from "./support/preference-store";
+import { resetReaderStorage, testLibrary, testPreferenceStore } from "./support/preference-store";
 
 beforeEach(() => {
   document.documentElement.lang = "en";
@@ -47,8 +47,9 @@ const TRANSCRIPT = makeDocument("transcript", "Lecture transcript", [
 
 function ReaderApp({ document: doc, port }: { readonly document: AccessibleDocument; readonly port: SpeechSynthesisPort | null }) {
   const [store] = useState(testPreferenceStore);
+  const [library] = useState(() => testLibrary());
   const state: ReaderPageState = { status: "opened", sourceTabId: 1, content: { status: "ready", choices: [{ mode: "article", document: doc }] } };
-  return <ReaderAppWithStore state={state} preferenceStore={store} speechPort={port} />;
+  return <ReaderAppWithStore state={state} preferenceStore={store} library={library} speechPort={port} />;
 }
 
 const status = (): string => screen.getByRole("status").textContent ?? "";

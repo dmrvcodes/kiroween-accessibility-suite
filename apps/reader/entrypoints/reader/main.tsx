@@ -6,6 +6,7 @@ import { ReaderApp } from "../../src/reader/reader-app";
 import { createReaderPreferenceStore } from "../../src/reader/reader-preferences";
 import { resolveOpenRequest, type ReaderPageState } from "../../src/reader/open-request";
 import { createWebSpeechPort } from "../../src/speech/web-speech-adapter";
+import { createReaderLibrary } from "../../src/storage/reader-library";
 import "@accessibility/ui/tokens.css";
 import "@accessibility/ui/primitives.css";
 import "./style.css";
@@ -24,18 +25,26 @@ function Root(): ReactElement {
     };
   }, []);
 
-  return <ReaderApp state={state} preferenceStore={preferenceStore} speechPort={speechPort} />;
+  return <ReaderApp state={state} preferenceStore={preferenceStore} library={library} speechPort={speechPort} />;
 }
 
-// Reader's own IndexedDB database (`kiroween-reader`) holds the shared preference profile; the
-// Reader-only content width and speech settings live in this page's localStorage. Accessed lazily so a disabled
-// storage API becomes a reported load or save failure instead of a crash.
+// Reader's own IndexedDB database (`kiroween-reader`) holds saved documents, bookmarks and the
+// shared preference profile; the Reader-only content width and speech settings live in this
+// page's localStorage. Accessed lazily so a disabled storage API becomes a reported load or save
+// failure instead of a crash.
+const storage = createApplicationStorage(applicationDatabaseNames.reader);
 const preferenceStore = createReaderPreferenceStore({
-  preferences: createApplicationStorage(applicationDatabaseNames.reader).preferences,
+  preferences: storage.preferences,
   layout: {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
   },
+});
+
+const library = createReaderLibrary({
+  storage,
+  clock: { now: () => new Date() },
+  ids: { next: () => crypto.randomUUID() },
 });
 
 // Local Web Speech engine; `null` when the browser has none (the page then says so).

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReaderApp as ReaderAppWithStore, type ReaderAppProps } from "../src/reader/reader-app";
 import type { ReaderPageState } from "../src/reader/open-request";
-import { resetReaderStorage, testPreferenceStore } from "./support/preference-store";
+import { resetReaderStorage, testLibrary, testPreferenceStore } from "./support/preference-store";
 
 afterEach(async () => {
   cleanup();
@@ -16,7 +16,8 @@ afterEach(async () => {
 // These tests cover views; preferences are covered in reading-surface.test.tsx.
 function ReaderApp({ state }: Pick<ReaderAppProps, "state">) {
   const [store] = useState(testPreferenceStore);
-  return <ReaderAppWithStore state={state} preferenceStore={store} />;
+  const [library] = useState(() => testLibrary());
+  return <ReaderAppWithStore state={state} preferenceStore={store} library={library} />;
 }
 
 async function expectNoAxeViolations(): Promise<void> {

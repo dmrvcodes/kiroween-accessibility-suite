@@ -12,8 +12,8 @@ export default defineConfig({
     //   it without host permissions and only after the user asked.
     // - scripting: injects entrypoints/extract.ts into that tab with scripting.executeScript.
     //   There is no persistent content script and no host permission.
-    // - storage (if needed): Reader Task 4/7, only if preferences use chrome.storage; documents,
-    //   bookmarks and preferences in IndexedDB need no permission.
+    // - no storage permission: documents, bookmarks and preferences use IndexedDB and the page's
+    //   localStorage, which need none.
     permissions: ["activeTab", "scripting"],
   },
 });

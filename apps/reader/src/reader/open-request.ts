@@ -19,10 +19,26 @@ export type ReaderPageState =
   | { readonly status: "loading" }
   /** Opened without a request (for example typed into the address bar). Not an error. */
   | { readonly status: "direct" }
+  /** Opened at `reader.html?document=<id>` (reload or restart of a saved document, R-7). */
+  | { readonly status: "saved"; readonly documentId: string }
   | { readonly status: "opened"; readonly sourceTabId: number | null; readonly content: ReaderContent }
   | { readonly status: "failed"; readonly failure: OpenFailure };
 
 export const REQUEST_PARAM = "request";
+export const DOCUMENT_PARAM = "document";
+const SAVED_DOCUMENT_ID_MAX_LENGTH = 200;
+
+/** Reads a saved document ID from the query string; `null` when absent, blank or too long. */
+export function readSavedDocumentId(search: string): string | null {
+  const value = new URLSearchParams(search).get(DOCUMENT_PARAM);
+  if (value === null || value.trim() === "" || value.length > SAVED_DOCUMENT_ID_MAX_LENGTH) return null;
+  return value;
+}
+
+/** Query string that reopens a saved document on reload, or `""` for the saved-documents list. */
+export function readerSearch(documentId: string | null): string {
+  return documentId === null ? "" : `?${new URLSearchParams({ [DOCUMENT_PARAM]: documentId }).toString()}`;
+}
 
 /** Reads the request ID from the page's query string; `null` when absent or malformed. */
 export function readRequestId(search: string): string | null {
@@ -36,7 +52,10 @@ export async function resolveOpenRequest(
   send: (message: ReaderReadyMessage) => Promise<unknown>,
 ): Promise<ReaderPageState> {
   const requestId = readRequestId(search);
-  if (requestId === null) return { status: "direct" };
+  if (requestId === null) {
+    const documentId = readSavedDocumentId(search);
+    return documentId === null ? { status: "direct" } : { status: "saved", documentId };
+  }
   let raw: unknown;
   try {
     raw = await send({ type: "reader.ready", protocolVersion: READER_PROTOCOL_VERSION, requestId });

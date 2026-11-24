@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { blockElementId } from "../src/reader/block-dom";
 import type { ReaderPageState } from "../src/reader/open-request";
 import { ReaderApp as ReaderAppWithStore } from "../src/reader/reader-app";
-import { resetReaderStorage, testPreferenceStore } from "./support/preference-store";
+import { resetReaderStorage, testLibrary, testPreferenceStore } from "./support/preference-store";
 
 beforeEach(() => {
   document.documentElement.lang = "en";
@@ -49,8 +49,9 @@ const TRANSCRIPT = makeDocument("transcript", "Lecture transcript", [
 
 function ReaderApp({ document: doc }: { readonly document: AccessibleDocument }) {
   const [store] = useState(testPreferenceStore);
+  const [library] = useState(() => testLibrary());
   const state: ReaderPageState = { status: "opened", sourceTabId: 1, content: { status: "ready", choices: [{ mode: "article", document: doc }] } };
-  return <ReaderAppWithStore state={state} preferenceStore={store} />;
+  return <ReaderAppWithStore state={state} preferenceStore={store} library={library} />;
 }
 
 const status = (): HTMLElement => screen.getByRole("status");

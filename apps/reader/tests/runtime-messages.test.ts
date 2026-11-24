@@ -8,7 +8,7 @@ import {
   type ReaderOpenReply,
 } from "../src/protocol/runtime-messages";
 import { EXTRACTION_ERRORS } from "../src/extraction/contract";
-import { extractionFailureText, openFailureText, OPEN_FAILURES, resolveOpenRequest } from "../src/reader/open-request";
+import { extractionFailureText, openFailureText, OPEN_FAILURES, readerSearch, resolveOpenRequest } from "../src/reader/open-request";
 import type { ReaderContent } from "../src/protocol/runtime-messages";
 
 const ID = "6f1c2d3e-4b5a-4c6d-8e7f-8091a2b3c4d5";
@@ -144,6 +144,16 @@ describe("resolveOpenRequest", () => {
     const send = () => Promise.reject(new Error("must not be called"));
     expect(await resolveOpenRequest("", send)).toEqual({ status: "direct" });
     expect(await resolveOpenRequest("?request=abc", send)).toEqual({ status: "direct" });
+  });
+
+  it("opens a saved document from ?document=<id> without messaging and round-trips the ID", async () => {
+    const send = () => Promise.reject(new Error("must not be called"));
+    const id = "doc 1/ü&x";
+    expect(readerSearch(id)).toBe("?document=doc+1%2F%C3%BC%26x");
+    expect(await resolveOpenRequest(readerSearch(id), send)).toEqual({ status: "saved", documentId: id });
+    expect(readerSearch(null)).toBe("");
+    expect(await resolveOpenRequest("?document=%20", send)).toEqual({ status: "direct" });
+    expect(await resolveOpenRequest(`?document=${"x".repeat(201)}`, send)).toEqual({ status: "direct" });
   });
 
   it("maps each failure to a typed state", async () => {

@@ -4,7 +4,7 @@ Independently installable browser extension for focused reading, configurable pr
 
 Implementation is driven by `.kiro/specs/reader/`. Do not add Captions-specific behavior to this application.
 
-## Current state (tasks 1–6)
+## Current state (tasks 1–7)
 
 - **Toolbar button.** Choosing **Open Reader** extracts the current tab, then opens the extension-owned Reader page (`reader.html`) in a new, active tab next to it.
 - **Extraction (Task 3).** The service worker injects `extract.js` (`entrypoints/extract.ts`) into the clicked tab's main frame with `scripting.executeScript`. There is no persistent content script and no host permission. In the page's isolated world the script:
@@ -20,11 +20,14 @@ Implementation is driven by `.kiro/specs/reader/`. Do not add Captions-specific 
 - **Reading surface (Task 4).** A skip link, a header with the focused `h1` "Reader: <document title>" (page title "<document title> – Reader"), the polite status region, the alert region and a **Reading preferences** disclosure, then one `main` landmark with the document and a **Source information** section (source address links, source type, whether it came from the selection or the whole article, and the extraction date). Headings keep their hierarchy below the page `h1`: a leading level-1 heading that repeats the title *is* the `h1`; other headings keep their level, shifted down one level only when the document has another level-1 heading. Consecutive list items form one list. Quotations are `blockquote`. Caption and gap blocks show their source time as text ("0:03 to 1:05"), and gaps are labelled "Missing content". Block text is always rendered as text. Every block element has the stable ID `block-<escaped block ID>` and `data-block-id`.
 - **Preferences.** Text size (80–300%), line spacing (1–3), maximum line length (30–90 characters, default 70), theme (light, dark, high contrast) and reduce motion. Changes apply immediately, focus stays on the control, and an invalid number keeps the previous setting and shows an error linked to the field. The shared profile is saved in Reader's IndexedDB database (`kiroween-reader`) through the shared preference repository; the Reader-only line length is saved in the Reader page's `localStorage`. Both are restored when Reader opens; an unreadable saved value falls back to its default with a message.
 - **Read aloud (Task 6).** A **Read aloud** section with **Play**, **Pause**, **Resume** and **Stop** (always present, unavailable ones marked `aria-disabled` and explained on activation), **Reading speed** (0.5×–2×) and **Voice**. Speech starts only when the user presses Play, at the current block or the first block, and continues block by block to the end of the document. **Previous block**/**Next block**, the table of contents and search results move the shared reading position; while speaking, speech restarts there. The spoken block is the active block (`aria-current="true"`, the same visible marker) and scrolls into view (instantly when motion is reduced); focus never moves. Play, Pause, Resume, Stop, speed and voice changes, voice fallback and the end of the document are announced in the status region; advancing to the next block is not. Speech errors appear in the alert region. Caption blocks are read like article blocks; gap blocks are read as "Missing content from 0:04 to 0:09." Long blocks are split at sentence ends into utterances of at most 200 characters. Speech is cancelled when the document changes, on `pagehide` (closing or reloading the tab) and when Reader unmounts; it keeps playing in a background tab. Speed and voice are saved in the Reader page's `localStorage` (`kiroween-reader.speech`).
+- **Saved documents and bookmarks (Task 7).** After extraction, **Save document** stores the document in Reader's IndexedDB database (`kiroween-reader`) and changes the tab address to `reader.html?document=<id>`, so reloading the tab or restarting the browser reopens it. Each extraction is a new document; saving never merges it with an earlier save of the same page. **Saved documents** (also shown when `reader.html` is opened directly) lists title, source host, save time and block count, most recently saved first, with **Open** and **Delete**. Delete asks for confirmation in place and also deletes the document's bookmarks. **Bookmark current block** bookmarks the active block of a saved document with an optional label (up to 200 characters); the bookmark list opens a bookmark (focus moves to its block) or reports that its source block is unavailable, and deletes bookmarks. Storage failures, including a full browser storage, are shown in the alert region with guidance; a failed save keeps the document open.
+
 Known limitations:
 
 - The shared document model has no ordered/unordered list flag, so numbered source lists are shown as bulleted lists.
 
-- Reloading the Reader tab shows "opening request is no longer available", because each request is delivered once and is not persisted. Open Reader again from the toolbar.
+- Reloading the Reader tab of an unsaved document shows "opening request is no longer available", because each open request is delivered once and is not persisted. Save the document first, or open Reader again from the toolbar.
+- A saved document is a snapshot: saving does not update it when the source page changes, and a saved document opened later does not record whether it came from a selection or the whole article.
 - Readability removes `<footer>` elements, so a quotation's attribution written in a `<footer>` (as in the demo article) is dropped; the quoted text is kept.
 - Only the top frame is read; content inside iframes is not extracted.
 - Tables become one paragraph per row with cells separated by " | ". Images, figures without captions and media are not represented. A block keeps at most 100 source links.
@@ -44,7 +47,7 @@ The manifest requests only the permissions implemented behavior uses:
 |------------|----------|-----|
 | `activeTab` | Task 3 | Choosing the toolbar button grants temporary access to that one tab, so Reader reads a page only after the user asks and needs no host permissions. |
 | `scripting` | Task 3 | Injects the extraction script (`extract.js`) into that tab with `scripting.executeScript` under the activeTab grant. |
-| `storage` | Not requested | Preferences use IndexedDB and the page's `localStorage`, which need no permission. |
+| `storage` | Not requested | Saved documents, bookmarks and preferences use IndexedDB and the page's `localStorage`, which need no permission. |
 
 ## Run locally
 
