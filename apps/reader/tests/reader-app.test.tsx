@@ -2,11 +2,22 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { AccessibleDocument } from "@accessibility/core";
 import axe from "axe-core";
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ReaderApp } from "../src/reader/reader-app";
+import { ReaderApp as ReaderAppWithStore, type ReaderAppProps } from "../src/reader/reader-app";
 import type { ReaderPageState } from "../src/reader/open-request";
+import { resetReaderStorage, testPreferenceStore } from "./support/preference-store";
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await resetReaderStorage();
+});
+
+// These tests cover views; preferences are covered in reading-surface.test.tsx.
+function ReaderApp({ state }: Pick<ReaderAppProps, "state">) {
+  const [store] = useState(testPreferenceStore);
+  return <ReaderAppWithStore state={state} preferenceStore={store} />;
+}
 
 async function expectNoAxeViolations(): Promise<void> {
   const results = await axe.run(document.documentElement, {
@@ -61,8 +72,10 @@ describe("ReaderApp", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
     const heading = screen.getByRole("heading", { level: 1, name: "Reader: How Live Captions Work" });
     expect(document.activeElement).toBe(heading);
-    expect(screen.getByRole("heading", { level: 2, name: "How Live Captions Work" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 3, name: "From sound to text" })).toBeTruthy();
+    // The title heading block is the page h1 and is not repeated; the level-2 heading stays h2.
+    expect(heading.id).toBe("block-article_3a_1");
+    expect(screen.queryByRole("heading", { level: 2, name: "How Live Captions Work" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "From sound to text" })).toBeTruthy();
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Capture audio.", "Stream frames."]);
     // Block text is never parsed as HTML.
     expect(document.querySelector("blockquote")?.textContent).toBe("<b>Marked</b> captions are trusted.");

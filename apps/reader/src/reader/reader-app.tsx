@@ -1,9 +1,13 @@
-import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { AccessibleDocument, DocumentBlock } from "@accessibility/core";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ErrorMessage, StatusMessage } from "@accessibility/ui";
 import type { ExtractionMode } from "../extraction/contract";
 import type { DocumentChoice } from "../protocol/runtime-messages";
+import { blockElementId } from "./block-dom";
 import { extractionFailureText, openFailureText, type ReaderPageState } from "./open-request";
+import { PreferencesPanel } from "./preferences-panel";
+import type { ReaderPreferenceStore } from "./reader-preferences";
+import { documentOutline, ReadingSurface } from "./reading-surface";
+import { useReaderPreferences } from "./use-reader-preferences";
 
 /** Title when no document is open (loading, opened directly or a failed handshake). */
 export const PLACEHOLDER_DOCUMENT_TITLE = "No document yet";
@@ -16,7 +20,10 @@ export function pageTitle(documentTitle: string): string {
 
 export interface ReaderAppProps {
   readonly state: ReaderPageState;
+  readonly preferenceStore: ReaderPreferenceStore;
 }
+
+export const MAIN_CONTENT_ID = "reader-main";
 
 type View =
   | { readonly kind: "placeholder"; readonly status: string; readonly error: string | null }
@@ -67,16 +74,20 @@ function documentStatus(choice: DocumentChoice): string {
   return `Opened a document from ${source} with ${count} ${count === 1 ? "block" : "blocks"}.`;
 }
 
-export function ReaderApp({ state }: ReaderAppProps): ReactElement {
+export function ReaderApp({ state, preferenceStore }: ReaderAppProps): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const [chosen, setChosen] = useState<ExtractionMode | null>(null);
+  const preferences = useReaderPreferences(preferenceStore);
   const view = toView(state, chosen);
   const title = viewTitle(view);
   const viewKey = view.kind === "document" ? `document:${view.choice.document.id}` : view.kind;
+  // The document's own title heading block (if any) is the page h1, so it keeps its block ID.
+  const titleBlockId = view.kind === "document" ? documentOutline(view.choice.document).titleBlockId : null;
 
   useEffect(() => {
     document.title = pageTitle(title);
   }, [title]);
+
   // Opening a view places focus on its heading (accessibility steering).
   useEffect(() => {
     heading.current?.focus();
@@ -86,18 +97,31 @@ export function ReaderApp({ state }: ReaderAppProps): ReactElement {
   const error = view.kind === "placeholder" ? view.error : view.kind === "extraction-failed" ? view.error : null;
 
   return (
-    <main className="reader">
-      <h1 ref={heading} tabIndex={-1}>
-        Reader: {title}
-      </h1>
-      <StatusMessage>{status}</StatusMessage>
-      <ErrorMessage message={error} />
-      {view.kind === "placeholder" ? (
-        <p>Reader shows the lesson you open here as a focused, adjustable reading view.</p>
-      ) : null}
-      {view.kind === "choose" ? <ChoiceView choices={view.choices} onChoose={setChosen} /> : null}
-      {view.kind === "document" ? <PlainDocument document={view.choice.document} /> : null}
-    </main>
+    <div className="reader-page">
+      <a className="reader-skip-link" href={`#${MAIN_CONTENT_ID}`}>
+        Skip to main content
+      </a>
+      <header className="reader-header reader-column">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          {...(titleBlockId === null ? {} : { id: blockElementId(titleBlockId), "data-block-id": titleBlockId })}
+        >
+          Reader: {title}
+        </h1>
+        <StatusMessage>{status}</StatusMessage>
+        {/* One alert region for view and preference-storage failures, so each is announced once. */}
+        <ErrorMessage message={[error, preferences.storageMessage].filter((text) => text !== null).join(" ") || null} />
+        <PreferencesPanel key={preferences.revision} state={preferences} />
+      </header>
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="reader-main reader-column">
+        {view.kind === "placeholder" ? <p>Reader shows the lesson you open here as a focused, adjustable reading view.</p> : null}
+        {view.kind === "choose" ? <ChoiceView choices={view.choices} onChoose={setChosen} /> : null}
+        {view.kind === "document" ? (
+          <ReadingSurface document={view.choice.document} originLabel={view.choice.mode === "selection" ? "Your selection" : "Whole article"} />
+        ) : null}
+      </main>
+    </div>
   );
 }
 
@@ -113,87 +137,5 @@ function ChoiceView({ choices, onChoose }: { readonly choices: readonly Document
         ))}
       </div>
     </>
-  );
-}
-
-/**
- * Minimal plain-text rendering (the full reading surface is Task 4). Block text is rendered as
- * React text, never as HTML. Document headings are shifted one level below the page's `h1`.
- */
-function PlainDocument({ document: doc }: { readonly document: AccessibleDocument }): ReactElement {
-  const groups: DocumentBlock[][] = [];
-  for (const block of doc.blocks) {
-    const last = groups.at(-1);
-    if (block.kind === "list-item" && last?.[0]?.kind === "list-item") last.push(block);
-    else groups.push([block]);
-  }
-  return (
-    <article className="reader-document" aria-label={doc.title}>
-      {groups.map((group) => {
-        const first = group[0];
-        if (first === undefined) return null;
-        if (first.kind === "list-item") {
-          return (
-            <ul key={first.id}>
-              {group.map((block) => (
-                <li key={block.id} data-block-id={block.id}>
-                  {block.text}
-                  <BlockLinks block={block} />
-                </li>
-              ))}
-            </ul>
-          );
-        }
-        return <Fragment key={first.id}>{renderBlock(first)}</Fragment>;
-      })}
-    </article>
-  );
-}
-
-function renderBlock(block: DocumentBlock): ReactNode {
-  switch (block.kind) {
-    case "heading": {
-      const level = Math.min((block.level ?? 1) + 1, 6);
-      const Tag = `h${level}` as "h2" | "h3" | "h4" | "h5" | "h6";
-      return (
-        <>
-          <Tag data-block-id={block.id}>{block.text}</Tag>
-          <BlockLinks block={block} />
-        </>
-      );
-    }
-    case "quote":
-      return (
-        <blockquote data-block-id={block.id}>
-          <p>{block.text}</p>
-          <BlockLinks block={block} />
-        </blockquote>
-      );
-    default:
-      return (
-        <>
-          <p data-block-id={block.id}>{block.text}</p>
-          <BlockLinks block={block} />
-        </>
-      );
-  }
-}
-
-/** Source links of a block. `href` is an http(s) URL validated by the core document schema. */
-function BlockLinks({ block }: { readonly block: DocumentBlock }): ReactElement | null {
-  if (block.links === undefined || block.links.length === 0) return null;
-  return (
-    <p className="reader-links">
-      Links:{" "}
-      {block.links.map((link, index) => (
-        <Fragment key={`${index}:${link.href}`}>
-          {index > 0 ? ", " : null}
-          <a href={link.href} target="_blank" rel="noopener noreferrer">
-            {link.text}
-            <span className="visually-hidden"> (source link, opens in a new tab)</span>
-          </a>
-        </Fragment>
-      ))}
-    </p>
   );
 }

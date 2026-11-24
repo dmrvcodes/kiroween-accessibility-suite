@@ -4,7 +4,7 @@ Independently installable browser extension for focused reading, configurable pr
 
 Implementation is driven by `.kiro/specs/reader/`. Do not add Captions-specific behavior to this application.
 
-## Current state (tasks 1–3)
+## Current state (tasks 1–4)
 
 - **Toolbar button.** Choosing **Open Reader** extracts the current tab, then opens the extension-owned Reader page (`reader.html`) in a new, active tab next to it.
 - **Extraction (Task 3).** The service worker injects `extract.js` (`entrypoints/extract.ts`) into the clicked tab's main frame with `scripting.executeScript`. There is no persistent content script and no host permission. In the page's isolated world the script:
@@ -17,9 +17,11 @@ Implementation is driven by `.kiro/specs/reader/`. Do not add Captions-specific 
 - **Selection or article.** When the user selected text and an article was also found, the Reader page asks "Use selection" or "Use whole article". With only one candidate it opens that document directly.
 - **Typed failures with guidance** in the alert region: unsupported page (browser pages, extension stores, `file:` pages, the PDF viewer and other non-HTML or non-http(s) pages), injection refused, no readable content, content too large (more than 5,000 blocks, 20,000 characters in one block or 1,000,000 characters in total), sanitization failed, extraction failed or timed out (15 s) and an invalid payload. No empty document is ever created.
 - **Typed open handshake.** The service worker keeps a one-shot open request (with the extraction outcome) in memory and puts only its random ID in the page URL. The page sends `reader.ready`, and the service worker answers once with `reader.open` (protocol version 1, request ID, source tab ID, content) or `reader.open-failed`. Both sides validate every message with Zod (`src/protocol/runtime-messages.ts`) and accept messages only from Reader's own pages.
-- **Reader page.** One `main` landmark, the page title "<document title> – Reader", the focused heading "Reader: <document title>", a polite status region (for the demo article: "Opened a document from the page's article with 21 blocks.") and a minimal plain-text rendering of the blocks with their source links. The full reading surface is Task 4.
-
+- **Reading surface (Task 4).** A skip link, a header with the focused `h1` "Reader: <document title>" (page title "<document title> – Reader"), the polite status region, the alert region and a **Reading preferences** disclosure, then one `main` landmark with the document and a **Source information** section (source address links, source type, whether it came from the selection or the whole article, and the extraction date). Headings keep their hierarchy below the page `h1`: a leading level-1 heading that repeats the title *is* the `h1`; other headings keep their level, shifted down one level only when the document has another level-1 heading. Consecutive list items form one list. Quotations are `blockquote`. Caption and gap blocks show their source time as text ("0:03 to 1:05"), and gaps are labelled "Missing content". Block text is always rendered as text. Every block element has the stable ID `block-<escaped block ID>` and `data-block-id`.
+- **Preferences.** Text size (80–300%), line spacing (1–3), maximum line length (30–90 characters, default 70), theme (light, dark, high contrast) and reduce motion. Changes apply immediately, focus stays on the control, and an invalid number keeps the previous setting and shows an error linked to the field. The shared profile is saved in Reader's IndexedDB database (`kiroween-reader`) through the shared preference repository; the Reader-only line length is saved in the Reader page's `localStorage`. Both are restored when Reader opens; an unreadable saved value falls back to its default with a message.
 Known limitations:
+
+- The shared document model has no ordered/unordered list flag, so numbered source lists are shown as bulleted lists.
 
 - Reloading the Reader tab shows "opening request is no longer available", because each request is delivered once and is not persisted. Open Reader again from the toolbar.
 - Readability removes `<footer>` elements, so a quotation's attribution written in a `<footer>` (as in the demo article) is dropped; the quoted text is kept.
@@ -39,7 +41,7 @@ The manifest requests only the permissions implemented behavior uses:
 |------------|----------|-----|
 | `activeTab` | Task 3 | Choosing the toolbar button grants temporary access to that one tab, so Reader reads a page only after the user asks and needs no host permissions. |
 | `scripting` | Task 3 | Injects the extraction script (`extract.js`) into that tab with `scripting.executeScript` under the activeTab grant. |
-| `storage` | Task 4 or 7, only if used | Only if preferences use `chrome.storage`. Documents, bookmarks and preferences kept in IndexedDB need no permission. |
+| `storage` | Not requested | Preferences use IndexedDB and the page's `localStorage`, which need no permission. |
 
 ## Run locally
 

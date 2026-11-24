@@ -1,7 +1,9 @@
 import { StrictMode, useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
+import { applicationDatabaseNames, createApplicationStorage } from "@accessibility/browser";
 import { ReaderApp } from "../../src/reader/reader-app";
+import { createReaderPreferenceStore } from "../../src/reader/reader-preferences";
 import { resolveOpenRequest, type ReaderPageState } from "../../src/reader/open-request";
 import "@accessibility/ui/tokens.css";
 import "@accessibility/ui/primitives.css";
@@ -21,8 +23,19 @@ function Root(): ReactElement {
     };
   }, []);
 
-  return <ReaderApp state={state} />;
+  return <ReaderApp state={state} preferenceStore={preferenceStore} />;
 }
+
+// Reader's own IndexedDB database (`kiroween-reader`) holds the shared preference profile; the
+// Reader-only content width lives in this page's localStorage. Accessed lazily so a disabled
+// storage API becomes a reported load or save failure instead of a crash.
+const preferenceStore = createReaderPreferenceStore({
+  preferences: createApplicationStorage(applicationDatabaseNames.reader).preferences,
+  layout: {
+    getItem: (key) => window.localStorage.getItem(key),
+    setItem: (key, value) => window.localStorage.setItem(key, value),
+  },
+});
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("Reader root element is missing.");
