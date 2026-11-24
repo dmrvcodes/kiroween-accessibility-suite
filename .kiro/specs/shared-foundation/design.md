@@ -67,6 +67,8 @@ interface DocumentBlock {
   readonly kind: "heading" | "paragraph" | "list-item" | "quote" | "caption" | "gap";
   readonly text: string;
   readonly source: SourceReference;
+  readonly level?: 1 | 2 | 3 | 4 | 5 | 6; // heading blocks only
+  readonly links?: readonly { readonly text: string; readonly href: string }[]; // not on gap blocks
 }
 
 interface SourceReference {
@@ -80,6 +82,8 @@ interface SourceReference {
 Use ISO-8601 UTC strings at serialization boundaries. Accept a `Clock` dependency in operations that create values so tests remain deterministic. Generate identifiers through an injected `IdGenerator`.
 
 `kind: "gap"` is an additive schema-v1 kind that records known missing source content, such as caption audio dropped by Captions (C-5, C-7, C-8). Its `text` is a human-readable description and its source must carry a positive time range. Consumers that do not special-case it can still render its text, so the distinction between captured and missing content survives export and Reader import.
+
+`level` and `links` are optional, additive schema-v1 fields added for Reader extraction (Reader Task 3, R-1, R-3, R-4). `level` keeps the source heading hierarchy for the table of contents and is allowed only on `heading` blocks. `links` keeps meaningful source hyperlinks as plain data: each link has non-blank visible text (at most 1000 characters, also present in the block text) and an absolute `http`/`https` `href` (at most 2048 characters), with at most 100 links per block; gap blocks have none. Documents without these fields are unchanged, and consumers that ignore them still render plain text. `updateDocument` treats a different level or link list as a changed block.
 
 Document invariants enforced by `documents/document.schema.ts`:
 

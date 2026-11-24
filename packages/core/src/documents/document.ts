@@ -12,16 +12,30 @@ export interface SourceReference {
   readonly endSeconds?: number;
 }
 
+/** A source hyperlink inside a block: visible text and an absolute http(s) URL. */
+export interface DocumentLink {
+  readonly text: string;
+  readonly href: string;
+}
+
+export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
 /**
  * One ordered unit of an accessible document. `kind: "gap"` marks known missing source content
  * (for example dropped caption audio); its `text` is a human-readable description of the gap and
  * its source always carries a positive time range.
+ *
+ * Optional, additive schema-v1 fields: `level` (heading blocks only) keeps the source heading
+ * hierarchy for a table of contents, and `links` keeps source hyperlinks found in the block.
+ * Consumers that ignore them still render the block's plain text.
  */
 export interface DocumentBlock {
   readonly id: string;
   readonly kind: BlockKind;
   readonly text: string;
   readonly source: SourceReference;
+  readonly level?: HeadingLevel;
+  readonly links?: readonly DocumentLink[];
 }
 
 export interface AccessibleDocument {
@@ -59,6 +73,8 @@ export interface BlockDraft {
   readonly kind: BlockKind;
   readonly text: string;
   readonly source: SourceReference;
+  readonly level?: HeadingLevel;
+  readonly links?: readonly DocumentLink[];
 }
 
 export interface CreateDocumentInput {
@@ -163,6 +179,8 @@ function copyBlock(block: DocumentBlock | ParsedAccessibleDocument["blocks"][num
       ...(block.source.startSeconds === undefined ? {} : { startSeconds: block.source.startSeconds }),
       ...(block.source.endSeconds === undefined ? {} : { endSeconds: block.source.endSeconds }),
     },
+    ...(block.level === undefined ? {} : { level: block.level }),
+    ...(block.links === undefined ? {} : { links: block.links.map((link) => ({ text: link.text, href: link.href })) }),
   };
 }
 
@@ -173,8 +191,16 @@ function isUnchangedBlock(existing: DocumentBlock, draft: BlockDraft): boolean {
     existing.source.sourceUrl === draft.source.sourceUrl &&
     existing.source.sourceType === draft.source.sourceType &&
     existing.source.startSeconds === draft.source.startSeconds &&
-    existing.source.endSeconds === draft.source.endSeconds
+    existing.source.endSeconds === draft.source.endSeconds &&
+    existing.level === draft.level &&
+    sameLinks(existing.links, draft.links)
   );
+}
+
+function sameLinks(left: readonly DocumentLink[] | undefined, right: readonly DocumentLink[] | undefined): boolean {
+  const a = left ?? [];
+  const b = right ?? [];
+  return a.length === b.length && a.every((link, index) => link.text === b[index]?.text && link.href === b[index]?.href);
 }
 
 function currentTimestamp(clock: Clock): DocumentResult<string> {

@@ -135,6 +135,51 @@ describe("document validation (SF-1, SF-2)", () => {
   });
 });
 
+describe("heading levels and source links (SF-1, SF-2)", () => {
+  const web = { sourceUrl: "https://example.test/a", sourceType: "web-page" };
+
+  it("accepts levels 1-6 on heading blocks only", () => {
+    for (const level of [1, 6]) expect(validateDocument(withBlock({ kind: "heading", level, source: web })).ok).toBe(true);
+    for (const level of [0, 7, 2.5, "2"]) {
+      expect(validateDocument(withBlock({ kind: "heading", level, source: web }))).toMatchObject({ ok: false, error: { path: ["blocks", 0, "level"] } });
+    }
+    expect(validateDocument(withBlock({ kind: "paragraph", level: 2, source: web }))).toMatchObject({ ok: false, error: { path: ["blocks", 0, "level"] } });
+  });
+
+  it("accepts only non-blank http(s) links without extra fields and never on gaps", () => {
+    const link = { text: "WCAG", href: "https://www.w3.org/TR/WCAG22/" };
+    expect(validateDocument(withBlock({ links: [link], source: web }))).toMatchObject({ ok: true, value: { blocks: [{ links: [link] }] } });
+    for (const href of ["javascript:alert(1)", "data:text/html,<b>x</b>", "/relative", "file:///etc/passwd"]) {
+      expect(validateDocument(withBlock({ links: [{ text: "x", href }], source: web }))).toMatchObject({
+        ok: false,
+        error: { path: ["blocks", 0, "links", 0, "href"] },
+      });
+    }
+    expect(validateDocument(withBlock({ links: [{ text: " ", href: link.href }], source: web })).ok).toBe(false);
+    expect(validateDocument(withBlock({ links: [{ ...link, onclick: "x" }], source: web })).ok).toBe(false);
+    expect(validateDocument(withBlock({ kind: "gap", text: "Missing", links: [link], source: { ...mediaSource } }))).toMatchObject({
+      ok: false,
+      error: { path: ["blocks", 0, "links"] },
+    });
+  });
+
+  it("treats a changed level or link list as a changed block on update", () => {
+    const source = { sourceUrl: "https://example.test/a", sourceType: "web-page" } as const;
+    const heading: BlockDraft = { kind: "heading", text: "Intro", level: 2, source };
+    const paragraph: BlockDraft = { kind: "paragraph", text: "See WCAG.", links: [{ text: "WCAG", href: "https://w3.org/" }], source };
+    const created = createDocument({ title: "Doc", blocks: [heading, paragraph] }, dependencies());
+    if (!created.ok) throw new Error("fixture must be valid");
+    const same = updateDocument(created.value, { blocks: [heading, paragraph] }, dependencies(later, "new"));
+    expect(same.ok && same.value.blocks.map((block) => block.id)).toEqual(["id-2", "id-3"]);
+    const changed = updateDocument(
+      created.value,
+      { blocks: [{ ...heading, level: 3 }, { ...paragraph, links: [{ text: "WCAG", href: "https://w3.org/TR/" }] }] },
+      dependencies(later, "new"),
+    );
+    expect(changed.ok && changed.value.blocks.map((block) => block.id)).toEqual(["new-1", "new-2"]);
+  });
+});
+
 describe("document creation and update (SF-1)", () => {
   const drafts: BlockDraft[] = [
     { kind: "heading", text: "Lesson", source: { sourceUrl: "https://example.test/a", sourceType: "web-page" } },
@@ -238,7 +283,21 @@ describe("document properties", () => {
 
   const draftArbitrary = (text: fc.Arbitrary<string>): fc.Arbitrary<BlockDraft> =>
     fc.constantFrom(...blockKinds).chain((kind) =>
-      fc.record({ kind: fc.constant(kind), text, source: sourceArbitrary(kind) }),
+      fc
+        .record({
+          kind: fc.constant(kind),
+          text,
+          source: sourceArbitrary(kind),
+          level: kind === "heading" ? fc.option(fc.constantFrom(1, 2, 3, 4, 5, 6), { nil: undefined }) : fc.constant(undefined),
+          links: kind === "gap"
+            ? fc.constant(undefined)
+            : fc.option(fc.array(fc.record({ text, href: fc.constantFrom("https://example.test/x", "http://localhost/y#z") }), { maxLength: 3 }), { nil: undefined }),
+        })
+        .map(({ level, links, ...rest }): BlockDraft => ({
+          ...rest,
+          ...(level === undefined ? {} : { level }),
+          ...(links === undefined ? {} : { links }),
+        })),
     );
 
   it("created documents always validate and survive a transfer round trip losslessly", () => {
@@ -286,7 +345,9 @@ describe("document properties", () => {
               expectedIds.push("fresh");
             }
             if (choice.keep) {
-              nextDrafts.push({ kind: block.kind, text: `${choice.pad}${block.text}${choice.pad}`, source: block.source });
+              // An unchanged block keeps its kind, normalized text, source, level and links.
+              const { id: _id, ...unchanged } = block;
+              nextDrafts.push({ ...unchanged, text: `${choice.pad}${block.text}${choice.pad}` });
               expectedIds.push(block.id);
             }
           }
