@@ -2,8 +2,13 @@
  * Extension runtime protocol v1 (C-2, C-4).
  *
  * Boundaries
- * - Side panel -> service worker (named port): `session.start`, `session.stop`, `access.submit`.
- * - Service worker -> side panel (same port): `session.snapshot`, `access.snapshot`.
+ * - Side panel -> service worker (named port): `session.start`, `session.stop`, `access.submit`,
+ *   and for saved transcripts (Task 11) `archive.open`, `bookmark.create`, `bookmark.remove`.
+ * - Service worker -> side panel (same port): `session.snapshot`, `access.snapshot`,
+ *   `archive.snapshot` (saved-session list and save status, broadcast), and the replies
+ *   `archive.transcript` / `archive.failed` (only to the requesting port). The full document is
+ *   sent only in `archive.transcript`; search runs in the panel on that document, so the protocol
+ *   has no search message.
  * - Service worker -> offscreen document (`runtime.sendMessage` with response):
  *   `offscreen.start`, `offscreen.stop`, answered by an `OffscreenResponse`.
  * - Offscreen document -> service worker (`runtime.sendMessage`): `offscreen.transcript`,
@@ -39,9 +44,25 @@ import {
   MAX_STREAM_CREDENTIAL_LENGTH,
   type ProtocolVersion,
 } from "@accessibility/core/speech-protocol";
+import { BOOKMARK_LABEL_MAX_LENGTH, bookmarkSchema, copyBookmark, copyDocument, documentSchema } from "@accessibility/core";
+import {
+  ARCHIVE_FAILURES,
+  ARCHIVE_ISSUES,
+  ARCHIVE_OPERATIONS,
+  MAX_LISTED_SESSIONS,
+  SAVED_SESSION_STATUSES,
+  type ArchiveFailure,
+  type ArchiveOperation,
+  type ArchiveView,
+  type OpenedTranscript,
+  type SavedSessionSummary,
+} from "../transcript/archive-view";
 import { failureSchema, terminalReasonSchema } from "./common";
 
 const tabIdSchema = z.number().int().nonnegative();
+const requestIdSchema = z.number().int().nonnegative();
+/** Document, block and bookmark IDs: opaque, bounded. */
+const documentIdSchema = z.string().min(1).max(512);
 
 export const sessionStateSchema = z.discriminatedUnion("phase", [
   z.object({ phase: z.literal("stopped"), reason: terminalReasonSchema.nullable() }),
@@ -110,6 +131,30 @@ export const panelCommandSchema = z.discriminatedUnion("type", [
     protocolVersion: protocolVersionSchema,
     accessCode: z.string().trim().min(1).max(MAX_ACCESS_CODE_LENGTH),
   }),
+  // Saved transcripts (Task 11). Each request carries a panel-chosen `requestId` that the
+  // response echoes, so the panel can drop a response to a request it has superseded.
+  z.object({
+    type: z.literal("archive.open"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    documentId: documentIdSchema,
+  }),
+  z.object({
+    type: z.literal("bookmark.create"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    documentId: documentIdSchema,
+    blockId: documentIdSchema,
+    // Checked again by core `createBookmark` (trimmed, non-blank, at most 200 code points).
+    label: z.string().max(BOOKMARK_LABEL_MAX_LENGTH * 4).optional(),
+  }),
+  z.object({
+    type: z.literal("bookmark.remove"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    documentId: documentIdSchema,
+    bookmarkId: documentIdSchema,
+  }),
 ]);
 export type PanelCommand = z.infer<typeof panelCommandSchema>;
 
@@ -129,13 +174,75 @@ export const accessViewSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ready"), expiresAt: z.number().int().positive() }),
 ]) satisfies z.ZodType<AccessView>;
 
+const savedSessionSummarySchema = z.object({
+  documentId: documentIdSchema,
+  title: z.string().min(1),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  captionCount: z.number().int().nonnegative(),
+  gapCount: z.number().int().nonnegative(),
+  lastEndSeconds: z.number().finite().nonnegative(),
+  status: z.enum(SAVED_SESSION_STATUSES),
+}) satisfies z.ZodType<SavedSessionSummary>;
+
+export const archiveViewSchema = z.object({
+  sessions: z.array(savedSessionSummarySchema).max(MAX_LISTED_SESSIONS),
+  omittedSessionCount: z.number().int().nonnegative(),
+  saveIssue: z.enum(ARCHIVE_ISSUES).nullable(),
+  listIssue: z.enum(ARCHIVE_ISSUES).nullable(),
+}) satisfies z.ZodType<ArchiveView>;
+
+/** Full document and bookmarks, validated with the shared core schemas and rebuilt as allowlisted copies. */
+export const openedTranscriptSchema = z.object({
+  document: documentSchema.transform((document) => copyDocument(document)),
+  bookmarks: z.array(bookmarkSchema.transform((bookmark) => copyBookmark(bookmark))),
+  status: z.enum(SAVED_SESSION_STATUSES),
+});
+
 export type PanelEvent =
   | { readonly type: "session.snapshot"; readonly protocolVersion: ProtocolVersion; readonly snapshot: SessionSnapshot }
-  | { readonly type: "access.snapshot"; readonly protocolVersion: ProtocolVersion; readonly access: AccessView };
+  | { readonly type: "access.snapshot"; readonly protocolVersion: ProtocolVersion; readonly access: AccessView }
+  | { readonly type: "archive.snapshot"; readonly protocolVersion: ProtocolVersion; readonly archive: ArchiveView }
+  | {
+      readonly type: "archive.transcript";
+      readonly protocolVersion: ProtocolVersion;
+      readonly requestId: number;
+      readonly operation: ArchiveOperation;
+      readonly transcript: OpenedTranscript;
+    }
+  | {
+      readonly type: "archive.failed";
+      readonly protocolVersion: ProtocolVersion;
+      readonly requestId: number;
+      readonly operation: ArchiveOperation;
+      readonly documentId: string;
+      readonly failure: ArchiveFailure;
+    };
 
 export const panelEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.snapshot"), protocolVersion: protocolVersionSchema, snapshot: snapshotSchema }),
   z.object({ type: z.literal("access.snapshot"), protocolVersion: protocolVersionSchema, access: accessViewSchema }),
+  z.object({ type: z.literal("archive.snapshot"), protocolVersion: protocolVersionSchema, archive: archiveViewSchema }),
+  z
+    .object({
+      type: z.literal("archive.transcript"),
+      protocolVersion: protocolVersionSchema,
+      requestId: requestIdSchema,
+      operation: z.enum(ARCHIVE_OPERATIONS),
+      transcript: openedTranscriptSchema,
+    })
+    .refine(
+      (event) => event.transcript.bookmarks.every((bookmark) => bookmark.documentId === event.transcript.document.id),
+      { message: "bookmark belongs to another document", path: ["transcript", "bookmarks"] },
+    ),
+  z.object({
+    type: z.literal("archive.failed"),
+    protocolVersion: protocolVersionSchema,
+    requestId: requestIdSchema,
+    operation: z.enum(ARCHIVE_OPERATIONS),
+    documentId: documentIdSchema,
+    failure: z.enum(ARCHIVE_FAILURES),
+  }),
 ]) satisfies z.ZodType<PanelEvent>;
 
 // ---- Service worker -> offscreen document ------------------------------------------------

@@ -157,3 +157,77 @@ button[aria-disabled="true"] {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+/* Saved transcripts, search and bookmarks (Task 11). */
+.sessions,
+.bookmarks,
+.search-results {
+  list-style: none;
+  margin: 0 0 var(--a11y-space-3);
+  padding: 0;
+}
+.sessions li,
+.bookmarks li {
+  border-top: var(--a11y-border-width) solid var(--a11y-color-border);
+  padding: var(--a11y-space-2) 0;
+}
+.session-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin-bottom: 0;
+}
+.save-issue:not(:empty) {
+  padding: var(--a11y-space-2) var(--a11y-space-3);
+  border: var(--a11y-border-width) solid currentColor;
+  border-radius: var(--a11y-radius);
+  margin: var(--a11y-space-2) 0;
+}
+.error-text::before {
+  content: "Problem: ";
+  font-weight: 600;
+}
+.search form {
+  margin-bottom: var(--a11y-space-2);
+}
+.search-results li {
+  margin-bottom: var(--a11y-space-1);
+}
+/* Result buttons read as text with a visible outline, so long excerpts wrap at any zoom. */
+button.result {
+  display: block;
+  width: 100%;
+  text-align: start;
+  background: var(--a11y-color-bg);
+  color: var(--a11y-color-fg);
+  border-color: var(--a11y-color-border);
+  overflow-wrap: anywhere;
+}
+mark {
+  /* Highlight plus an underline, so the match is not shown by colour alone. */
+  background: #ffff00;
+  color: #000000;
+  text-decoration: underline;
+  text-decoration-thickness: 0.15em;
+}
+.document-entries li {
+  overflow-wrap: anywhere;
+}
+/* Entries receive focus from search results and bookmarks; keep the ring visible. */
+.document-entries li:focus,
+.library h2:focus,
+.opened h3:focus,
+.opened h4:focus {
+  outline: var(--a11y-focus-width, 3px) solid var(--a11y-color-focus);
+  outline-offset: 2px;
+}
+.bookmark-tag {
+  font-size: var(--a11y-font-size-md);
+  margin: var(--a11y-space-1) 0 0;
+}
+.bookmark-form,
+.document-entries .controls {
+  font-size: var(--a11y-font-size-md);
+}
+.document-entries .controls,
+.bookmarks .controls {
+  margin: var(--a11y-space-1) 0 0;
+}

@@ -48,7 +48,7 @@ export function RecoveryView({ recovery, newerCount, selectedEntryId, onSelect, 
   return (
     <section aria-labelledby={`${ids}-heading`} className="recovery">
       <h3 id={`${ids}-heading`} ref={headingRef} tabIndex={-1}>
-        Missed moment: <Range visible={span.visible} spoken={span.spoken} />
+        Missed moment: <RangeLabel visible={span.visible} spoken={span.spoken} />
       </h3>
       <p>
         Finalized captions and gaps from the 45 seconds before you chose Recover missed moment. This list stays as it
@@ -67,7 +67,7 @@ export function RecoveryView({ recovery, newerCount, selectedEntryId, onSelect, 
               if (entry.kind === "gap") {
                 return (
                   <li key={entry.id} className="gap">
-                    <Range visible={labels.visible} spoken={labels.spoken} /> <strong>Gap: </strong>
+                    <RangeLabel visible={labels.visible} spoken={labels.spoken} /> <strong>Gap: </strong>
                     {entry.text}.
                   </li>
                 );
@@ -86,7 +86,7 @@ export function RecoveryView({ recovery, newerCount, selectedEntryId, onSelect, 
                     }
                   />
                   <label htmlFor={inputId}>
-                    <Range visible={labels.visible} spoken={labels.spoken} /> {entry.text}
+                    <RangeLabel visible={labels.visible} spoken={labels.spoken} /> {entry.text}
                   </label>
                 </li>
               );
@@ -98,7 +98,7 @@ export function RecoveryView({ recovery, newerCount, selectedEntryId, onSelect, 
   );
 }
 
-function Range({ visible, spoken }: { readonly visible: string; readonly spoken: string }): ReactElement {
+export function RangeLabel({ visible, spoken }: { readonly visible: string; readonly spoken: string }): ReactElement {
   return (
     <span className="range">
       <span aria-hidden="true">{visible}</span>

@@ -11,8 +11,22 @@
  *
  * The window is taken once, at activation (`openRecovery`), and never recomputed while open, so
  * later entries cannot enter it and its content cannot change or scroll.
+ *
+ * Determinism (Task 11): the selection depends only on each item's ID, kind and capture range,
+ * never on input order or on where the items came from. `recoveryItemsFromDocument` maps a saved
+ * transcript document to the same items, so the live view and the persisted document give the
+ * same window for the same boundary, explicit gaps included. Ties at an identical range order
+ * gaps first, then by ID.
  */
-import type { TranscriptEntry, TranscriptView } from "../transcript/transcript-reducer";
+import type { AccessibleDocument } from "@accessibility/core";
+import type { TimeRange, TranscriptEntry, TranscriptView } from "../transcript/transcript-reducer";
+
+/** What recovery needs from a finalized caption or gap, whichever source it comes from. */
+export interface RecoveryItem {
+  readonly id: string;
+  readonly kind: "caption" | "gap";
+  readonly range: TimeRange;
+}
 
 export const RECOVERY_WINDOW_SECONDS = 45;
 
@@ -29,7 +43,7 @@ export interface RecoverySnapshot {
 }
 
 /** The latest finalized capture end time, or `null` when nothing is finalized yet. */
-export function recoveryBoundary(entries: readonly TranscriptEntry[]): number | null {
+export function recoveryBoundary(entries: readonly RecoveryItem[]): number | null {
   let boundary: number | null = null;
   for (const entry of entries) {
     if (boundary === null || entry.range.endSeconds > boundary) boundary = entry.range.endSeconds;
@@ -42,11 +56,11 @@ export function recoveryBoundary(entries: readonly TranscriptEntry[]): number | 
  * in chronological order (start, then end, gaps before captions with the same range, then ID).
  * The order of `entries` does not affect the result.
  */
-export function selectRecoveryWindow(
-  entries: readonly TranscriptEntry[],
+export function selectRecoveryWindow<T extends RecoveryItem>(
+  entries: readonly T[],
   boundarySeconds: number,
   windowSeconds: number = RECOVERY_WINDOW_SECONDS,
-): readonly TranscriptEntry[] {
+): readonly T[] {
   const lower = boundarySeconds - windowSeconds;
   return entries
     .filter((entry) => entry.range.startSeconds <= boundarySeconds && entry.range.endSeconds >= lower)
@@ -85,7 +99,21 @@ export function newerCaptionsText(count: number): string {
   return count === 1 ? "1 newer caption block is available." : `${String(count)} newer caption blocks are available.`;
 }
 
-function compareEntries(a: TranscriptEntry, b: TranscriptEntry): number {
+/**
+ * Caption and gap blocks of a saved transcript as recovery items, in document order. Blocks
+ * without a capture range cannot be placed in time and are left out.
+ */
+export function recoveryItemsFromDocument(document: AccessibleDocument): readonly RecoveryItem[] {
+  const items: RecoveryItem[] = [];
+  for (const block of document.blocks) {
+    const { startSeconds, endSeconds } = block.source;
+    if ((block.kind !== "caption" && block.kind !== "gap") || startSeconds === undefined || endSeconds === undefined) continue;
+    items.push({ id: block.id, kind: block.kind, range: { startSeconds, endSeconds } });
+  }
+  return items;
+}
+
+function compareEntries(a: RecoveryItem, b: RecoveryItem): number {
   return (
     a.range.startSeconds - b.range.startSeconds ||
     a.range.endSeconds - b.range.endSeconds ||
@@ -94,6 +122,6 @@ function compareEntries(a: TranscriptEntry, b: TranscriptEntry): number {
   );
 }
 
-function kindRank(entry: TranscriptEntry): number {
+function kindRank(entry: RecoveryItem): number {
   return entry.kind === "gap" ? 0 : 1;
 }

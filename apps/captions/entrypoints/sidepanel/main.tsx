@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useState, type ReactElement } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { CaptionsApp } from "../../src/captions/captions-app";
@@ -7,6 +7,15 @@ import { getSelectedTabId, PanelConnection } from "../../src/captions/panel-conn
 import type { AccessView } from "../../src/access/access-state";
 import { mergeSnapshot } from "../../src/captions/session-view";
 import type { SessionSnapshot } from "../../src/protocol/runtime-messages";
+import {
+  beginRequest,
+  closeTranscript,
+  INITIAL_ARCHIVE_CLIENT,
+  receiveFailure,
+  receiveTranscript,
+  type ArchiveClientState,
+} from "../../src/captions/archive-requests";
+import type { ArchiveOperation, ArchiveView } from "../../src/transcript/archive-view";
 import "@accessibility/ui/tokens.css";
 import "@accessibility/ui/primitives.css";
 import "./style.css";
@@ -17,14 +26,31 @@ const preferencesStore = createCaptionPreferencesStore(browser.storage.local);
 function Root(): ReactElement {
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
   const [access, setAccess] = useState<AccessView | null>(null);
+  const [archive, setArchive] = useState<ArchiveView | null>(null);
+  const [library, setLibrary] = useState<ArchiveClientState>(INITIAL_ARCHIVE_CLIENT);
+  // Request IDs are assigned synchronously, so they must not wait for a React render.
+  const libraryRef = useRef<ArchiveClientState>(INITIAL_ARCHIVE_CLIENT);
+  const updateLibrary = (update: (state: ArchiveClientState) => ArchiveClientState): void => {
+    libraryRef.current = update(libraryRef.current);
+    setLibrary(libraryRef.current);
+  };
   const connection = useMemo(
     () =>
       new PanelConnection({
         onSnapshot: (next) => setSnapshot((previous) => mergeSnapshot(previous, next)),
         onAccess: setAccess,
+        onArchive: setArchive,
+        onTranscript: (reply) => updateLibrary((state) => receiveTranscript(state, reply)),
+        onArchiveFailure: (reply) => updateLibrary((state) => receiveFailure(state, reply)),
       }),
     [],
   );
+
+  const request = (operation: ArchiveOperation, documentId: string): number => {
+    const begun = beginRequest(libraryRef.current, operation, documentId);
+    updateLibrary(() => begun.state);
+    return begun.requestId;
+  };
 
   useEffect(() => {
     connection.open();
@@ -47,6 +73,24 @@ function Root(): ReactElement {
       onSubmitAccessCode={(accessCode) => connection.send({ type: "access.submit", accessCode })}
       onStart={onStart}
       onStop={(sessionId) => connection.send({ type: "session.stop", sessionId })}
+      archive={archive}
+      library={library}
+      onOpenTranscript={(documentId) =>
+        connection.send({ type: "archive.open", requestId: request("open", documentId), documentId })
+      }
+      onCloseTranscript={() => updateLibrary(closeTranscript)}
+      onAddBookmark={(documentId, blockId, label) =>
+        connection.send({
+          type: "bookmark.create",
+          requestId: request("add-bookmark", documentId),
+          documentId,
+          blockId,
+          ...(label === undefined ? {} : { label }),
+        })
+      }
+      onRemoveBookmark={(documentId, bookmarkId) =>
+        connection.send({ type: "bookmark.remove", requestId: request("remove-bookmark", documentId), documentId, bookmarkId })
+      }
     />
   );
 }

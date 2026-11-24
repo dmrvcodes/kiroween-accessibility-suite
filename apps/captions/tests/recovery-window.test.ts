@@ -6,9 +6,18 @@ import {
   newerCaptionsText,
   openRecovery,
   recoveryBoundary,
+  recoveryItemsFromDocument,
   selectRecoveryWindow,
 } from "../src/captions/recovery-window";
-import type { TranscriptEntry, TranscriptView } from "../src/transcript/transcript-reducer";
+import {
+  newTranscript,
+  reduceAll,
+  toAccessibleDocument,
+  transcriptEntries,
+  type TranscriptEntry,
+  type TranscriptInput,
+  type TranscriptView,
+} from "../src/transcript/transcript-reducer";
 
 const caption = (id: string, startSeconds: number, endSeconds: number): TranscriptEntry => ({
   kind: "caption",
@@ -148,6 +157,41 @@ describe("selectRecoveryWindow (C-13)", () => {
         expect(countNewerCaptions(snapshot, current)).toBe(later.filter((entry) => entry.kind === "caption").length);
         // The latest-ending entry always appears, so an opened window is never empty.
         expect(snapshot.entries.length).toBeGreaterThan(0);
+      }),
+    );
+  });
+
+  // Property (Task 11): recovery over the saved document is the same query as over the live
+  // transcript. For any finalized captions, gaps and provisional text, and any boundary, the
+  // document conversion yields the same window (IDs, kinds, order), explicit gaps included and
+  // provisional text never.
+  it("gives the same window from the shared document as from the live transcript", () => {
+    const inputArb = fc.oneof(
+      fc.record({ kind: fc.constant("final" as const), start: fc.integer({ min: 0, max: 800 }), duration: fc.integer({ min: 1, max: 40 }) }),
+      fc.record({ kind: fc.constant("interim" as const), start: fc.integer({ min: 0, max: 800 }), duration: fc.integer({ min: 1, max: 40 }) }),
+      fc.record({ kind: fc.constant("gap" as const), start: fc.integer({ min: 0, max: 800 }), duration: fc.integer({ min: 1, max: 40 }) }),
+    );
+    fc.assert(
+      fc.property(fc.array(inputArb, { maxLength: 30 }), fc.integer({ min: 0, max: 900 }), (specs, b) => {
+        const inputs = specs.map((spec, i): TranscriptInput => {
+          const range = { startSeconds: spec.start / 4, endSeconds: (spec.start + spec.duration) / 4 };
+          return spec.kind === "gap"
+            ? { type: "gap", sessionId: "s", range, reason: "buffer_overflow" }
+            : { type: spec.kind, sessionId: "s", segmentId: `seg-${String(i)}`, revision: 0, text: `words ${String(i)}`, range };
+        });
+        const state = reduceAll(newTranscript("s"), inputs);
+        const document = toAccessibleDocument(state, {
+          title: "Captions — test",
+          sourceUrl: "https://lessons.example/",
+          clock: { now: () => new Date("2026-11-25T10:00:00.000Z") },
+        });
+        if (!document.ok) throw new Error("conversion must succeed");
+        const boundary = b / 4;
+        const live = selectRecoveryWindow(transcriptEntries(state), boundary).map((entry) => [entry.id, entry.kind, entry.range]);
+        const saved = selectRecoveryWindow(recoveryItemsFromDocument(document.value), boundary).map((item) => [item.id, item.kind, item.range]);
+        expect(saved).toEqual(live);
+        const interimIds = new Set(state.interim.map((segment) => `s:caption:${segment.segmentId}`));
+        expect(saved.some(([id]) => interimIds.has(id as string))).toBe(false);
       }),
     );
   });

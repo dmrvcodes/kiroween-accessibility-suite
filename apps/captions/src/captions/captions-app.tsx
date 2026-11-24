@@ -1,6 +1,7 @@
 /**
- * Captions side panel (C-1, C-6, C-11, C-13). Composes the disclosure, caption access, session
- * controls, live captions, missed-moment recovery and caption display preferences.
+ * Captions side panel (C-1, C-6, C-7, C-8, C-11, C-13). Composes the disclosure, caption access,
+ * session controls, live captions, missed-moment recovery, saved transcripts with search and
+ * bookmarks, and caption display preferences.
  *
  * Focus decisions
  * - On open, focus goes to the `h1` (tabindex -1, no scroll), so a screen reader that enters the
@@ -31,6 +32,9 @@ import { RecoveryView, type RecoverySelection } from "./recovery-view";
 import { countNewerCaptions, openRecovery, type RecoverySnapshot } from "./recovery-window";
 import { SessionControls } from "./session-controls";
 import { TranscriptView } from "./transcript-view";
+import type { ArchiveView } from "../transcript/archive-view";
+import type { ArchiveClientState } from "./archive-requests";
+import { TranscriptLibrary } from "./transcript-library";
 
 export interface CaptionsAppProps {
   readonly snapshot: SessionSnapshot | null;
@@ -43,7 +47,22 @@ export interface CaptionsAppProps {
   readonly onRecoverySelectionChange?: (selection: RecoverySelection | null) => void;
   /** System `prefers-reduced-motion`; read from `matchMedia` when omitted. */
   readonly systemReducedMotion?: boolean;
+  /** Saved transcripts from the service worker (Task 11); `null` until the first archive snapshot. */
+  readonly archive?: ArchiveView | null;
+  /** The opened saved transcript and the last archive notice. */
+  readonly library?: Pick<ArchiveClientState, "openDocumentId" | "opened" | "notice">;
+  readonly onOpenTranscript?: (documentId: string) => void;
+  readonly onCloseTranscript?: () => void;
+  readonly onAddBookmark?: (documentId: string, blockId: string, label: string | undefined) => void;
+  readonly onRemoveBookmark?: (documentId: string, bookmarkId: string) => void;
 }
+
+const NO_LIBRARY: Pick<ArchiveClientState, "openDocumentId" | "opened" | "notice"> = {
+  openDocumentId: null,
+  opened: null,
+  notice: null,
+};
+const ignore = (): void => undefined;
 
 const formatTime = (epochMs: number): string =>
   new Date(epochMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -61,6 +80,12 @@ export function CaptionsApp({
   onStop,
   onRecoverySelectionChange,
   systemReducedMotion,
+  archive = null,
+  library = NO_LIBRARY,
+  onOpenTranscript = ignore,
+  onCloseTranscript = ignore,
+  onAddBookmark = ignore,
+  onRemoveBookmark = ignore,
 }: CaptionsAppProps): ReactElement {
   const ids = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -274,6 +299,17 @@ export function CaptionsApp({
           />
         )}
       </section>
+      <TranscriptLibrary
+        archive={archive}
+        openDocumentId={library.openDocumentId}
+        opened={library.opened}
+        notice={library.notice}
+        onOpen={onOpenTranscript}
+        onClose={onCloseTranscript}
+        onAddBookmark={onAddBookmark}
+        onRemoveBookmark={onRemoveBookmark}
+        reducedMotion={reducedMotion}
+      />
       <CaptionPreferencesPanel preferences={preferences} onChange={changePreferences} error={preferencesError} />
     </main>
   );

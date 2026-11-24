@@ -7,6 +7,8 @@ import { browser, type Browser } from "wxt/browser";
 import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import type { AccessView } from "../access/access-state";
 import { PANEL_PORT_NAME, panelEventSchema, type PanelCommand, type SessionSnapshot } from "../protocol/runtime-messages";
+import type { ArchiveView } from "../transcript/archive-view";
+import type { FailureReply, TranscriptReply } from "./archive-requests";
 
 /** A panel intent without the protocol envelope. */
 export type PanelIntent = PanelCommand extends infer C ? (C extends PanelCommand ? Omit<C, "protocolVersion"> : never) : never;
@@ -15,6 +17,9 @@ import { reportError } from "../diagnostics";
 export interface PanelHandlers {
   onSnapshot(snapshot: SessionSnapshot): void;
   onAccess(access: AccessView): void;
+  onArchive(archive: ArchiveView): void;
+  onTranscript(reply: TranscriptReply): void;
+  onArchiveFailure(reply: FailureReply): void;
 }
 
 export class PanelConnection {
@@ -37,8 +42,23 @@ export class PanelConnection {
         return;
       }
       const event = parsed.value;
-      if (event.type === "session.snapshot") this.#handlers.onSnapshot(event.snapshot);
-      else this.#handlers.onAccess(event.access);
+      switch (event.type) {
+        case "session.snapshot":
+          this.#handlers.onSnapshot(event.snapshot);
+          return;
+        case "access.snapshot":
+          this.#handlers.onAccess(event.access);
+          return;
+        case "archive.snapshot":
+          this.#handlers.onArchive(event.archive);
+          return;
+        case "archive.transcript":
+          this.#handlers.onTranscript(event);
+          return;
+        case "archive.failed":
+          this.#handlers.onArchiveFailure(event);
+          return;
+      }
     });
     port.onDisconnect.addListener(() => {
       if (this.#port === port) this.#port = null;

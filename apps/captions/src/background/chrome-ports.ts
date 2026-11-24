@@ -13,6 +13,7 @@ import {
 import type { CoordinatorPorts, OffscreenStartRequest } from "../session/session-coordinator";
 import { reportError } from "../diagnostics";
 import { CaptionsError } from "../session/session-state";
+import type { CapturedTabInfo } from "../transcript/transcript-archive";
 
 const OFFSCREEN_PATH = "offscreen.html";
 
@@ -30,6 +31,16 @@ export function createChromePorts(
     newSessionId: () => crypto.randomUUID(),
     report: (error) => reportError("background", error),
   };
+}
+
+/**
+ * URL and title of the captured tab for the saved transcript (Task 11). Both are populated only
+ * while the activeTab grant from the toolbar click applies; otherwise they are undefined and the
+ * archive uses its placeholder source and generic title.
+ */
+export async function describeTab(tabId: number): Promise<CapturedTabInfo> {
+  const tab = await browser.tabs.get(tabId);
+  return { url: tab.url, title: tab.title };
 }
 
 async function getStreamId(tabId: number): Promise<string> {

@@ -7,6 +7,8 @@
  *   Start/Stop and the access code. The code is exchanged once for a short-lived credential,
  *   which is stored in `storage.session`; neither is ever sent to the panel or logged.
  * - The offscreen document reports transcript, heartbeat and end events.
+ * - The transcript archive (Task 11) persists finalized captions and gaps of each session in
+ *   Captions' IndexedDB database and answers saved-transcript and bookmark requests.
  * All inbound messages are validated before use.
  */
 import { browser, type Browser } from "wxt/browser";
@@ -15,7 +17,12 @@ import { AccessController } from "../src/access/access-controller";
 import type { AccessView } from "../src/access/access-state";
 import { exchangeAccessCode } from "../src/access/credential-exchange-client";
 import { CredentialStore } from "../src/access/credential-store";
-import { createChromePorts } from "../src/background/chrome-ports";
+import { createApplicationStorage } from "@accessibility/browser";
+import { handleArchiveCommand, isArchiveCommand } from "../src/background/archive-commands";
+import { createChromePorts, describeTab } from "../src/background/chrome-ports";
+import type { ArchiveView } from "../src/transcript/archive-view";
+import { createSessionMarkerStore } from "../src/transcript/session-markers";
+import { TranscriptArchive } from "../src/transcript/transcript-archive";
 import { CREDENTIAL_EXCHANGE_TIMEOUT_MS, GATEWAY_CREDENTIALS_URL, GATEWAY_STREAM_URL } from "../src/config";
 import { reportError } from "../src/diagnostics";
 import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
@@ -60,6 +67,29 @@ export default defineBackground(() => {
     report: (error) => reportError("background", error),
   });
 
+  // Local transcript persistence (Task 11): Captions' own IndexedDB database, owned here.
+  const storage = createApplicationStorage("kiroween-captions");
+  const sendArchive = (port: Browser.runtime.Port, archive: ArchiveView): void =>
+    post(port, { type: "archive.snapshot", protocolVersion: PROTOCOL_VERSION, archive });
+  const archive = new TranscriptArchive({
+    documents: storage.documents,
+    bookmarks: storage.bookmarks,
+    markers: createSessionMarkerStore(browser.storage.local),
+    timers: {
+      setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+      clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+    },
+    clock: { now: () => new Date() },
+    newBookmarkId: () => crypto.randomUUID(),
+    describeTab,
+    publish: (view) => {
+      for (const port of panels) sendArchive(port, view);
+    },
+    report: (error) => reportError("archive", error),
+  });
+  // A session left active by a previous service worker becomes "interrupted" (its capture is gone).
+  archive.initialize().catch((error: unknown) => reportError("archive", error));
+
   const coordinator = new SessionCoordinator(
     createChromePorts(
       (snapshot) => {
@@ -71,6 +101,7 @@ export default defineBackground(() => {
       },
     ),
     GATEWAY_STREAM_URL,
+    { sink: archive },
   );
 
   browser.action.onClicked.addListener((tab) => {
@@ -97,6 +128,16 @@ export default defineBackground(() => {
         return;
       }
       const command = parsed.value;
+      if (isArchiveCommand(command)) {
+        // Replies go only to the requesting panel.
+        handleArchiveCommand(archive, command).then(
+          (reply) => {
+            if (panels.has(port)) post(port, reply);
+          },
+          (error: unknown) => reportError("archive", error),
+        );
+        return;
+      }
       const work =
         command.type === "session.start"
           ? coordinator.start(command.tabId)
@@ -105,9 +146,10 @@ export default defineBackground(() => {
             : access.submit(command.accessCode);
       work.catch((error: unknown) => reportError("background", error));
     });
-    // A reopened panel immediately shows the live session (C-2) and current access state.
+    // A reopened panel immediately shows the live session (C-2), access state and saved transcripts.
     send(port, coordinator.getSnapshot());
     sendAccess(port, access.view);
+    sendArchive(port, archive.view);
     access.refresh().catch((error: unknown) => reportError("background", error));
   });
 

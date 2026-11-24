@@ -68,10 +68,24 @@ export interface CoordinatorClock {
   clearTimeout(handle: unknown): void;
 }
 
+/**
+ * Receives the session's transcript for local persistence (Task 11, `TranscriptArchive`).
+ * Calls are synchronous notifications; the sink owns its own async work and error reporting,
+ * so persistence can never block or fail capture.
+ */
+export interface TranscriptSink {
+  sessionStarted(sessionId: string, tabId: number): void;
+  /** After every applied transcript change, including provisional-only changes. */
+  transcriptChanged(state: TranscriptState): void;
+  /** When Stop or a failure begins cleanup; the transcript no longer changes after this. */
+  sessionEnded(sessionId: string, state: TranscriptState | null): void;
+}
+
 export interface SessionCoordinatorOptions {
   readonly clock?: CoordinatorClock;
   /** A hung browser cleanup must not leave the lifecycle indefinitely invisible. */
   readonly cleanupTimeoutMs?: number;
+  readonly sink?: TranscriptSink;
 }
 
 const SYSTEM_CLOCK: CoordinatorClock = {
@@ -99,12 +113,14 @@ export class SessionCoordinator {
 
   readonly #clock: CoordinatorClock;
   readonly #cleanupTimeoutMs: number;
+  readonly #sink: TranscriptSink | null;
 
   constructor(ports: CoordinatorPorts, gatewayUrl: string, options: SessionCoordinatorOptions = {}) {
     this.#ports = ports;
     this.#gatewayUrl = gatewayUrl;
     this.#clock = options.clock ?? SYSTEM_CLOCK;
     this.#cleanupTimeoutMs = options.cleanupTimeoutMs ?? DEFAULT_CLEANUP_TIMEOUT_MS;
+    this.#sink = options.sink ?? null;
   }
 
   getSnapshot(): SessionSnapshot {
@@ -124,6 +140,7 @@ export class SessionCoordinator {
     this.#transcript = newTranscript(sessionId);
     this.#transcriptView = toTranscriptView(this.#transcript);
     this.#offscreenSequence = INITIAL_SEQUENCE;
+    this.#notify((sink) => sink.sessionStarted(sessionId, tabId));
     this.#dispatch({ type: "start_requested", sessionId, tabId });
 
     try {
@@ -265,7 +282,18 @@ export class SessionCoordinator {
     }
     if (outcome.kind !== "applied") return;
     this.#transcriptView = toTranscriptView(state);
+    this.#notify((sink) => sink.transcriptChanged(state));
     this.#publish();
+  }
+
+  #notify(call: (sink: TranscriptSink) => void): void {
+    if (this.#sink === null) return;
+    try {
+      call(this.#sink);
+    } catch (error: unknown) {
+      // Persistence must never break capture.
+      this.#ports.report(error);
+    }
   }
 
   #beginStop(sessionId: string, reason: TerminalReason): Promise<void> {
@@ -293,6 +321,9 @@ export class SessionCoordinator {
   }
 
   #startCleanup(sessionId: string): Promise<void> {
+    // Stop, failure and reconnect exhaustion all pass here: flush the finalized transcript now.
+    const transcript = this.#transcript?.sessionId === sessionId ? this.#transcript : null;
+    this.#notify((sink) => sink.sessionEnded(sessionId, transcript));
     const done = this.#runCleanup(sessionId);
     const timeout = this.#clock.setTimeout(() => {
       if (this.#cleanup?.sessionId !== sessionId) return;
