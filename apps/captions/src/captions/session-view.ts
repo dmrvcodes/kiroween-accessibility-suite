@@ -53,6 +53,8 @@ const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
     "This access code is already captioning in another tab or browser. Stop that session, then choose Start captions again.",
   gateway_busy:
     "The caption gateway is busy with other sessions, so capture was stopped. Wait a minute, then choose Start captions again.",
+  reconnect_exhausted:
+    "Captions lost the connection to the caption gateway and could not restore it, so capture was stopped. Your finalized captions are kept. Check your network and the gateway, then choose Start captions to begin a new session.",
 };
 
 export function terminalNotice(reason: TerminalReason | null): Notice | null {

@@ -34,3 +34,13 @@ export const HEARTBEAT_MS = 20_000;
 /** About five seconds at 48 kHz PCM16 mono, also bounded independently by time. */
 export const AUDIO_QUEUE_MAX_BYTES = 512 * 1024;
 export const AUDIO_QUEUE_MAX_DURATION_MS = 5_000;
+
+/**
+ * Bounded reconnect after a lost gateway stream (Task 10, C-5): at most 4 attempts with
+ * equal-jitter exponential backoff (0.25-0.5 s, 0.5-1 s, 1-2 s, 2-4 s), all started within 20 s
+ * of the loss. Audio replay is limited to the audio queue bound above.
+ */
+export const RECONNECT_MAX_ATTEMPTS = 4;
+export const RECONNECT_BASE_DELAY_MS = 500;
+export const RECONNECT_MAX_DELAY_MS = 4_000;
+export const RECONNECT_DEADLINE_MS = 20_000;

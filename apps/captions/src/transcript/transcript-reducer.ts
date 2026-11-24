@@ -106,6 +106,15 @@ export function reduceTranscript(state: TranscriptState, event: TranscriptInput)
   return event.type === "gap" ? reduceGap(state, event) : reduceSegment(state, event);
 }
 
+/**
+ * Drops all provisional text, keeping finals and gaps (Task 10). Used when the gateway stream that
+ * produced it was lost: its provisional segments can never be finalized, and the replayed audio is
+ * transcribed again under new segment IDs. Returns the same object when nothing is provisional.
+ */
+export function discardProvisional(state: TranscriptState): TranscriptState {
+  return state.interim.length === 0 ? state : { ...state, interim: [] };
+}
+
 /** Reduces events in order. Convenience for tests and replays. */
 export function reduceAll(state: TranscriptState, events: readonly TranscriptInput[]): TranscriptState {
   return events.reduce((current, event) => reduceTranscript(current, event).state, state);

@@ -64,7 +64,7 @@
   - Add Recover missed moment, a 45-second finalized recovery window, newer-result count and an explicit Return to live captions action.
   - _Requirements: C-1, C-6, C-11, C-13_
 
-- [ ] 10. Implement reconnect and gap behavior
+- [x] 10. Implement reconnect and gap behavior
   - Add bounded backoff, jitter, deadline and cancellation.
   - Replay buffered audio only within the supported window.
   - Insert visible gaps for irrecoverably lost ranges.
@@ -508,3 +508,37 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - `git diff --check`: exit 0.
 
 **Not verified:** any of this in a real Chrome/Edge side panel: initial focus behaviour after a toolbar click, keyboard-only flow, 200 %/400 % zoom with large caption sizes, real colour rendering and contrast of native radios on dark pairs, axe in a real browser, VoiceOver/NVDA announcement of status, log, the opt-in provisional announcer and the newer-count status; preference persistence across a browser restart; Edge's side-panel position setting.
+
+### 2026-11-24 — Task 10 reconnect and gap behavior
+
+**Scope:** bounded reconnect of a lost gateway stream, replay within the audio queue window, explicit `connection_lost` gaps and the exhaustion path (C-5, C-6, C-7). Not included: persistence of the finished transcript (Task 11), export (Task 13), any gateway change (none was needed). No browser run was performed.
+
+**Where it runs:** the offscreen document owns the socket, the bounded queue and reliable timers, so it runs the policy; the service worker only mirrors state. New validated offscreen events `offscreen.connection-lost {attempt}` and `offscreen.connection-restored` drive the existing Task 3 `reconnecting`/`streaming` transitions. `offscreen.audio-gap` now accepts reason `connection_lost` and optional `firstSeq`/`lastSeq` (a range-only gap is used for delivered audio that already left the window).
+
+**Policy (`src/offscreen/reconnect-policy.ts`, pure):** at most 4 attempts; equal-jitter exponential backoff from the injected random source, delay in `[cap/2, cap)` with `cap = min(4000, 500 · 2^(n−1))` ms (0.25–0.5 s, 0.5–1 s, 1–2 s, 2–4 s); a 20 s deadline from the loss (an attempt is never scheduled at or past it, and an attempt still pending at the deadline is aborted). Constants in `src/config.ts`. Classification is by a typed `ConnectionLoss` that `gateway-connection.ts` now attaches to every failure (`GatewayConnectionError.loss`):
+
+| Retry | Losses |
+|-------|--------|
+| yes | socket closed or errored without `stream.end`; ready timeout; send failure; `provider_unavailable`, `provider_error`, `server_busy`, `server_shutdown`, `idle_timeout`, `concurrency_limit` (the lost stream may still hold the grant's single lease until the gateway notices the disconnect) |
+| no | `unauthorized` (credential expired or revoked → existing unauthorized message, credential discarded), `quota_exhausted`, `session_duration_exceeded`, `origin_not_allowed`, `unsupported_*`, `invalid_configuration`, `unsupported_version` and every protocol violation (fail closed, Task 2), aborted, and any error without a typed loss |
+| never reaches the policy | user Stop, tab closed, capture ended, any failure before the first `stream.ready` (a failed Start is not retried) |
+
+**Attempt identity:** the extension session ID and the credential stay the same; each attempt is a new socket, a new gateway stream (new grant lease, new server `seq` from 0, new sequence guard) and a new generation number in the controller. Callbacks of any other generation are ignored (tested with late `onTranscript`/`onClosed` from the lost stream). Each gateway stream restarts at `seg-1`, so segment IDs of generation g > 0 are rewritten to `c<g>:seg-N` before they leave the offscreen document; generation 0 keeps `seg-N`, so existing block IDs are unchanged.
+
+**Replay window:** frames sent on the current stream stay in a second bounded queue until a final's end time confirms them. On loss they are put back in front of the frames captured during the outage. The Task 4 queue bound (5,000 ms / 512 KiB) is the replay window; what it pushes out is lost. After reconnect the retained frames are resent in capture order (the gateway's `CaptureTimeline` keeps their true capture times). Delivered audio that left the window while connected is presumed transcribed, except that the start of any provisional segment of the lost stream marks where unfinished speech began: `[that start, first retained frame)` becomes a gap.
+
+**Gaps and transcript:** lost ranges are merged and emitted once, as `connection_lost` gaps with exact capture ranges, when the reconnect resolves (restored, exhausted or capture ended); the reducer merges them with touching gaps (Task 8). On `connection-lost` the coordinator drops provisional text (new pure `discardProvisional`), because the lost stream can never finalize it; finals and gaps are kept, and transcript events arriving while `reconnecting` are not applied.
+
+**Exhaustion:** all queued audio is reported as a gap, then timers, the pending attempt, queues, audio graph, tracks and socket are released once, and `offscreen.ended` carries the new failure code `reconnect_exhausted`. The coordinator goes `failed → stopped`, keeps the full transcript (`getTranscript()`, snapshot entries) for Tasks 11/13, and the panel shows "Captions lost the connection to the caption gateway and could not restore it, so capture was stopped. Your finalized captions are kept. …". Nothing restarts without a new Start (C-1).
+
+**Tests** (Captions 18 files / 178 tests, was 16 / 157): `reconnect-policy.test.ts` (schedule, jitter bounds with fixed and property-generated random values, attempts and deadline, invalid policies, full classification table over `GATEWAY_END_CODES`); `offscreen-reconnect.test.ts` with a fake clock and scripted gateways (successful reconnect with in-window replay, one merged gap for frames pushed out, namespaced IDs, stale-stream callbacks ignored, no pending timers; range-only gap for provisional speech outside the window; Stop during an attempt and during backoff cancels everything with an empty timer queue, no later attempts, audio closed once; exhaustion after 4 attempts with gap then `reconnect_exhausted`; deadline aborts a hanging attempt; non-retryable loss ends without retry; `unauthorized` during reconnect; property over 100 random interleavings of losses and finals from current and stale streams: unique finals and zero reducer conflicts; a mutation without namespacing fails it); coordinator tests (reconnecting/streaming, provisional dropped, finals kept, gap entry, exhaustion keeps the transcript and does not restart, stale session ignored); a typed-loss test in `gateway-connection.test.ts`; queue `prepend`/`shift`/`discardThrough`. The property test is not flagged as a PBT task in the spec tooling, so no PBT status was recorded.
+
+**Automated evidence (2026-11-24, repository root)**
+- `pnpm typecheck`: exit 0.
+- `pnpm test`: exit 0. Captions 18 / 178, Core 6 / 71, Speech gateway 4 / 102, Browser 4 / 39, UI 3 / 17.
+- `pnpm build`: exit 0; manifest permissions unchanged (`activeTab`, `tabCapture`, `offscreen`, `sidePanel`, `storage`).
+- `git diff --check`: exit 0.
+
+**Known limitations:** replayed audio counts against the grant's audio quota again. A loss reported before the service worker has processed the offscreen start response is not shown as `reconnecting` (the reducer only enters it from `streaming`); the offscreen document still reconnects. Audio captured during an outage that ends with the user's Stop is discarded without a gap, because the session is already stopping. Back-pressure on a slow socket is still not handled (Task 5 note).
+
+**Not verified:** reconnect against a real gateway restart or network drop in Chrome/Edge, audible playback during the outage, status and gap announcements with VoiceOver/NVDA, and behaviour across an MV3 service-worker restart during `reconnecting`.

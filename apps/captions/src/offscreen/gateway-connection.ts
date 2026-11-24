@@ -1,6 +1,8 @@
 /**
- * WebSocket client for gateway protocol v1 (C-3, C-4). One connection per session, no reconnect
- * (task 10). The short-lived stream credential travels in `stream.configure` (browsers cannot
+ * WebSocket client for gateway protocol v1 (C-3, C-4, C-5). One connection is one gateway stream;
+ * the offscreen controller opens a new connection for each reconnect attempt (Task 10). Every
+ * failure is a `GatewayConnectionError` whose `loss` says why, so the reconnect policy can
+ * classify it without parsing diagnostics. The short-lived stream credential travels in `stream.configure` (browsers cannot
  * set an Authorization header on a WebSocket) and is never logged or put in a diagnostic.
  *
  * Rejection policy: every gateway message is validated before use. A message that is not
@@ -25,6 +27,23 @@ import {
 } from "@accessibility/core/speech-protocol";
 import type { Pcm16AudioFrame } from "../audio/audio-frame";
 import { CaptionsError, type CaptionFailureCode } from "../session/session-state";
+import type { ConnectionLoss } from "./reconnect-policy";
+
+/** A connection failure with its typed cause. */
+export class GatewayConnectionError extends CaptionsError {
+  readonly loss: ConnectionLoss;
+
+  constructor(code: CaptionFailureCode, diagnostic: string, loss: ConnectionLoss, options?: { readonly cause?: unknown }) {
+    super(code, diagnostic, options);
+    this.name = "GatewayConnectionError";
+    this.loss = loss;
+  }
+}
+
+/** The typed loss of a connection error, or null for an error without one (never retried). */
+export function connectionLossOf(error: unknown): ConnectionLoss | null {
+  return error instanceof GatewayConnectionError ? error.loss : null;
+}
 
 export interface SocketHandlers {
   open(): void;
@@ -72,13 +91,13 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
     const serverSequence = createSequenceGuard();
 
     if (options.signal.aborted) {
-      reject(new CaptionsError("startup_failed", "Session was stopped before the gateway connected."));
+      reject(new GatewayConnectionError("startup_failed", "Session was stopped before the gateway connected.", ABORTED));
       return;
     }
     try {
       socket = options.createSocket(options.url);
     } catch (cause: unknown) {
-      reject(new CaptionsError("socket_failed", "Could not create the gateway socket.", { cause }));
+      reject(new GatewayConnectionError("socket_failed", "Could not create the gateway socket.", SOCKET_ERROR, { cause }));
       return;
     }
 
@@ -106,7 +125,8 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       else reject(error);
     };
 
-    const violation = (diagnostic: string): void => fail(new CaptionsError("socket_failed", diagnostic));
+    const violation = (diagnostic: string): void =>
+      fail(new GatewayConnectionError("socket_failed", diagnostic, { kind: "protocol_violation" }));
 
     const connection: GatewayConnection = {
       sendAudio(frame) {
@@ -124,7 +144,7 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
           socket.send(JSON.stringify(header));
           socket.send(frame.pcm);
         } catch (cause: unknown) {
-          fail(new CaptionsError("socket_failed", "Sending audio to the gateway failed.", { cause }));
+          fail(new GatewayConnectionError("socket_failed", "Sending audio to the gateway failed.", { kind: "send_failed" }, { cause }));
         }
       },
       close() {
@@ -155,14 +175,15 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       "abort",
       () => {
         if (phase === "connecting") {
-          fail(new CaptionsError("startup_failed", "Session was stopped before the gateway connected."));
+          fail(new GatewayConnectionError("startup_failed", "Session was stopped before the gateway connected.", ABORTED));
         }
       },
       { once: true },
     );
 
     timer = setTimeout(
-      () => fail(new CaptionsError("socket_failed", "The gateway did not respond in time.")),
+      () =>
+        fail(new GatewayConnectionError("socket_failed", "The gateway did not respond in time.", { kind: "ready_timeout" })),
       options.timeoutMs,
     );
 
@@ -171,13 +192,19 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
       try {
         json = JSON.parse(data);
       } catch (cause: unknown) {
-        fail(new CaptionsError("socket_failed", "Gateway sent malformed JSON.", { cause }));
+        fail(
+          new GatewayConnectionError("socket_failed", "Gateway sent malformed JSON.", { kind: "protocol_violation" }, { cause }),
+        );
         return;
       }
       const parsed = parseMessage(gatewayServerMessageSchema, json);
       if (!parsed.ok) {
         if (parsed.rejection === "unsupported_version") {
-          fail(new CaptionsError("protocol_mismatch", `Gateway protocol mismatch: ${parsed.detail}.`));
+          fail(
+            new GatewayConnectionError("protocol_mismatch", `Gateway protocol mismatch: ${parsed.detail}.`, {
+              kind: "protocol_mismatch",
+            }),
+          );
         } else {
           violation(`Gateway sent an invalid message (${parsed.detail}).`);
         }
@@ -235,7 +262,9 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
         try {
           socket.send(JSON.stringify(configure));
         } catch (cause: unknown) {
-          fail(new CaptionsError("socket_failed", "Could not negotiate with the gateway.", { cause }));
+          fail(
+            new GatewayConnectionError("socket_failed", "Could not negotiate with the gateway.", { kind: "send_failed" }, { cause }),
+          );
         }
       },
       message(data) {
@@ -247,10 +276,10 @@ export function openGatewayConnection(options: GatewayConnectionOptions): Promis
         handleText(data);
       },
       error() {
-        fail(new CaptionsError("socket_failed", "The gateway connection failed."));
+        fail(new GatewayConnectionError("socket_failed", "The gateway connection failed.", SOCKET_ERROR));
       },
       close() {
-        fail(new CaptionsError("socket_failed", "The gateway connection closed."));
+        fail(new GatewayConnectionError("socket_failed", "The gateway connection closed.", { kind: "socket_closed" }));
       },
     });
   });
@@ -274,10 +303,13 @@ export function failureCodeForEnd(code: GatewayEndCode): CaptionFailureCode {
   }
 }
 
-function endReasonToError(reason: GatewayEndReason): CaptionsError {
+function endReasonToError(reason: GatewayEndReason): GatewayConnectionError {
   const diagnostic = `Gateway ended the stream: ${reason.code} (${reason.message})`;
-  return new CaptionsError(failureCodeForEnd(reason.code), diagnostic);
+  return new GatewayConnectionError(failureCodeForEnd(reason.code), diagnostic, { kind: "gateway_end", code: reason.code });
 }
+
+const ABORTED: ConnectionLoss = { kind: "aborted" };
+const SOCKET_ERROR: ConnectionLoss = { kind: "socket_error" };
 
 /** Adapts the browser WebSocket to `SocketLike`. */
 export const createBrowserSocket: SocketFactory = (url) => {

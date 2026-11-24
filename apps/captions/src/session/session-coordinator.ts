@@ -18,6 +18,7 @@
 import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../protocol/runtime-messages";
 import { acceptSequence, INITIAL_SEQUENCE, type SequenceState } from "@accessibility/core/speech-protocol";
 import {
+  discardProvisional,
   EMPTY_TRANSCRIPT_VIEW,
   newTranscript,
   reduceTranscript,
@@ -171,10 +172,20 @@ export class SessionCoordinator {
   }
 
   /**
-   * Task 10 will call this after it has started a bounded reconnect attempt. This task owns the
-   * state transition only; it deliberately does not schedule retries or replay audio.
+   * The offscreen document lost the gateway stream and is running the bounded reconnect policy
+   * (Task 10; the offscreen document owns timers, replay and gaps). Provisional text of the lost
+   * stream is dropped because it can never be finalized; finals and gaps are kept.
    */
   handleConnectionInterrupted(sessionId: string): void {
+    const state = this.#state;
+    if (state.phase !== "streaming" || state.sessionId !== sessionId) return;
+    if (this.#transcript !== null) {
+      const next = discardProvisional(this.#transcript);
+      if (next !== this.#transcript) {
+        this.#transcript = next;
+        this.#transcriptView = toTranscriptView(next);
+      }
+    }
     this.#dispatch({ type: "connection_lost", sessionId });
   }
 
@@ -205,6 +216,12 @@ export class SessionCoordinator {
 
     switch (event.type) {
       case "offscreen.heartbeat":
+        return;
+      case "offscreen.connection-lost":
+        this.handleConnectionInterrupted(event.sessionId);
+        return;
+      case "offscreen.connection-restored":
+        this.handleConnectionRestored(event.sessionId);
         return;
       case "offscreen.audio-gap":
         // Dropped audio becomes an explicit transcript gap (C-5, C-7), also while reconnecting.

@@ -25,7 +25,9 @@ export type CaptionFailureCode =
   /** The access grant is already streaming at its concurrency limit. */
   | "concurrency_limit"
   /** The gateway process is at its overall stream limit. */
-  | "gateway_busy";
+  | "gateway_busy"
+  /** The gateway stream was lost and the bounded reconnect policy ran out (Task 10). */
+  | "reconnect_exhausted";
 
 export interface CaptionFailure {
   readonly code: CaptionFailureCode;
@@ -59,7 +61,7 @@ export type SessionState =
   | { readonly phase: "requesting"; readonly sessionId: string; readonly tabId: number }
   | { readonly phase: "connecting"; readonly sessionId: string; readonly tabId: number }
   | { readonly phase: "streaming"; readonly sessionId: string; readonly tabId: number }
-  /** Transport retry policy is added in Task 10; Task 3 owns this explicit lifecycle state. */
+  /** Capture continues while the offscreen document runs the bounded reconnect policy (Task 10). */
   | { readonly phase: "reconnecting"; readonly sessionId: string; readonly tabId: number }
   | {
       readonly phase: "stopping";

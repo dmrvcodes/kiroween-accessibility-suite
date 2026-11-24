@@ -22,6 +22,7 @@ export const FAILURE_CODES = [
   "quota_exhausted",
   "concurrency_limit",
   "gateway_busy",
+  "reconnect_exhausted",
 ] as const satisfies readonly CaptionFailureCode[];
 
 // Compile-time check that FAILURE_CODES lists every CaptionFailureCode.

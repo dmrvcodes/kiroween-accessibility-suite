@@ -9,6 +9,10 @@ import {
   AUDIO_QUEUE_MAX_DURATION_MS,
   GATEWAY_READY_TIMEOUT_MS,
   HEARTBEAT_MS,
+  RECONNECT_BASE_DELAY_MS,
+  RECONNECT_DEADLINE_MS,
+  RECONNECT_MAX_ATTEMPTS,
+  RECONNECT_MAX_DELAY_MS,
 } from "../../src/config";
 import { browserTabAudioDeps } from "../../src/offscreen/browser-adapters";
 import { createBrowserSocket, openGatewayConnection } from "../../src/offscreen/gateway-connection";
@@ -35,6 +39,12 @@ const controller = new OffscreenController({
   report,
   heartbeatMs: HEARTBEAT_MS,
   audioQueueLimits: { maxBytes: AUDIO_QUEUE_MAX_BYTES, maxDurationMs: AUDIO_QUEUE_MAX_DURATION_MS },
+  reconnectPolicy: {
+    maxAttempts: RECONNECT_MAX_ATTEMPTS,
+    baseDelayMs: RECONNECT_BASE_DELAY_MS,
+    maxDelayMs: RECONNECT_MAX_DELAY_MS,
+    deadlineMs: RECONNECT_DEADLINE_MS,
+  },
 });
 
 browser.runtime.onMessage.addListener((raw: unknown, sender, sendResponse: (response: OffscreenResponse) => void) => {

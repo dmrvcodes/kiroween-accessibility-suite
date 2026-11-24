@@ -515,3 +515,68 @@ describe("SessionCoordinator transcript reduction (C-4, C-5, C-7)", () => {
     expect(reports).not.toContain("Accepted text");
   });
 });
+
+describe("SessionCoordinator reconnect events (C-5, Task 10)", () => {
+  const envelope = (sessionId: string) => ({ target: "background", protocolVersion: 1, sessionId, seq: nextSeq() }) as const;
+  const lost = (sessionId: string): OffscreenEvent => ({ ...envelope(sessionId), type: "offscreen.connection-lost", attempt: 0 });
+  const restored = (sessionId: string): OffscreenEvent => ({ ...envelope(sessionId), type: "offscreen.connection-restored" });
+  const lostGap = (sessionId: string): OffscreenEvent => ({
+    ...envelope(sessionId),
+    type: "offscreen.audio-gap",
+    gap: { reason: "connection_lost", startSeconds: 1, endSeconds: 3 },
+  });
+  const interim = (sessionId: string, segmentId: string): OffscreenEvent => ({
+    ...envelope(sessionId),
+    type: "offscreen.transcript",
+    event: { type: "interim", sessionId, segmentId, revision: 0, text: "maybe", range: { startSeconds: 1, endSeconds: 2 } },
+  });
+
+  it("enters reconnecting, drops provisional text of the lost stream and returns to streaming", async () => {
+    const { coordinator } = setup();
+    await coordinator.start(3);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 0, "Kept."));
+    await coordinator.handleOffscreenEvent(interim("session-1", "seg-2"));
+    await coordinator.handleOffscreenEvent(lost("session-1"));
+    expect(coordinator.getSnapshot().state.phase).toBe("reconnecting");
+    expect(coordinator.getSnapshot().transcript.interim).toEqual([]);
+    await coordinator.handleOffscreenEvent(interim("session-1", "seg-3")); // in-flight results are not shown
+    expect(coordinator.getSnapshot().transcript.interim).toEqual([]);
+
+    await coordinator.handleOffscreenEvent(restored("session-1"));
+    await coordinator.handleOffscreenEvent(lostGap("session-1"));
+    expect(coordinator.getSnapshot().state.phase).toBe("streaming");
+    expect(coordinator.getSnapshot().transcript.entries).toEqual([
+      expect.objectContaining({ kind: "caption", text: "Kept." }),
+      expect.objectContaining({ kind: "gap", reasons: ["connection_lost"], text: "Audio unavailable from 0:01 to 0:03" }),
+    ]);
+  });
+
+  it("after exhaustion stops with reconnect_exhausted, keeps the transcript and never restarts", async () => {
+    const { ports, coordinator } = setup();
+    await coordinator.start(3);
+    await coordinator.handleOffscreenEvent(transcript("session-1", "final", 0, "Kept."));
+    await coordinator.handleOffscreenEvent(lost("session-1"));
+    await coordinator.handleOffscreenEvent(lostGap("session-1"));
+    await coordinator.handleOffscreenEvent({
+      ...envelope("session-1"),
+      type: "offscreen.ended",
+      outcome: { kind: "error", failure: { code: "reconnect_exhausted", diagnostic: "Gave up." } },
+    });
+    expect(coordinator.getSnapshot().state).toEqual({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "reconnect_exhausted", diagnostic: "Gave up." } },
+    });
+    expect(coordinator.getSnapshot().transcript.entries.map((entry) => entry.kind)).toEqual(["caption", "gap"]);
+    expect(coordinator.getTranscript()?.finals.map((segment) => segment.text)).toEqual(["Kept."]);
+    expect(ports.stops).toEqual(["session-1"]);
+    expect(ports.starts).toHaveLength(1);
+    expect(ports.credentialRejections).toBe(0);
+  });
+
+  it("ignores reconnect events of a stale session", async () => {
+    const { coordinator } = setup();
+    await coordinator.start(3);
+    await coordinator.handleOffscreenEvent(lost("other-session"));
+    expect(coordinator.getSnapshot().state.phase).toBe("streaming");
+  });
+});

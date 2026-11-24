@@ -7,7 +7,8 @@
  * - Service worker -> offscreen document (`runtime.sendMessage` with response):
  *   `offscreen.start`, `offscreen.stop`, answered by an `OffscreenResponse`.
  * - Offscreen document -> service worker (`runtime.sendMessage`): `offscreen.transcript`,
- *   `offscreen.heartbeat`, `offscreen.ended`. These carry a per-session `seq` checked with
+ *   `offscreen.heartbeat`, `offscreen.audio-gap`, `offscreen.connection-lost`,
+ *   `offscreen.connection-restored`, `offscreen.ended`. These carry a per-session `seq` checked with
  *   `sequence-guard.ts`, because they change session state and their order matters.
  *
  * Panel intents and offscreen commands carry no `seq`: they are idempotent, keyed by session
@@ -192,16 +193,26 @@ export const offscreenEventSchema = z.discriminatedUnion("type", [
     type: z.literal("offscreen.audio-gap"),
     gap: z
       .object({
-        reason: z.literal("buffer_overflow"),
+        reason: z.enum(["buffer_overflow", "connection_lost"]),
         startSeconds: z.number().finite().nonnegative(),
         endSeconds: z.number().finite().nonnegative(),
-        firstSeq: sequenceSchema,
-        lastSeq: sequenceSchema,
+        firstSeq: sequenceSchema.optional(),
+        lastSeq: sequenceSchema.optional(),
       })
-      .refine((gap) => gap.endSeconds >= gap.startSeconds && gap.lastSeq >= gap.firstSeq, {
-        message: "gap range is invalid",
-      }) satisfies z.ZodType<AudioGap>,
+      .refine(
+        (gap) =>
+          gap.endSeconds >= gap.startSeconds &&
+          (gap.firstSeq === undefined) === (gap.lastSeq === undefined) &&
+          (gap.firstSeq === undefined || gap.lastSeq === undefined || gap.lastSeq >= gap.firstSeq),
+        { message: "gap range is invalid" },
+      ) satisfies z.ZodType<AudioGap>,
   }),
+  // The gateway stream was lost with a retryable reason; capture continues and a bounded
+  // reconnect runs in the offscreen document (Task 10). Provisional text of the lost stream
+  // will never be finalized.
+  z.object({ ...offscreenEnvelope, type: z.literal("offscreen.connection-lost"), attempt: z.number().int().nonnegative() }),
+  // A new gateway stream is ready; buffered audio within the replay window is being resent.
+  z.object({ ...offscreenEnvelope, type: z.literal("offscreen.connection-restored") }),
   z.object({
     ...offscreenEnvelope,
     type: z.literal("offscreen.ended"),

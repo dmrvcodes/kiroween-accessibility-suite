@@ -8,6 +8,22 @@ function frame(seq: number, startSample = seq * 160, sampleCount = 160, sampleRa
   return { type: "pcm16.frame", seq, startSample, sampleCount, sampleRateHz, pcm };
 }
 
+describe("BoundedAudioQueue replay support (C-5, Task 10)", () => {
+  it("prepends unconfirmed frames, drops the oldest past the window as connection_lost, and discards confirmed frames", () => {
+    const queue = new BoundedAudioQueue({ maxBytes: 1_000_000, maxDurationMs: 30 });
+    queue.enqueue(frame(3));
+    queue.enqueue(frame(4));
+    const gaps = queue.prepend([frame(0), frame(1), frame(2)], "connection_lost");
+    expect(gaps).toEqual([{ reason: "connection_lost", startSeconds: 0, endSeconds: 0.02, firstSeq: 0, lastSeq: 1 }]);
+    expect(queue.rangeSeconds).toEqual({ startSeconds: 0.02, endSeconds: 0.05 });
+    const confirmed = queue.shift();
+    expect(confirmed?.seq).toBe(2);
+    queue.discardThrough(0.04);
+    expect(queue.drain().map((value) => value.seq)).toEqual([4]);
+    expect(queue.rangeSeconds).toBeNull();
+  });
+});
+
 describe("BoundedAudioQueue (C-5, C-7, C-12)", () => {
   it("preserves FIFO order while under both limits", () => {
     const queue = new BoundedAudioQueue({ maxBytes: 2_000, maxDurationMs: 100 });

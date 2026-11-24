@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openGatewayConnection, type SocketHandlers, type SocketLike } from "../src/offscreen/gateway-connection";
+import { connectionLossOf, openGatewayConnection, type SocketHandlers, type SocketLike } from "../src/offscreen/gateway-connection";
 import { gatewayClientMessageSchema, type TranscriptEvent } from "@accessibility/core/speech-protocol";
 import type { Pcm16AudioFrame } from "../src/audio/audio-frame";
 
@@ -198,6 +198,41 @@ describe("openGatewayConnection rejection policy (protocol v1)", () => {
     expect(c.socket.closeCalls).toBe(1);
   });
 
+  it("attaches a typed loss to each failure so the reconnect policy can classify it (Task 10)", async () => {
+    const afterReady = async (data: string | null) => {
+      const losses: unknown[] = [];
+      const socket = new FakeSocket();
+      const promise = openGatewayConnection({
+        url: "ws://127.0.0.1:1/stream",
+        sessionId: "s1",
+        credential: "stream-credential-test",
+        format: { encoding: "pcm_s16le", sampleRateHz: 16_000, channels: 1 },
+        timeoutMs: 1000,
+        signal: new AbortController().signal,
+        createSocket: () => socket,
+        onTranscript: () => undefined,
+        onClosed: (error) => losses.push(connectionLossOf(error)),
+      });
+      socket.h.open();
+      socket.h.message(ready(0));
+      await promise;
+      if (data === null) socket.h.close();
+      else socket.h.message(data);
+      return losses;
+    };
+    expect(await afterReady(null)).toEqual([{ kind: "socket_closed" }]);
+    expect(
+      await afterReady(
+        JSON.stringify({ type: "stream.end", protocolVersion: 1, seq: 1, sessionId: "s1", reason: { code: "provider_unavailable", message: "x" } }),
+      ),
+    ).toEqual([{ kind: "gateway_end", code: "provider_unavailable" }]);
+    expect(await afterReady("{not json")).toEqual([{ kind: "protocol_violation" }]);
+
+    const beforeReady = open();
+    beforeReady.socket.h.open();
+    beforeReady.socket.h.error();
+    await expect(beforeReady.promise.catch((error: unknown) => connectionLossOf(error))).resolves.toEqual({ kind: "socket_error" });
+  });
   const violations: readonly (readonly [string, unknown])[] = [
     ["malformed JSON", "{not json"],
     ["a binary frame", new ArrayBuffer(4)],
