@@ -89,7 +89,7 @@ export function RecoveryView({
   const span = rangeLabels({ startSeconds: recovery.startSeconds, endSeconds: recovery.boundarySeconds });
   const countText = useThrottledAnnouncement(newerCaptionsText(newerCount), NEWER_COUNT_ANNOUNCEMENT_INTERVAL_MS);
   // Keep the visual counter's length fixed so new finals cannot reflow the frozen recovery list.
-  const visibleNewerCount = newerCount > 9_999 ? "9999+" : String(newerCount);
+  const visibleNewerCount = newerCount > 99 ? "99+" : String(newerCount);
   return (
     <section aria-labelledby={`${ids}-heading`} className="recovery">
       <h3 id={`${ids}-heading`} ref={headingRef} tabIndex={-1}>
@@ -100,7 +100,7 @@ export function RecoveryView({
         was when you opened it. Live captions continue in Current caption above.
       </p>
       <StatusMessage className="recovery-count">
-        <span aria-hidden="true">
+        <span aria-hidden="true" className="recovery-count__visible">
           Newer captions: <span className="recovery-count__value">{visibleNewerCount}</span>
         </span>
         <span className="visually-hidden">{countText}</span>

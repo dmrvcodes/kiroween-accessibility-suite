@@ -143,10 +143,15 @@ button[aria-disabled="true"] {
   padding: 0;
   margin-bottom: var(--a11y-space-2);
 }
+.recovery-count__visible {
+  display: block;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
 .recovery-count__value {
   /* The fixed slot prevents a changing count from shifting the frozen recovery list. */
   display: inline-block;
-  inline-size: 6ch;
+  inline-size: 4ch;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -246,6 +251,9 @@ mark {
 @media (max-width: 20rem) {
   main {
     padding: var(--a11y-space-2);
+  }
+  .finals {
+    padding-inline-start: 0.5em;
   }
   button {
     padding-inline: var(--a11y-space-2);
