@@ -1,26 +1,26 @@
 /**
- * Speech gateway location (`pnpm dev:gateway`, `apps/speech-gateway`). The development gateway
- * listens on loopback and uses the deterministic fake provider by default
- * (`SPEECH_PROVIDER=fake`), so audio does not leave this computer in this build.
- *
- * To use another gateway, change `GATEWAY_BASE_URL` and rebuild: `wxt.config.ts` derives the
- * single host permission from it (needed so the service worker can POST the access-code
- * exchange without CORS), and the stream URL uses the matching ws:// or wss:// scheme.
- * A hosted gateway must use https://, so the code and credential travel over TLS.
- *
- * This module has no browser globals so `wxt.config.ts` can import it.
+ * Public, build-time endpoint settings. WXT replaces these values in the extension bundle; never
+ * put provider credentials or access-code hashes in a WXT-prefixed variable.
  */
-import { CREDENTIAL_EXCHANGE_PATH } from "@accessibility/core/speech-protocol";
+import { CREDENTIAL_EXCHANGE_PATH, GATEWAY_STREAM_PATH } from "@accessibility/core/speech-protocol";
+import { resolveCaptionsBuildConfig } from "./build-config";
 
-export const GATEWAY_BASE_URL = "http://127.0.0.1:8787";
+const buildConfig = resolveCaptionsBuildConfig({
+  mode: import.meta.env.MODE,
+  gatewayBaseUrl: import.meta.env.WXT_GATEWAY_BASE_URL,
+  demoMediaOrigin: import.meta.env.WXT_DEMO_MEDIA_ORIGIN,
+  speechProvider: import.meta.env.WXT_SPEECH_PROVIDER,
+});
 
+export const GATEWAY_BASE_URL = buildConfig.gatewayBaseUrl;
 export const GATEWAY_CREDENTIALS_URL = new URL(CREDENTIAL_EXCHANGE_PATH, GATEWAY_BASE_URL).href;
 export const GATEWAY_STREAM_URL = gatewayStreamUrl(GATEWAY_BASE_URL);
-/** Narrowest match pattern for the gateway origin, e.g. `http://127.0.0.1:8787/*`. */
-export const GATEWAY_HOST_PERMISSION = `${new URL(GATEWAY_BASE_URL).origin}/*`;
+export const GATEWAY_HOST_PERMISSION = buildConfig.gatewayHostPermission;
+export const DEMO_MEDIA_ORIGINS = buildConfig.demoMediaOrigins;
+export const CAPTIONS_SPEECH_PROVIDER = buildConfig.speechProvider;
 
 export function gatewayStreamUrl(baseUrl: string): string {
-  const url = new URL("/stream", baseUrl);
+  const url = new URL(GATEWAY_STREAM_PATH, baseUrl);
   if (url.protocol === "https:") url.protocol = "wss:";
   else if (url.protocol === "http:") url.protocol = "ws:";
   else throw new RangeError("The gateway URL must use http: or https:.");

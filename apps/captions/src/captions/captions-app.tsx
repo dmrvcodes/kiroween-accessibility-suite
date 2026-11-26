@@ -42,6 +42,7 @@ import type { ArchiveView } from "../transcript/archive-view";
 import type { ArchiveClientState } from "./archive-requests";
 import { TranscriptLibrary } from "./transcript-library";
 import { navigationAvailability } from "./source-navigation";
+import { CAPTIONS_SPEECH_PROVIDER } from "../config";
 import type { TranscriptNavigation } from "./transcript-view";
 import { transcriptDocumentId } from "../transcript/transcript-reducer";
 import { ExportControl } from "./export-control";
@@ -134,6 +135,8 @@ export function CaptionsApp({
 
   const [accessCode, setAccessCode] = useState("");
   const [accessPrompt, setAccessPrompt] = useState<string | null>(null);
+  const [consentFocusRequest, setConsentFocusRequest] = useState(0);
+  const pendingAccessUnlock = useRef(false);
   const [preferences, setPreferences] = useState<CaptionPreferences>(DEFAULT_CAPTION_PREFERENCES);
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<RecoverySnapshot | null>(null);
@@ -167,6 +170,16 @@ export function CaptionsApp({
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
   }, []);
+
+  useEffect(() => {
+    if (!pendingAccessUnlock.current) return;
+    if (accessReady) {
+      pendingAccessUnlock.current = false;
+      setConsentFocusRequest((request) => request + 1);
+    } else if (access?.status === "none" && access.reason !== null) {
+      pendingAccessUnlock.current = false;
+    }
+  }, [access, accessReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -239,9 +252,11 @@ export function CaptionsApp({
     }
     setAccessPrompt(null);
     setAccessCode(""); // the code is not kept in the panel after it is sent
+    pendingAccessUnlock.current = true;
     try {
       onSubmitAccessCode(code);
     } catch (error: unknown) {
+      pendingAccessUnlock.current = false;
       setAccessPrompt(error instanceof Error ? error.message : "Captions could not send the access code. Try again.");
     }
   };
@@ -272,11 +287,12 @@ export function CaptionsApp({
         <p>
           When you choose <strong>Start captions</strong>, Captions captures the audio of the tab you are viewing and sends
           it through the project gateway to the configured speech provider to create captions. You keep hearing the tab
-          while it is captured. Audio is not saved.
+          while it is captured. The project does not store a raw audio recording.
         </p>
         <p>
-          In this development build the gateway is a local test service on this computer (127.0.0.1). It does not
-          transcribe speech; it returns sample captions.
+          {CAPTIONS_SPEECH_PROVIDER === "deepgram"
+            ? "This build sends captured audio through the project gateway to Deepgram for live speech recognition. Deepgram processes it under its own data-handling terms."
+            : "This build uses a deterministic sample provider. It does not recognize spoken words and returns sample captions so you can explore the workflow."}
         </p>
         <p>
           Capture continues until you choose <strong>Stop captions</strong> or close the tab. To caption a tab, click the
@@ -312,6 +328,7 @@ export function CaptionsApp({
       <SessionControls
         state={state}
         accessReady={accessReady}
+        focusConsentRequest={consentFocusRequest}
         onAccessMissing={() => focusAccessField("Enter your access code and choose Unlock captions before starting.")}
         onStart={onStart}
         onStop={onStop}

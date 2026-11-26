@@ -1,60 +1,87 @@
 # Kiroween Accessibility Suite
 
-Skeleton Crew submission with two independently installable browser extensions built on a shared TypeScript foundation:
+Skeleton Crew submission: two independently installable browser extensions built on one shared TypeScript foundation.
 
-- **Reader** converts a web lesson into a focused, configurable reading and text-to-speech experience.
-- **Captions** captures user-selected tab audio, displays live captions, and stores a searchable transcript with source timestamps.
+- **Captions** captures user-selected tab audio, displays live captions, keeps a searchable local transcript, and lets users recover missed moments.
+- **Reader** extracts web lessons into a focused reading surface with navigation, local bookmarks and text-to-speech.
+- A Captions export opens in Reader at the chosen transcript position, connecting the two applications through the shared accessible-document format.
 
-The repository is intentionally scaffolded around Kiro feature specs. Product behavior lives in `.kiro/specs/`; persistent project guidance lives in `.kiro/steering/`.
+The supported MVP target is desktop Chrome 116+. Edge is intended but still requires manual verification. Mobile browsers, Safari and Firefox are out of scope. Product requirements, designs and task history live in `.kiro/specs/`; project guidance lives in `.kiro/steering/`.
+
+## Current implementation status
+
+The local main branch contains the Reader and Captions flows, the authenticated gateway, the controlled demo and the cross-app transfer. Automated browser evidence currently uses the deterministic fake provider. The Deepgram adapter exists, but a live provider session and the judge deployment have not yet been verified. Do not describe the fake provider as speech recognition.
+
+See the latest recorded test limitations in [the verification report](docs/verification/2026-11-24-task14.md) and the remaining work in `.kiro/specs/captions/tasks.md` and `.kiro/specs/reader/tasks.md`.
 
 ## Prerequisites
 
 - Node.js 22+
 - pnpm 12+
-- Kiro IDE
+- Kiro IDE for spec-driven project work
 
-## Start here
+## Local development
 
-```bash
-pnpm install
+```sh
+pnpm install --frozen-lockfile
 pnpm typecheck
+pnpm test
 ```
 
-Open this repository root in Kiro. Read `.kiro/specs/shared-foundation/tasks.md`, then ask Kiro to implement the first unchecked task and validate it against the linked requirements.
+For interactive development, use separate terminals: follow [the gateway's local setup](apps/speech-gateway/README.md#run-locally) to create a temporary access-code hash and start the fake-provider gateway, then run `pnpm dev:demo` and the extension's `dev` script. The gateway returns scripted sample captions and does not recognize speech. Without a local access grant the Captions panel cannot unlock. Load the extensions unpacked in Chrome and use the controlled demo at `http://127.0.0.1:5173/`.
+
+Useful root commands:
+
+```sh
+pnpm test:e2e
+pnpm build
+```
+
+## Judge build preparation
+
+The judge build is intentionally separate from the local build. It requires HTTPS origins and live Deepgram configuration, embeds only public URLs, and rejects the fake provider. Keep provider keys, access-code hashes and credential-signing secrets in the gateway host's secret manager.
+
+1. Deploy the static demo and the speech gateway. Keep both available for judging; the gateway must use HTTPS/WSS.
+2. Copy `apps/captions/.env.judge.example` to `apps/captions/.env.judge.local` and put the deployed gateway and demo **origins only** in it.
+3. Configure the gateway with the stable Captions extension ID documented in [judge deployment](docs/judging/deployment.md), a limited demo grant, and Deepgram secrets.
+4. Build and package:
+
+```sh
+pnpm build:judge
+pnpm package:judge
+```
+
+5. Extract both extension ZIPs, load each extracted directory as an unpacked extension in a clean Chrome profile, and follow the judge scenario in [the deployment guide](docs/judging/deployment.md).
+
+The repository does not contain host credentials or a Deepgram key. A successful judge build proves only that the release is configured; live speech and remote availability still require a real end-to-end run.
 
 ## Workspace layout
 
 ```text
 apps/
-  reader/             Reader browser extension
-  captions/           Captions browser extension
-  speech-gateway/     Authenticated streaming speech proxy
-  demo/               Controlled public demo lesson
+  reader/             independently installable Reader extension
+  captions/           independently installable Captions extension
+  speech-gateway/     authenticated streaming speech proxy
+  demo/               controlled article and HTML5 video
 packages/
-  core/               Documents, transcript events, search, bookmarks, import/export
-  browser/            Browser messaging, storage, capture and navigation ports
-  ui/                 Shared accessible UI primitives and tokens
+  core/               documents, transcript events, search, bookmarks, import/export
+  browser/            browser messaging and isolated persistence
+  ui/                 shared accessible UI primitives and tokens
 .kiro/
-  steering/           Persistent product and engineering context
-  specs/              Requirements, designs and implementation tasks
+  steering/           persistent product and engineering guidance
+  specs/              requirements, designs and implementation tasks
 ```
 
-Reader and Captions remain separate applications and packages. They may share packages under `packages/`, but one application must not import implementation code from the other.
+Reader and Captions do not import implementation code from each other. Shared behavior belongs in packages only when it has an application-independent contract.
 
-## Useful commands
+## Kiro usage
 
-```bash
-pnpm typecheck       # Run `tsc --noEmit` in every workspace project (fails if one lacks the script)
-pnpm test            # Run unit and property-based tests (Vitest) in every project with tests
-pnpm test:e2e        # Run browser scenarios after extension scaffolding exists
-pnpm build           # Build all applications and libraries
-```
+The project is organized around Kiro specs and steering. The submission write-up must describe only the Kiro surfaces and workflows actually used, including which tasks were implemented with specs, how steering shaped work, and any hooks, MCP servers, powers or agents genuinely used. Do not claim a capability just because a configuration exists.
 
-Type checking is per project rather than through TypeScript project references: packages export TypeScript source, so each project checks its own sources and the shared sources it imports with strict settings (`tsconfig.base.json`, or the WXT-generated config for extensions). The WXT extensions run `wxt prepare` before `tsc` so their generated `.wxt/tsconfig.json` exists in a clean checkout. `packages/browser` tests run against an in-memory IndexedDB provided by `fake-indexeddb`.
-
-## Submission constraints
+## Hackathon and privacy
 
 - Keep `.kiro/` committed at the repository root.
 - Keep `apps/reader/` and `apps/captions/` as separate application folders.
-- Add an OSI-approved license before publishing the GitHub repository.
-- Record material Kiro-assisted decisions and discovered counterexamples in the relevant spec.
+- The committed demo tone is not speech. User-recorded narration must have an explicit redistribution license before it is committed or hosted.
+- Captured audio is sent to the configured provider only after user action and disclosure; raw audio is not saved by this project.
+- The judge gateway is a hackathon service. Keep access grants bounded and available only through the judging period.

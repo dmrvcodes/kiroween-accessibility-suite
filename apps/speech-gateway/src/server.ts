@@ -13,6 +13,7 @@
 import websocket from "@fastify/websocket";
 import {
   CREDENTIAL_EXCHANGE_PATH,
+  GATEWAY_STREAM_PATH,
   credentialExchangeRequestSchema,
   MAX_GATEWAY_MESSAGE_BYTES,
   PROTOCOL_VERSION,
@@ -31,7 +32,7 @@ import { systemScheduler, type Scheduler } from "./sessions/scheduler";
 import { createSessionRegistry } from "./sessions/session-registry";
 import { StreamSession, type GatewayLogger } from "./sessions/stream-session";
 
-export const STREAM_PATH = "/stream";
+export const STREAM_PATH = GATEWAY_STREAM_PATH;
 export const HEALTH_PATH = "/health";
 const SHUTDOWN_GRACE_MS = 1_000;
 /** `{"accessCode": "..."}` with a 128-character code fits comfortably. */

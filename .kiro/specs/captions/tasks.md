@@ -684,3 +684,13 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 **Open findings:** focus falls to `<body>` after a successful access-code unlock (needs a focus-target decision); one unexplained media-observer detach and one Reader Play error in early runs, not reproduced since diagnostics were added.
 
 **Still not verified:** VoiceOver, NVDA, Edge, physical toolbar click and keyboard access to the toolbar, Chrome's real zoom setting, service-worker suspension, reconnect exhaustion in the browser, representative users.
+
+### 2026-11-26 — Post-audit release-readiness refactor (unverified)
+
+**Scope:** resolve the two documented panel usability defects and prepare a separately configured judge build; this note does not close Task 14 or any unfinished Task 15 criteria.
+
+- Successful access-code exchange now requests focus on the consent checkbox, the next required action. The 400% text-wrap rule now prefers word boundaries and breaks long unspaced tokens only when needed to avoid horizontal overflow. Both changes still need browser and screen-reader validation.
+- Captions build settings now resolve the gateway origin, controlled demo origin and speech provider from public `WXT_*` variables. The `judge` mode requires HTTPS origins and the live Deepgram adapter; local builds retain loopback defaults and the deterministic fake provider. The manifest host permission is limited to the configured gateway origin.
+- Credential-exchange and WebSocket route paths now live in the shared speech-protocol package. Judge builds embed a fixed public manifest key for direct installation and verify that it matches the documented extension ID. The gateway's development `.env.example` deliberately leaves its allowed-ID list empty; production deployment must set the judge ID explicitly.
+- The pre-start disclosure distinguishes project audio storage from Deepgram's own data handling. Demo tooling accepts a user-owned local narration file and writes an ignored asset without regenerating the committed tone clip. Public narration still requires speaker consent and redistribution rights.
+- Added a judge deployment runbook and build/package scripts. No host, provider key, grant or domain has been configured. Deepgram, remote deployment, clean-profile installation, Chrome/Edge behavior, screen-reader behavior and the changed responsive layout have not been checked. No typecheck, test, build or browser run was performed for this update.

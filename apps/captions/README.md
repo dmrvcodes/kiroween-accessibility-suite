@@ -4,10 +4,10 @@ Independently installable browser extension for user-initiated tab-audio capture
 
 Implementation is driven by `.kiro/specs/captions/`. Audio capture must begin from an explicit user gesture and must visibly stop when the user ends the session.
 
-## Current state (tasks 1–13)
+## Current implementation
 
 - Captures the selected tab's audio and keeps it audible.
-- Streams in-memory PCM16 mono frames to the **speech gateway** (`apps/speech-gateway`) running locally with its **deterministic fake provider**, which returns scripted sample captions. The gateway can also use the Deepgram adapter (Task 7), which has not been run against the live service.
+- Streams bounded, in-memory PCM16 mono frames to the **speech gateway** (`apps/speech-gateway`). Local builds default to its deterministic fake provider, which returns scripted sample captions. The Deepgram adapter exists but has not been run against the live service.
 - **Caption access (Task 6).** The user enters an invited access code once in the side panel. The service worker exchanges it at the gateway (`POST /v1/session-credentials`), validates the reply with Zod, and keeps only the short-lived credential and its expiry in `chrome.storage.session`. The access code is not stored anywhere. Start is refused (`credential_required`) until a credential exists; when it expires or the gateway rejects it, the panel asks for the code again. Gateway refusals (`unauthorized`, `quota_exhausted`, `concurrency_limit`, `server_busy`) are shown as distinct, actionable messages.
 - **Side panel (Task 9).** Text status for every session phase, provisional text marked by a visible label, italics and a dashed rule (not announced by default; an opt-in "Announce provisional captions" mode reads it politely at most every 2 s), finals and gaps in a `role="log"`. **Recover missed moment** freezes the finalized captions and gaps of the 45 seconds before activation, counts newer finalized captions and returns only through **Return to live captions**. **Caption display** sets text size, a named colour pair (each ≥ 4.5:1), reduced motion and the announcement mode; these are kept in `chrome.storage.local`. The browser, not the extension, decides whether the side panel opens on the left or right.
 - **Saved transcripts, search and bookmarks (Task 11).** The service worker saves each session's finalized captions and explicit gaps (never provisional text or audio) in the Captions IndexedDB database `kiroween-captions`, at most 1 s after a caption becomes final and immediately when the session ends. **Saved transcripts** in the side panel lists active, completed and "ended unexpectedly" sessions; **Open transcript** shows a read-only copy with time ranges. **Search this transcript** finds finalized captions (gaps only on request), in order, with highlighted matches; choosing a result moves focus to that caption. **Bookmark** stores a bookmark with an optional label on a finalized caption only. A failed save is shown as text and does not stop captions.
@@ -26,7 +26,7 @@ Implementation is driven by `.kiro/specs/captions/`. Audio capture must begin fr
 | `sidePanel`  | Shows the Captions interface. |
 | `scripting`  | Injects the demo-page media observer (`entrypoints/media-observer.content.ts`) into the captured tab, and only when that tab is on the controlled demo origin (`src/media/demo-origin.ts`). The script is registered at runtime, so the manifest has no content script and no host permission for the demo page; the activeTab grant from the toolbar click authorizes the injection. A static content script for the demo origin would need a standing host permission instead. |
 | `storage`    | Keeps the short-lived stream credential in `storage.session` (held in memory and cleared when the browser quits; not readable by content scripts). The access code is never stored. Caption display preferences (size, colours, reduced motion, announcement mode; no transcript text) are kept in `storage.local` so they survive a browser restart, together with the ID of the transcript being captured (no text), so a transcript left behind by a browser or extension restart is labelled "ended unexpectedly". Transcripts and bookmarks themselves are in IndexedDB, which needs no permission. |
-| Host permission `http://127.0.0.1:8787/*` | Lets the service worker POST the access-code exchange to the configured gateway without CORS. It is derived from `GATEWAY_BASE_URL` in `src/config.ts`, the only gateway setting; the WebSocket stream does not need it. Change the base URL and rebuild to use another gateway (a hosted gateway must use `https://`). |
+| Host permission for the configured gateway origin | Allows cross-origin requests from extension pages to the credential endpoint and WebSocket. The development manifest uses `http://127.0.0.1:8787/*`; judge builds derive the permission from `WXT_GATEWAY_BASE_URL` and require HTTPS. |
 
 ## Run locally
 
@@ -37,6 +37,19 @@ pnpm --filter @accessibility/captions build  # output: apps/captions/.output/chr
 ```
 
 In Chrome or Edge, open `chrome://extensions` (Edge: `edge://extensions`), enable Developer mode, choose **Load unpacked** and select `apps/captions/.output/chrome-mv3`.
+
+## Judge build
+
+Copy `.env.judge.example` to `.env.judge.local` and replace the placeholder values with the deployed HTTPS gateway and demo origins. Set `WXT_SPEECH_PROVIDER=deepgram`, then run from the monorepo root:
+
+```sh
+pnpm --filter @accessibility/captions build:judge
+pnpm --filter @accessibility/captions zip:judge
+```
+
+The judge mode fails closed if either origin is missing, is not HTTPS, contains a path or credentials, or if the configured provider is not Deepgram. It embeds a stable public manifest key for the direct-install extension ID `glhfgejoljbmglaffgpjhgkpgpmenimc`; configure the production gateway to allow only that ID. The key is for direct judge installs, not Chrome Web Store signing. `WXT_*` values are public build configuration; never put the Deepgram key, access code, code hash or credential secret in them.
+
+To publish the controlled demo, build `apps/demo` and deploy its `dist/` directory to the same origin used by `WXT_DEMO_MEDIA_ORIGIN`. To configure the speech service and judge access grant, follow [`apps/speech-gateway/README.md`](../speech-gateway/README.md) and [`docs/judging/deployment.md`](../../docs/judging/deployment.md).
 
 ## Runtime ownership
 
@@ -49,7 +62,7 @@ In Chrome or Edge, open `chrome://extensions` (Edge: `edge://extensions`), enabl
 
 Run with the local gateway started (`pnpm dev:gateway`) and the extension loaded in a clean profile.
 
-0. **Caption access.** In the side panel, enter the demo access code under **Caption access** and choose **Unlock captions**. The status reads "Caption access is active until …" and the field disappears. A wrong code shows "That access code was not accepted…" linked to the field. Choosing Start before unlocking moves focus to the access-code field with an explanation.
+0. **Caption access.** In the side panel, enter the demo access code under **Caption access** and choose **Unlock captions**. The status reads "Caption access is active until …", the field disappears, and focus moves to the consent checkbox. A wrong code shows "That access code was not accepted…" linked to the field. Choosing Start before unlocking moves focus to the access-code field with an explanation.
 1. **Start from a user gesture.** Open a web page with speech audio (for example `apps/demo`). Click the Captions toolbar button. The side panel opens. Select the consent checkbox and choose **Start captions**. Status reads "Active". Chrome shows its tab-capture indicator.
 2. **Audio stays audible.** The tab's audio keeps playing through speakers or headphones while status is Active.
 3. **Interim then final.** "Provisional:" text appears (italic, dashed border) and is then replaced by an entry in **Final captions**.
@@ -89,6 +102,12 @@ Google Chrome 158.0.8127.37, macOS 26.6.2 (arm64), fresh temporary profile, curr
 | 200 % / 400 % zoom (emulated) | No horizontal scrolling after fix `2fe44c1`; at 400 % (90 CSS px) words break mid-word. |
 | 20-minute soak | 1,200 s, 599 finals, 0 duplicates, 0 gaps, 0 reconnects. A first attempt lost the side panel connection after 720 s (cause unknown). |
 | Edge | **Not verified** (not installed). |
+
+### Follow-up work in progress (2026-11-26)
+
+- The access-success flow now requests focus on the next required action (the consent checkbox). This has not yet been checked in a real browser or with a screen reader.
+- Ordinary text now wraps at word boundaries, with emergency breaking for long unspaced tokens. The earlier 400% result used `overflow-wrap: anywhere` and was visually difficult to read; this change has not yet been re-measured.
+- A `judge` build mode now accepts public gateway/demo origins and requires Deepgram. The live provider, deployment, and remote judge build remain unverified.
 
 ### Earlier browser run (2026-11-20)
 

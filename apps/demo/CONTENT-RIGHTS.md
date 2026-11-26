@@ -15,6 +15,10 @@
 
 **Open item for judging (Captions Task 15):** a real speech provider needs spoken audio. Before submission, a team member should record the narration in their own voice and release it under MIT or CC0, or the judged path must use the fake provider. Until then, the committed media gives captions only with the fake provider.
 
+## User-recorded narration for local provider testing
+
+`sh scripts/generate-media.sh --narration /path/to/recording` muxes a supplied recording into the test-pattern video as `lesson-narrated.local.webm`. The asset is git-ignored and intended for local speech-recognition checks. Use a recording you made yourself, or one whose license explicitly allows this use. For public hosting, obtain the speaker's consent and a written redistribution license, then add the licensed asset and update this file with its creator, source and license. Do not put private or third-party speech into the public demo.
+
 ## Page text: `index.html`, `src/index.ts` and `article.html`
 
 - **Author:** the Kiroween Accessibility Suite project. Licence: MIT, the repository's [LICENSE](../../LICENSE).

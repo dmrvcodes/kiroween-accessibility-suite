@@ -1,9 +1,11 @@
 /**
- * The controlled demo origins (`apps/demo`, fixed port 5173). Media observation and navigation
- * run only on these origins (C-9, product MVP boundary: one verified HTML5 video adapter).
- * No browser globals, so the service worker, content script and tests share it.
+ * Media observation and navigation run only on the local demo origins during development or the
+ * one explicitly configured HTTPS origin in a judge build (C-9). No host permission is granted:
+ * the toolbar's activeTab gesture authorizes the one-time observer injection.
  */
-export const DEMO_MEDIA_ORIGINS: readonly string[] = ["http://127.0.0.1:5173", "http://localhost:5173"];
+import { DEMO_MEDIA_ORIGINS } from "../config";
+
+export { DEMO_MEDIA_ORIGINS };
 
 /** The one element the adapter observes. */
 export const DEMO_MEDIA_SELECTOR = "[data-captions-demo-media]";

@@ -9,6 +9,8 @@
   },
   "scripts": {
     "build": "pnpm -r --if-present build",
+    "build:judge": "pnpm --filter @accessibility/captions build:judge && pnpm --filter @accessibility/reader build && pnpm --filter @accessibility/demo build",
+    "package:judge": "pnpm --filter @accessibility/captions zip:judge && pnpm --filter @accessibility/reader zip:judge && pnpm --filter @accessibility/demo build",
     "dev:reader": "pnpm --filter @accessibility/reader dev",
     "dev:captions": "pnpm --filter @accessibility/captions dev",
     "dev:gateway": "pnpm --filter @accessibility/speech-gateway dev",

@@ -9,20 +9,29 @@
  *   the Task 1 finding): capture and transmission start only after an explicit confirmation.
  */
 import { CheckboxField, ErrorMessage, StatusMessage } from "@accessibility/ui";
-import { useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { SessionState } from "../session/session-state";
 import { canStart, statusText, stoppableSessionId, terminalNotice } from "./session-view";
 
 export interface SessionControlsProps {
   readonly state: SessionState | null;
   readonly accessReady: boolean;
+  /** Incremented after a user-initiated access-code exchange succeeds. */
+  readonly focusConsentRequest?: number;
   /** Called instead of starting when access is missing; the caller moves focus to the access field. */
   readonly onAccessMissing: () => void;
   readonly onStart: () => Promise<void>;
   readonly onStop: (sessionId: string) => void;
 }
 
-export function SessionControls({ state, accessReady, onAccessMissing, onStart, onStop }: SessionControlsProps): ReactElement {
+export function SessionControls({
+  state,
+  accessReady,
+  focusConsentRequest = 0,
+  onAccessMissing,
+  onStart,
+  onStop,
+}: SessionControlsProps): ReactElement {
   const ids = useId();
   const consentRef = useRef<HTMLInputElement>(null);
   const [consented, setConsented] = useState(false);
@@ -34,6 +43,10 @@ export function SessionControls({ state, accessReady, onAccessMissing, onStart, 
   const notice = state?.phase === "stopped" || state?.phase === "failed" ? terminalNotice(state.reason) : null;
   const errorText = localError ?? (notice?.severity === "error" ? notice.text : null);
   const infoText = localError === null && notice?.severity === "info" ? notice.text : null;
+
+  useEffect(() => {
+    if (focusConsentRequest > 0) consentRef.current?.focus({ preventScroll: true });
+  }, [focusConsentRequest]);
 
   const handleStart = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();

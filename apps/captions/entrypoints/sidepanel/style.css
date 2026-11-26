@@ -11,9 +11,8 @@ body {
   font: var(--a11y-font-size-md) / var(--a11y-line-height) var(--a11y-font-family);
   color: var(--a11y-color-fg);
   background: var(--a11y-color-bg);
-  /* At 400% zoom the default side panel is about 90 CSS px wide: break long words instead of
-     scrolling sideways (measured in the Task 14 browser run). */
-  overflow-wrap: anywhere;
+  /* Prefer word boundaries. Break an unbroken token only when it would create horizontal scroll. */
+  overflow-wrap: break-word;
 }
 main {
   padding: var(--a11y-space-4);
@@ -178,7 +177,7 @@ button[aria-disabled="true"] {
 }
 .session-title {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   margin-bottom: 0;
 }
 .save-issue:not(:empty) {
@@ -197,7 +196,7 @@ button[aria-disabled="true"] {
 .search-results li {
   margin-bottom: var(--a11y-space-1);
 }
-/* Result buttons read as text with a visible outline, so long excerpts wrap at any zoom. */
+/* Result buttons read as text with a visible outline; excerpts keep ordinary word boundaries. */
 button.result {
   display: block;
   width: 100%;
@@ -205,7 +204,6 @@ button.result {
   background: var(--a11y-color-bg);
   color: var(--a11y-color-fg);
   border-color: var(--a11y-color-border);
-  overflow-wrap: anywhere;
 }
 mark {
   /* Highlight plus an underline, so the match is not shown by colour alone. */
@@ -215,7 +213,7 @@ mark {
   text-decoration-thickness: 0.15em;
 }
 .document-entries li {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 /* Entries receive focus from search results and bookmarks; keep the ring visible. */
 .document-entries li:focus,

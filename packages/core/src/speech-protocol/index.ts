@@ -61,5 +61,6 @@ export type {
   CredentialExchangeRequest,
   CredentialExchangeResponse,
 } from "./credential-exchange";
+export { GATEWAY_STREAM_PATH } from "./gateway-paths";
 export { INITIAL_SEQUENCE, acceptSequence, createSequenceCounter, createSequenceGuard } from "./sequence-guard";
 export type { SequenceGuard, SequenceRejection, SequenceState, SequenceVerdict } from "./sequence-guard";

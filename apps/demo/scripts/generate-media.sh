@@ -3,6 +3,7 @@
 #
 #   sh scripts/generate-media.sh                    # committed media: public/media/lesson.webm
 #   sh scripts/generate-media.sh --local-narration  # private narrated copy (never committed)
+#   sh scripts/generate-media.sh --narration /path/to/recording.wav # private test copy (never committed)
 #
 # Committed media (see CONTENT-RIGHTS.md): every frame and sample is synthesized by FFmpeg's
 # built-in lavfi sources from the formulas below. No recording, voice, image, font or third-party
@@ -33,23 +34,41 @@ command -v ffmpeg >/dev/null 2>&1 || {
 }
 
 encode() {
-  # $1 = audio input arguments (a lavfi expression or a file), $2 = output file
-  audio_input=$1
-  output=$2
-  # shellcheck disable=SC2086
+  # $1 = "lavfi" or "file", $2 = source, $3 = output file
+  audio_kind=$1
+  audio_source=$2
+  output_path=$3
+  case "$audio_kind" in
+    lavfi) set -- -f lavfi -i "$audio_source" ;;
+    file)
+      if [ ! -r "$audio_source" ]; then
+        echo "Narration file is not readable." >&2
+        exit 1
+      fi
+      set -- -i "$audio_source"
+      ;;
+    *) echo "Unsupported audio source." >&2; exit 1 ;;
+  esac
   ffmpeg -hide_banner -loglevel error -y \
     -f lavfi -i "testsrc2=size=640x360:rate=5:duration=${DURATION}" \
-    $audio_input \
+    "$@" \
     -map 0:v:0 -map 1:a:0 -shortest \
     -c:v libvpx-vp9 -b:v 0 -crf 50 -deadline good -cpu-used 4 -row-mt 0 -threads 1 -g 50 \
     -c:a libopus -b:a 32k -ac 1 -ar 48000 \
     -map_metadata -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact \
-    "$output"
+    "$output_path"
 }
 
 TONE="0.2*sin(2*PI*(220+15*sin(2*PI*0.5*t))*t)*lt(mod(t\,4)\,2.5)"
-encode "-f lavfi -i aevalsrc=${TONE}:s=48000:d=${DURATION}" "$OUT_DIR/lesson.webm"
-echo "Wrote $OUT_DIR/lesson.webm ($(wc -c <"$OUT_DIR/lesson.webm" | tr -d ' ') bytes)"
+if [ "${1:-}" = "--narration" ]; then
+  if [ "$#" -ne 2 ]; then
+    echo "Usage: sh scripts/generate-media.sh --narration /path/to/recording" >&2
+    exit 1
+  fi
+  encode file "$2" "$OUT_DIR/lesson-narrated.local.webm"
+  echo "Wrote $OUT_DIR/lesson-narrated.local.webm (local testing only; do not publish without a redistribution license)"
+  exit 0
+fi
 
 if [ "${1:-}" = "--local-narration" ]; then
   command -v say >/dev/null 2>&1 || {
@@ -70,6 +89,15 @@ Thank you for listening to this lesson."
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   say -v Samantha -o "$tmp/narration.aiff" "$NARRATION"
-  encode "-i $tmp/narration.aiff" "$OUT_DIR/lesson-narrated.local.webm"
+  encode file "$tmp/narration.aiff" "$OUT_DIR/lesson-narrated.local.webm"
   echo "Wrote $OUT_DIR/lesson-narrated.local.webm (local testing only; do not commit or publish)"
+  exit 0
 fi
+
+if [ "$#" -ne 0 ]; then
+  echo "Usage: sh scripts/generate-media.sh [--local-narration | --narration /path/to/recording]" >&2
+  exit 2
+fi
+
+encode lavfi "aevalsrc=${TONE}:s=48000:d=${DURATION}" "$OUT_DIR/lesson.webm"
+echo "Wrote $OUT_DIR/lesson.webm ($(wc -c <"$OUT_DIR/lesson.webm" | tr -d ' ') bytes)"
