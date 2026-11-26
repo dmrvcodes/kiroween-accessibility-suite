@@ -21,6 +21,10 @@ describe("side panel reflow styles (C-11, 400% zoom)", () => {
     expect(rule("body")).toMatch(/overflow-wrap:\s*(?:anywhere|break-word)/u);
   });
 
+  it("reserves a stable-width recovery count slot", () => {
+    expect(rule(".recovery-count__value")).toMatch(/inline-size:\s*6ch/u);
+  });
+
   it("keeps buttons within the panel width", () => {
     expect(rule("button")).toMatch(/max-width:\s*100%/u);
   });

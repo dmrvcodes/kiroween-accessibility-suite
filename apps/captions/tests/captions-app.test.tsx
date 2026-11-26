@@ -197,8 +197,9 @@ describe("Missed-moment recovery (C-13)", () => {
     expect(screen.getByText(/Audio unavailable from 0:20 to 0:24/)).toBeTruthy();
     expect(screen.queryByText("Caption a.")).toBeNull();
     expect(screen.queryByRole("log")).toBeNull();
-    const status = screen.getByText("No newer caption blocks yet.");
-    expect(status.getAttribute("role")).toBe("status");
+    const status = within(screen.getByRole("region", { name: /Missed moment/ })).getByRole("status");
+    expect(status.querySelector(".recovery-count__value")?.textContent).toBe("0");
+    expect(status.querySelector(".visually-hidden")?.textContent).toBe("No newer caption blocks yet.");
 
     // Live processing continues: a new final and new provisional text arrive.
     const later = [...initial, caption("d", 66, 70, "Brand new caption.")];
@@ -210,7 +211,8 @@ describe("Missed-moment recovery (C-13)", () => {
     act(() => {
       vi.advanceTimersByTime(5_000);
     });
-    expect(status.textContent).toBe("1 newer caption block is available.");
+    expect(status.querySelector(".recovery-count__value")?.textContent).toBe("1");
+    expect(status.querySelector(".visually-hidden")?.textContent).toBe("1 newer caption block is available.");
 
     fireEvent.click(radios[1] as HTMLElement);
     expect(onSelection).toHaveBeenLastCalledWith({

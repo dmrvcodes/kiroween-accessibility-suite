@@ -88,6 +88,8 @@ export function RecoveryView({
   const ids = useId();
   const span = rangeLabels({ startSeconds: recovery.startSeconds, endSeconds: recovery.boundarySeconds });
   const countText = useThrottledAnnouncement(newerCaptionsText(newerCount), NEWER_COUNT_ANNOUNCEMENT_INTERVAL_MS);
+  // Keep the visual counter's length fixed so new finals cannot reflow the frozen recovery list.
+  const visibleNewerCount = newerCount > 9_999 ? "9999+" : String(newerCount);
   return (
     <section aria-labelledby={`${ids}-heading`} className="recovery">
       <h3 id={`${ids}-heading`} ref={headingRef} tabIndex={-1}>
@@ -97,7 +99,12 @@ export function RecoveryView({
         Finalized captions and gaps from the 45 seconds before you chose Recover missed moment. This list stays as it
         was when you opened it. Live captions continue in Current caption above.
       </p>
-      <StatusMessage>{countText}</StatusMessage>
+      <StatusMessage className="recovery-count">
+        <span aria-hidden="true">
+          Newer captions: <span className="recovery-count__value">{visibleNewerCount}</span>
+        </span>
+        <span className="visually-hidden">{countText}</span>
+      </StatusMessage>
       <button type="button" onClick={onReturn}>
         Return to live captions
       </button>

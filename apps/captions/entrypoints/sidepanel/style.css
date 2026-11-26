@@ -143,6 +143,13 @@ button[aria-disabled="true"] {
   padding: 0;
   margin-bottom: var(--a11y-space-2);
 }
+.recovery-count__value {
+  /* The fixed slot prevents a changing count from shifting the frozen recovery list. */
+  display: inline-block;
+  inline-size: 6ch;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .recovery-list li {
   display: flex;
   flex-wrap: wrap;
