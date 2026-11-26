@@ -117,7 +117,7 @@ Google Chrome 158.0.8127.37, macOS 26.6.2 (arm64), fresh temporary profile, curr
 ### Follow-up work in progress (2026-11-26)
 
 - The access-success flow now requests focus on the next required action (the consent checkbox). This has not yet been checked in a real browser or with a screen reader.
-- Ordinary text now wraps at word boundaries, with emergency breaking for long unspaced tokens. The earlier 400% result used `overflow-wrap: anywhere` and was visually difficult to read; this change has not yet been re-measured.
+- Chrome CI detected horizontal scrolling at 400% with `overflow-wrap: break-word`; `overflow-wrap: anywhere` is restored so narrow containers can shrink their min-content width while ordinary text still wraps at word boundaries. The updated 200%/400% browser emulation must pass before release; manual zoom and screen-reader checks remain open.
 - A `judge` build mode now accepts public gateway/demo origins and requires Deepgram. The live provider, deployment, and remote judge build remain unverified.
 
 ### Earlier browser run (2026-11-20)

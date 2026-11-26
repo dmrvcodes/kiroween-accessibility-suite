@@ -17,8 +17,8 @@ function rule(selector: string): string {
 }
 
 describe("side panel reflow styles (C-11, 400% zoom)", () => {
-  it("declares emergency wrapping for long unspaced tokens", () => {
-    expect(rule("body")).toMatch(/overflow-wrap:\s*(?:anywhere|break-word)/u);
+  it("allows long tokens to shrink the panel's min-content width", () => {
+    expect(rule("body")).toMatch(/overflow-wrap:\s*anywhere/u);
   });
 
   it("reserves a stable-width recovery count slot", () => {

@@ -11,8 +11,8 @@ body {
   font: var(--a11y-font-size-md) / var(--a11y-line-height) var(--a11y-font-family);
   color: var(--a11y-color-fg);
   background: var(--a11y-color-bg);
-  /* Prefer word boundaries. Break an unbroken token only when it would create horizontal scroll. */
-  overflow-wrap: break-word;
+  /* Preserve word-boundary wrapping while allowing min-content sizing to shrink at high zoom. */
+  overflow-wrap: anywhere;
 }
 main {
   padding: var(--a11y-space-4);
