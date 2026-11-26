@@ -97,7 +97,7 @@ describe("saving and reopening documents (R-7)", () => {
     renderReader(state);
     const heading = await screen.findByRole("heading", { level: 1, name: "Reader: How Live Captions Work" });
     expect(document.activeElement).toBe(heading);
-    expect(document.title).toBe("How Live Captions Work – Reader");
+    await waitFor(() => expect(document.title).toBe("How Live Captions Work – Reader"));
     expect(status().textContent).toBe("Opened a saved document with 3 blocks.");
     expect(document.getElementById(blockElementId("article:2"))?.textContent).toBe("Live captions turn speech into text.");
     expect(saveButton().getAttribute("aria-disabled")).toBe("true");
