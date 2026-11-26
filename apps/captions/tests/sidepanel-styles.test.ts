@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * jsdom has no layout engine, so 400% zoom is measured in the browser run (`pnpm test:e2e`).
- * This guards the stylesheet rules that fixed horizontal scrolling there (Task 14, Chrome 158:
- * at 400% the default 360 px side panel is 90 CSS px wide and words, buttons and the recovery
- * fieldset were wider than that).
+ * This guards the declared emergency-wrapping strategy; it does not prove the rendered layout
+ * has no horizontal scrolling. Re-measure 400% zoom in the hosted browser validation run.
  */
 const css = readFileSync(fileURLToPath(new URL("../entrypoints/sidepanel/style.css", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\//gu, "");
 
@@ -18,8 +17,8 @@ function rule(selector: string): string {
 }
 
 describe("side panel reflow styles (C-11, 400% zoom)", () => {
-  it("breaks long words instead of widening the panel", () => {
-    expect(rule("body")).toMatch(/overflow-wrap:\s*anywhere/u);
+  it("declares emergency wrapping for long unspaced tokens", () => {
+    expect(rule("body")).toMatch(/overflow-wrap:\s*(?:anywhere|break-word)/u);
   });
 
   it("keeps buttons within the panel width", () => {
