@@ -685,6 +685,14 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 
 **Still not verified:** VoiceOver, NVDA, Edge, physical toolbar click and keyboard access to the toolbar, Chrome's real zoom setting, service-worker suspension, reconnect exhaustion in the browser, representative users.
 
+### 2026-11-26 — Hosted staging, CI and release test plan (unverified)
+
+- Added a Render Blueprint for a static demo and a production-mode fake-provider gateway. It uses the fixed hosted extension ID, a generated credential secret, a prompted access-code hash and an explicit grant expiry. Free-plan sleep/restart behavior is recorded as a staging constraint; no Render account or service has been provisioned.
+- Added a hosted Captions staging mode. It requires HTTPS gateway/demo origins and uses the stable extension key, while allowing the fake provider so the remote capture, WSS and Reader flow can be exercised without a Deepgram key. Judge mode still requires Deepgram.
+- Gateway configuration now honors the platform PORT when SPEECH_GATEWAY_PORT is unset; an explicit gateway port retains precedence. The hosted process binds to 0.0.0.0 from the Render Blueprint.
+- Added GitHub Actions checks for all workspace typechecks, unit/property tests, builds and the existing branded Chrome E2E suite. Render auto-deploy is set to wait for passing CI checks. No workflow run, Render Blueprint validation/deploy or hosted test has happened yet.
+- Added a release validation plan covering cloud smoke, auth/protocol abuse, Captions recovery, Reader handoff, accessibility, failure injection, soak and closeout gates. No tests were run locally for this infrastructure update; do not mark Task 14/15 complete from the plan or workflow definition.
+
 ### 2026-11-26 — Post-audit release-readiness refactor (unverified)
 
 **Scope:** resolve the two documented panel usability defects and prepare a separately configured judge build; this note does not close Task 14 or any unfinished Task 15 criteria.

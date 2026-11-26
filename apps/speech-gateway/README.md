@@ -82,7 +82,7 @@ Messages larger than the protocol maximum (1 MiB) are cut off by the WebSocket l
 | Variable | Default | Notes |
 |----------|---------|-------|
 | `SPEECH_GATEWAY_HOST` | `127.0.0.1` | Loopback by default. |
-| `SPEECH_GATEWAY_PORT` | `8787` | |
+| `SPEECH_GATEWAY_PORT` | `8787` | Overrides the platform-provided `PORT` when set. |
 | `SPEECH_PROVIDER` | `fake` | `fake` or `deepgram`; see [Speech providers](#speech-providers). |
 | `SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER` | `false` | `true` lets `NODE_ENV=production` run the fake provider. |
 | `DEEPGRAM_API_KEY` | empty | Required only for `deepgram`. Never logged or sent to clients. |

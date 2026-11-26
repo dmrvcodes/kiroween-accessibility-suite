@@ -13,6 +13,7 @@ e2e/blob-report/
 .env
 .env.*
 !.env.example
+!**/.env.staging.example
 !**/.env.judge.example
 *.log
 .DS_Store

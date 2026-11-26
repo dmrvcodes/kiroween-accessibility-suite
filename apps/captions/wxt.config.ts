@@ -16,6 +16,7 @@ function getExtensionIdFromPublicKey(publicKey: string): string {
 
 export default defineConfig({
   manifest: ({ mode }) => {
+    const hostedBuild = mode === "staging" || mode === "judge";
     const buildConfig = resolveCaptionsBuildConfig({
       mode,
       gatewayBaseUrl: import.meta.env.WXT_GATEWAY_BASE_URL,
@@ -24,10 +25,10 @@ export default defineConfig({
     });
 
     if (
-      mode === "judge" &&
+      hostedBuild &&
       getExtensionIdFromPublicKey(JUDGING_EXTENSION_PUBLIC_KEY) !== JUDGING_EXTENSION_ID
     ) {
-      throw new Error("The judge build extension ID does not match its manifest public key.");
+      throw new Error("The hosted build extension ID does not match its manifest public key.");
     }
 
     return {
@@ -51,7 +52,7 @@ export default defineConfig({
       permissions: ["activeTab", "tabCapture", "offscreen", "sidePanel", "storage", "scripting"],
       // Limit both the credential exchange and WebSocket connection to the configured gateway.
       host_permissions: [buildConfig.gatewayHostPermission],
-      ...(mode === "judge" ? { key: JUDGING_EXTENSION_PUBLIC_KEY } : {}),
+      ...(hostedBuild ? { key: JUDGING_EXTENSION_PUBLIC_KEY } : {}),
     };
   },
 });

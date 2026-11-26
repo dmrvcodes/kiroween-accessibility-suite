@@ -38,6 +38,17 @@ pnpm --filter @accessibility/captions build  # output: apps/captions/.output/chr
 
 In Chrome or Edge, open `chrome://extensions` (Edge: `edge://extensions`), enable Developer mode, choose **Load unpacked** and select `apps/captions/.output/chrome-mv3`.
 
+## Hosted staging build
+
+Use this build after the Render staging services are live. Copy `.env.staging.example` to `.env.staging.local`, set the deployed HTTPS gateway and demo origins, and keep `WXT_SPEECH_PROVIDER=fake`:
+
+```sh
+pnpm build:staging
+pnpm package:staging
+```
+
+Staging embeds the stable hosted extension ID but returns sample captions only. It exercises the remote HTTPS/WSS, grant, capture, transcript, recovery and Reader handoff path without a Deepgram key. See [`docs/deployment/render.md`](../../docs/deployment/render.md).
+
 ## Judge build
 
 Copy `.env.judge.example` to `.env.judge.local` and replace the placeholder values with the deployed HTTPS gateway and demo origins. Set `WXT_SPEECH_PROVIDER=deepgram`, then run from the monorepo root:

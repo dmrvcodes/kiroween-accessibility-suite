@@ -180,7 +180,10 @@ export class ConfigError extends Error {
 
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): GatewayConfig {
   // Empty strings (as in a copied .env.example) mean "use the default".
-  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
+  // Hosted platforms such as Render provide PORT; an explicit gateway port still takes precedence.
+  const gatewayPort = env.SPEECH_GATEWAY_PORT?.trim() || env.PORT?.trim();
+  const source = gatewayPort === undefined ? env : { ...env, SPEECH_GATEWAY_PORT: gatewayPort };
+  const present = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined && value !== ""));
   const parsed = envSchema.safeParse(present);
   if (!parsed.success) {
     const detail = parsed.error.issues

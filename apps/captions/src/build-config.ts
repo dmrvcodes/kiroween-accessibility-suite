@@ -19,26 +19,28 @@ export class CaptionsBuildConfigError extends Error {
 
 const DEFAULT_GATEWAY_BASE_URL = "http://127.0.0.1:8787";
 const DEFAULT_DEMO_MEDIA_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"] as const;
-/** Stable identity for the direct-install judge build; the public key is not a secret. */
+/** Stable identity for direct-install hosted staging/judge builds; the public key is not a secret. */
 export const JUDGING_EXTENSION_ID = "glhfgejoljbmglaffgpjhgkpgpmenimc";
 export const JUDGING_EXTENSION_PUBLIC_KEY =
   "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsHy+2/TwEkcb2vyiPCK/VcU+m25YdWW73YWVUuwMSRmN0Gth7YXszWgVe2S3MP8kdjzBVNhe06LryqOapy1QA6IwJEuYCYGawK/Px3ry5TflcOfqabSsBalG3kxbpVcxUQLrzWGZfgWCsNybNA+eMvB75GViPIVbxvzzDKmzYYvtE+fQnBQVG1Gr3B6gOFi9EYBBNGP6PzbL872yiF+ZzfSG55++I8TmlTroR0NTxEiFTdr96Oag1lIKtWPFNmPpGRR+JO6rYIRJA81T05LGjwaHH+XjsifgzAsL/mWmNZve76VciSZvo4/oRas4AOsbheZHSlKF4/fxuocskAEo3QIDAQAB";
 
 export function resolveCaptionsBuildConfig(input: CaptionsBuildConfigInput): CaptionsBuildConfig {
+  const stagingBuild = input.mode === "staging";
   const judgeBuild = input.mode === "judge";
+  const hostedBuild = stagingBuild || judgeBuild;
   const gatewayBaseUrl = resolveOrigin(
     input.gatewayBaseUrl,
     DEFAULT_GATEWAY_BASE_URL,
     "WXT_GATEWAY_BASE_URL",
     input.mode,
-    judgeBuild,
+    hostedBuild,
   );
   const demoOrigin = resolveOrigin(
     input.demoMediaOrigin,
     DEFAULT_DEMO_MEDIA_ORIGINS[0],
     "WXT_DEMO_MEDIA_ORIGIN",
     input.mode,
-    judgeBuild,
+    hostedBuild,
   );
   const provider = resolveSpeechProvider(input.speechProvider, judgeBuild);
   const gatewayUrl = new URL(gatewayBaseUrl);
@@ -46,7 +48,7 @@ export function resolveCaptionsBuildConfig(input: CaptionsBuildConfigInput): Cap
   return {
     gatewayBaseUrl,
     gatewayHostPermission: `${gatewayUrl.origin}/*`,
-    demoMediaOrigins: judgeBuild
+    demoMediaOrigins: hostedBuild
       ? [demoOrigin]
       : [...new Set([demoOrigin, ...DEFAULT_DEMO_MEDIA_ORIGINS])],
     speechProvider: provider,
@@ -62,7 +64,7 @@ function resolveOrigin(
 ): string {
   const value = configuredValue?.trim();
   if (!value) {
-    if (required) throw new CaptionsBuildConfigError(`${variableName} is required for a judge build.`);
+    if (required) throw new CaptionsBuildConfigError(`${variableName} is required for a hosted build.`);
     return fallback;
   }
 

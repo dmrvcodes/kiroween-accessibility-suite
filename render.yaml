@@ -1,0 +1,58 @@
+services:
+  - type: web
+    runtime: static
+    name: kiroween-accessibility-demo
+    plan: free
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @accessibility/demo build
+    staticPublishPath: apps/demo/dist
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/demo/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - render.yaml
+
+  - type: web
+    runtime: node
+    name: kiroween-accessibility-gateway
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @accessibility/speech-gateway build
+    startCommand: node apps/speech-gateway/dist/index.js
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/speech-gateway/**
+        - packages/core/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - render.yaml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SPEECH_GATEWAY_HOST
+        value: 0.0.0.0
+      - key: SPEECH_PROVIDER
+        value: fake
+      - key: SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER
+        value: "true"
+      - key: SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS
+        value: glhfgejoljbmglaffgpjhgkpgpmenimc
+      - key: SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS
+        value: "1"
+      - key: SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS
+        value: "1"
+      - key: SPEECH_GATEWAY_GRANT_AUDIO_SECONDS
+        value: "3600"
+      - key: SPEECH_GATEWAY_ACCESS_CODE_HASHES
+        sync: false
+      - key: SPEECH_GATEWAY_GRANT_EXPIRES_AT
+        sync: false
+      - key: SPEECH_GATEWAY_CREDENTIAL_SECRET
+        generateValue: true

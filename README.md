@@ -14,6 +14,10 @@ The local main branch contains the Reader and Captions flows, the authenticated 
 
 See the latest recorded test limitations in [the verification report](docs/verification/2026-11-24-task14.md) and the remaining work in `.kiro/specs/captions/tasks.md` and `.kiro/specs/reader/tasks.md`.
 
+## CI and staging deployment
+
+GitHub Actions runs typecheck, unit/property tests, workspace builds and the branded Chrome acceptance scenario. The Render Blueprint deploys the static demo and a production-mode gateway using the fake provider only after CI checks pass. Use it to validate HTTPS/WSS and the extension flow; it is not the live speech-recognition environment. See the [Render setup](docs/deployment/render.md) and [release validation plan](docs/testing/release-validation-plan.md).
+
 ## Prerequisites
 
 - Node.js 22+
@@ -35,13 +39,15 @@ Useful root commands:
 ```sh
 pnpm test:e2e
 pnpm build
+pnpm build:staging
+pnpm package:staging
 ```
 
 ## Judge build preparation
 
 The judge build is intentionally separate from the local build. It requires HTTPS origins and live Deepgram configuration, embeds only public URLs, and rejects the fake provider. Keep provider keys, access-code hashes and credential-signing secrets in the gateway host's secret manager.
 
-1. Deploy the static demo and the speech gateway. Keep both available for judging; the gateway must use HTTPS/WSS.
+1. Deploy the static demo and the speech gateway using the [Render setup](docs/deployment/render.md). Keep both available for judging; the gateway must use HTTPS/WSS.
 2. Copy `apps/captions/.env.judge.example` to `apps/captions/.env.judge.local` and put the deployed gateway and demo **origins only** in it.
 3. Configure the gateway with the stable Captions extension ID documented in [judge deployment](docs/judging/deployment.md), a limited demo grant, and Deepgram secrets.
 4. Build and package:
