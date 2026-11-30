@@ -2,7 +2,6 @@ services:
   - type: web
     runtime: static
     name: kiroween-accessibility-demo
-    plan: free
     branch: main
     buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @accessibility/demo build
     staticPublishPath: apps/demo/dist
