@@ -3,7 +3,7 @@ services:
     runtime: static
     name: kiroween-accessibility-demo
     branch: main
-    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @accessibility/demo build
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm --filter @accessibility/demo build
     staticPublishPath: apps/demo/dist
     autoDeployTrigger: checksPass
     buildFilter:
@@ -20,7 +20,7 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @accessibility/speech-gateway build
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm --filter @accessibility/speech-gateway build
     startCommand: node apps/speech-gateway/dist/index.js
     healthCheckPath: /health
     autoDeployTrigger: checksPass
