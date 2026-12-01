@@ -18,6 +18,8 @@ See the latest recorded test limitations in [the verification report](docs/verif
 
 GitHub Actions runs typecheck, unit/property tests, workspace builds and the branded Chrome acceptance scenario. The Render Blueprint deploys the static demo and a production-mode gateway using the fake provider only after CI checks pass. Use it to validate HTTPS/WSS and the extension flow; it is not the live speech-recognition environment. See the [Render setup](docs/deployment/render.md) and [release validation plan](docs/testing/release-validation-plan.md).
 
+The staging access code was rotated on 2026-12-01. The gateway returned a healthy fake-provider response and the existing staging extension artifact passed its public configuration checks. The full clean-profile hosted smoke is still pending extension load; no credential exchange or WSS connection was made during rotation. See the [hosted staging verification record](docs/verification/2026-12-01-hosted-staging-smoke.md).
+
 ## Prerequisites
 
 - Node.js 22+

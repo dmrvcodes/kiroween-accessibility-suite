@@ -1,6 +1,6 @@
 # Hosted staging smoke, 2026-12-01
 
-**Result:** the fourth clean-profile retest passed the bounded access-initialization, lifecycle, keyboard and reflow checks without contacting hosted services. The full fresh-grant hosted scenario remains blocked pending rotation of the compromised old code, so Captions Task 15 remains in progress.
+**Result:** the compromised staging access code was rotated on 2026-12-01 at 21:32 UTC. The gateway is healthy on the deterministic fake provider and the current staging artifact passed public-configuration checks without a rebuild. No credential exchange or WSS connection was attempted, so the full fresh-grant scenario remains pending extension load and Captions Task 15 remains in progress.
 
 ## Scope and environment
 
@@ -269,3 +269,18 @@ Only counts and booleans were inspected; no stored value was read or retained.
 Chrome closed after the run. Process inspection found zero Chrome processes using `/tmp/kiroween-captions-fourth-retest.RzksI3`; the profile was removed and its absence verified. The temporary harness was deleted. No product source, package, deployment, hosted configuration or push was created.
 
 The strict-mode access blocker is resolved in staging. Task 15 remains incomplete until a rotated fresh grant can exercise credential exchange, explicit Start, WSS, capture, captions, recovery, media navigation, export and Stop cleanup through the hosted path. The compromised old code remains blocked and unused.
+
+## Staging access-code rotation
+
+**Status:** rotation complete; clean-profile hosted smoke pending. The operation was limited to the staging gateway and the approved ignored local secret source. No production configuration, product source, deployment image or application code changed.
+
+- Target identity was confirmed through the Render API before mutation: public service `kiroween-accessibility-gateway` at `https://kiroween-accessibility-gateway.onrender.com`. The configured provider was `fake`.
+- A cryptographically random replacement code and scrypt hash were generated through the gateway's existing `hash-code --generate` command with both outputs captured inside a local process. Neither value was emitted to the terminal, documentation or Git.
+- Only `SPEECH_GATEWAY_ACCESS_CODE_HASHES` was updated through Render's [single-variable environment endpoint](https://api-docs.render.com/reference/update-env-var). The provider, fake-provider guard, stable extension allowlist, signing secret, grant expiry, concurrency and audio quotas, origin, branch and deployment code were checked before the update and left unchanged.
+- Render applied the configuration change to the existing live deployment. The live commit remained `e9b39ca01a5623e03a7a93c6639eda5d608bae5d`; this was a configuration restart of the same code, not a code deployment.
+- The replacement plaintext exists only in `.env.render-staging.local`. The prior plaintext entry was replaced. The file is mode `0600`, ignored by Git, untracked and absent from `git status`.
+- Safe post-rotation health check: HTTP 200, `status=ok`, `service=speech-gateway`, `protocolVersion=1`, `provider=fake`. No response headers or other fields were retained.
+- The existing staging artifact at `apps/captions/.output/chrome-mv3-staging` postdates the latest runtime source change, so it was not rebuilt. Public checks passed for stable extension ID, Chrome 116 minimum, the single expected hosted gateway permission, hosted gateway/demo configuration, fake-provider presentation and absence of server-only secret markers.
+- No request was sent to `/v1/session-credentials`; no WebSocket was opened; no extension was loaded in this phase. The fresh-grant hosted capture, captions, recovery, navigation, export and Stop-cleanup scenario remains pending.
+
+Content describing the Render API operation was rephrased for compliance with licensing restrictions.

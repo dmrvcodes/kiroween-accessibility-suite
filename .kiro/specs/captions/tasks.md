@@ -773,3 +773,14 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - Safety checks used counts only: session/local storage each had zero entries, zero credential-named keys and zero access-code-named keys; offscreen contexts/targets, capture entries, active captures, WebSocket creations and hosted requests were all zero. No stored value, code or secret file was read.
 - Keyboard order passed: `h1` → access-code field → **Unlock captions**; the field stayed empty and nothing was submitted. Emulated 200% (`180/180`) and 400% (`90/90`) widths had equal client/scroll widths and zero overflowing elements.
 - Cleanup passed: zero Chrome processes used the approved profile, the profile and temporary harness were removed, and no product source, package, deployment, hosted configuration or push was created. Full fresh-grant hosted credential, WSS, capture, captions, recovery, navigation, export and Stop cleanup remain blocked pending code rotation.
+
+### 2026-12-01 — Task 15 staging access-code rotation
+
+**Status:** staging rotation and safe health verification passed. Task 15 remains in progress; the full clean-profile hosted flow is pending extension load. Requirements prepared for verification: C-1, C-2, C-3, C-6, C-9, C-10, C-11 and C-12. Full redacted evidence: `docs/verification/2026-12-01-hosted-staging-smoke.md`.
+
+- Confirmed the exact staging target as public service `kiroween-accessibility-gateway` at `https://kiroween-accessibility-gateway.onrender.com`, with provider `fake` and the expected protected staging configuration. No production target was accessed.
+- Generated a new random code/hash pair through the existing gateway CLI without terminal output. Replaced the approved local plaintext entry and updated only the staging `SPEECH_GATEWAY_ACCESS_CODE_HASHES` variable. The provider, extension allowlist, credential secret, expiry, quotas, origin, branch and code remained unchanged.
+- Render applied a configuration restart to the same live commit `e9b39ca01a5623e03a7a93c6639eda5d608bae5d`; no application code was deployed. Post-rotation health returned HTTP 200 with `status=ok`, `service=speech-gateway`, protocol version 1 and provider `fake`.
+- `.env.render-staging.local` is mode `0600`, Git-ignored, untracked and absent from status. The compromised prior plaintext entry was replaced without exposing either old or new values.
+- The existing `apps/captions/.output/chrome-mv3-staging` artifact remains current and was not rebuilt. Public checks passed for the stable ID, Chrome 116 minimum, exact hosted gateway permission and configuration, fake-provider presentation and absent server-only secret markers.
+- No credential exchange, WSS connection, extension load, capture, package, production change or push occurred. The fresh-grant capture, captions, recovery, navigation, export and Stop-cleanup flow remains pending.
