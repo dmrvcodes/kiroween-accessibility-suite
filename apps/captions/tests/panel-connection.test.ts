@@ -218,6 +218,80 @@ describe("PanelConnection access startup (C-1, C-3)", () => {
     expect(h.clock.pendingCount).toBe(0);
   });
 
+  it("reactivates the same instance after the StrictMode open-close-open sequence", () => {
+    const h = harness();
+
+    h.connection.open();
+    h.connection.close();
+    h.connection.open();
+
+    expect(h.ports).toHaveLength(2);
+    expect(h.ports[1]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(h.clock.pendingDelays).toEqual([ACCESS_STARTUP_TIMEOUT_MS]);
+
+    h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS);
+
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({
+      status: "none",
+      reason: "access_initialization_failed",
+    });
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      "[captions/sidepanel]",
+      "Error: Access snapshot missing at initialization deadline.",
+    );
+    expect(h.clock.pendingCount).toBe(0);
+  });
+
+  it("ignores late callbacks from the first lifecycle after reopening", () => {
+    const h = harness();
+    h.connection.open();
+    const firstPort = h.ports[0];
+    h.connection.close();
+    h.connection.open();
+    const secondPort = h.ports[1];
+
+    firstPort?.emit(accessSnapshot(100));
+    firstPort?.disconnect();
+    h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS);
+
+    expect(h.handlers.onAccess).not.toHaveBeenCalled();
+    expect(h.ports).toHaveLength(2);
+    expect(secondPort?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(h.clock.pendingDelays).toEqual([ACCESS_STARTUP_TIMEOUT_MS - PANEL_RECONNECT_DELAY_MS]);
+
+    h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS - PANEL_RECONNECT_DELAY_MS);
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({
+      status: "none",
+      reason: "access_initialization_failed",
+    });
+  });
+
+  it("accepts the second lifecycle access snapshot and clears its fresh deadline", () => {
+    const h = harness();
+    h.connection.open();
+    h.connection.close();
+    h.connection.open();
+
+    h.ports[1]?.emit(accessSnapshot());
+
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({ status: "ready", expiresAt: 600_000 });
+    expect(h.clock.pendingCount).toBe(0);
+    h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS);
+    expect(h.handlers.onAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not let send revive a connection after close", () => {
+    const h = harness();
+    h.connection.open();
+    h.connection.close();
+
+    expect(() => h.connection.send({ type: "session.stop", sessionId: "session-1" })).toThrow(
+      "Side panel connection is closed. Open it before sending a command.",
+    );
+    expect(h.ports).toHaveLength(1);
+    expect(h.clock.pendingCount).toBe(0);
+  });
+
   it("turns a thrown port connection into one actionable state without leaked timers", () => {
     const h = harness(() => {
       throw new Error("arbitrary platform detail must not be logged");

@@ -51,15 +51,14 @@ Staging embeds the stable hosted extension ID but returns sample captions only. 
 
 ### Hosted staging checklist status (2026-12-01)
 
-- Pass: the earlier smoke loaded the staging output in isolated Chrome 159 with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, the documented permissions, and only the hosted gateway host permission. The service worker registered with no reported startup errors.
-- Pass: the public runtime settings and disclosure identified the hosted gateway/demo and deterministic sample provider. Hosted `/health` returned HTTP 200 with protocol v1 and provider `fake`.
-- Second retest blocker: the corrected staging extension loaded without a reported service-worker startup error, but the panel still showed **Checking caption access** after 5 seconds and after 28,585 ms. The access field and Unlock button were present. No credential exchange, offscreen document, capture or WSS connection was started.
-- Fixed, third retest pending: `PanelConnection` had cleared and restarted its five-second deadline on every port disconnect before reopening synchronously, so a disconnect/reconnect loop could postpone failure forever. The deadline now starts only on the first open attempt, survives reconnects and produces one actionable locked state. A valid later `access.snapshot` or `close()` cancels it. View-only reconnects use one bounded 100 ms timer and never start capture.
-- Safe fixed diagnostics distinguish a port disconnect before the access snapshot from a connected port that reaches the deadline without a snapshot. They do not include payload or browser error text.
-- Automated verification passed: focused PanelConnection tests (1 file, 6 tests), repository typecheck (8 projects), repository tests (62 files, 644 tests), production build (4 projects), staging rebuild, public manifest/runtime/secret-marker checks, and `git diff --check`.
-- A new empty isolated profile must be used for the third retest. The exposed old staging access code remains blocked and must be rotated before credential testing.
+- Pass: the third retest loaded only the staging output in isolated Chrome 159 with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, the documented permissions, only the hosted gateway host permission and a running service worker. The extension card reported zero manifest/runtime errors or warnings.
+- Third retest root cause: React `StrictMode` ran the panel effect as setup → simulated cleanup → setup. The cleanup permanently closed the memoized `PanelConnection` and cancelled its deadline; the second setup's `open()` returned without creating a port. First open, same-tab reopen and second-tab open consequently remained at **Checking caption access** through about 5.51 seconds.
+- Fixed, fourth retest pending: a deliberate `open()` now reactivates a closed view connection as a fresh lifecycle. `close()` still disconnects its port and cancels both timers. Old-port messages and disconnects are ignored by port identity, and `send()` cannot revive a closed view. The second open installs one new port and deadline, then posts `panel.initialize`.
+- Regression coverage includes the exact `open(); close(); open();` sequence, second-lifecycle timeout and access success, stale first-port callbacks, closed-send behavior, all reconnect-storm cases, and a rendered React `StrictMode` hook proving the second port supplies a non-null access view.
+- Automated verification passed: focused PanelConnection tests (2 files, 11 tests), repository typecheck (8 projects), repository tests (63 files, 649 tests), production build (4 projects), `git diff --check`, staging rebuild and public stable-ID/configuration/server-only-marker checks.
+- Safety: the fix and verification made no hosted request, credential exchange, WSS connection or capture attempt. No access code or secret file was read. The compromised old code remains blocked.
 
-Task 15 remains in progress with status **third retest pending**. See the redacted evidence report: [`docs/verification/2026-12-01-hosted-staging-smoke.md`](../../docs/verification/2026-12-01-hosted-staging-smoke.md).
+Task 15 remains in progress with status **fourth retest pending**. See the redacted evidence report: [`docs/verification/2026-12-01-hosted-staging-smoke.md`](../../docs/verification/2026-12-01-hosted-staging-smoke.md).
 
 ## Judge build
 

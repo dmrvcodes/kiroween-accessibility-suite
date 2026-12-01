@@ -148,3 +148,74 @@ The corrected staging extension was loaded in an isolated profile. The side pane
 - six server-only configuration markers absent from public staging artifacts.
 
 No package was produced, and nothing was deployed or pushed. A new isolated Chrome profile must stop at `chrome://extensions/` before any extension load for the third retest.
+
+## Third staging retest: still blocked
+
+**Status:** Task 15 remains in progress. The bounded access-initialization behavior still fails in the built staging extension. This run did not read, enter, submit, hash or compare an access code. It made no hosted request, credential exchange, WSS connection or capture attempt.
+
+### Authoritative environment and method
+
+- Google Chrome 159.0.8154.33 used only `/tmp/kiroween-captions-third-retest.XPaxzC` and loaded only `apps/captions/.output/chrome-mv3-staging`.
+- The unpacked extension was loaded with CDP `Extensions.loadUnpacked`; the toolbar was invoked with `Extensions.triggerAction`. Panel close/reopen used `chrome.sidePanel.close()` from the service worker. These are automated equivalents, not physical toolbar or panel actions.
+- Testing used two empty loopback HTTP pages from a temporary local server. No hosted demo, health endpoint or gateway request was needed.
+- An initial harness observation attached before React rendered and was discarded. Chrome was stopped, the exact approved profile was deleted and recreated, and the authoritative run below started from that empty profile.
+
+### Load and startup
+
+- Chrome reported **Captions**, enabled, with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc` and minimum Chrome 116.
+- Permissions were `activeTab`, `tabCapture`, `offscreen`, `sidePanel`, `storage` and `scripting`. The only host permission was `https://kiroween-accessibility-gateway.onrender.com/*`.
+- `background.js` started as the service worker. The extension card reported zero manifest errors, runtime errors and warnings. Attached service-worker and panel sessions observed zero uncaught exceptions.
+
+### Access initialization timing
+
+Elapsed time is the panel document's `performance.now()` value, so it starts at side-panel navigation. The access field and **Unlock captions** button were present in every observation.
+
+| Opening | First observation | State after the 5.5 s bound | Port observations before panel close |
+|---|---:|---:|---|
+| First safe tab | 106 ms: **Checking caption access** | 5,508 ms: still checking | 1 connection, sender shape accepted; 0 sender-shape rejects; 1 disconnect; 0 reconnects |
+| Reopen on first tab | 60 ms: **Checking caption access** | 5,509 ms: still checking | 1 connection, sender shape accepted; 0 sender-shape rejects; 1 disconnect; 0 reconnects |
+| Second safe tab | 54 ms: **Checking caption access** | 5,520 ms: still checking | 1 connection, sender shape accepted; 0 sender-shape rejects; 1 disconnect; 0 reconnects |
+
+The result was deterministic and failed the required bound. Fixed diagnostic counts were all zero: pre-snapshot disconnect, deadline after disconnect, missing-snapshot deadline, connection failure, initialization-post failure and rejected panel event. There were also zero other observed console errors.
+
+The count-only port observer rules out the service worker's sender checks for this run: every panel port had the extension ID and extension origin expected by `background.ts`, and no port had a rejected sender shape. The immediate disconnect instead matches React development `StrictMode`: the first effect opens the memoized `PanelConnection`, the effect cleanup calls `close()`, and the second effect calls `open()` on the same permanently closed instance. `close()` clears the access deadline and pending reconnect work, so no access snapshot, reconnect or actionable timeout state can follow. This integration path is not covered by the fake-clock unit tests.
+
+### Safety, keyboard and reflow
+
+- `storage.session`: 0 entries; no stream-credential key; no access-code-named key.
+- `storage.local`: 0 entries; no stream-credential key; no access-code-named key. No code was entered, so no code value could be stored.
+- Offscreen contexts: 0. Offscreen targets: 0. Capture entries: 0. Active capture entries: 0.
+- Hosted requests observed from attached extension contexts: 0. WebSocket creations: 0.
+- Keyboard: the `h1` had initial focus. First Tab focused the access field; second Tab focused **Unlock captions**. Nothing was typed or submitted.
+- Emulated 200% zoom: `clientWidth=180`, `scrollWidth=180`, no horizontal overflow.
+- Emulated 400% zoom: `clientWidth=90`, `scrollWidth=90`, no horizontal overflow.
+- No screenshot was retained because the count and layout measurements were sufficient.
+
+### Cleanup and release impact
+
+Chrome closed after the run. Process inspection found zero processes using `/tmp/kiroween-captions-third-retest.XPaxzC`; the profile was removed and its absence verified. The temporary harness was deleted. No hosted resource, deployment, package, product-code change, commit or push was created.
+
+Task 15 remains blocked before credential exchange. The panel lifecycle must preserve or recreate a usable `PanelConnection` across the `StrictMode` effect cleanup/remount sequence, then a new clean-profile retest must reach either the normal locked snapshot or the actionable initialization-failed state within 5.5 seconds. The compromised old code remains blocked and was not accessed.
+
+## StrictMode lifecycle blocker fix: fourth retest pending
+
+**Status:** Task 15 remains in progress. This phase fixed the exact third-retest lifecycle blocker and stopped before loading an extension or contacting any hosted service.
+
+### Root cause and correction
+
+React development `StrictMode` runs the side-panel effect as setup → simulated cleanup → setup while retaining the memoized `PanelConnection`. The first setup opened one port. Cleanup called `close()`, which permanently set the instance closed and cancelled the access deadline. The second setup called `open()` on that same instance, but the closed guard returned immediately. This exactly explains the third retest's one immediate disconnect, zero reconnects, zero deadline diagnostic and indefinite **Checking caption access** state.
+
+`PanelConnection.open()` now treats a deliberate call after `close()` as a fresh view lifecycle. It resets the access-initialization state, creates one new deadline and port, installs listeners and posts `panel.initialize`. `close()` still disconnects the current port and cancels the access deadline and reconnect timer. Both message and disconnect callbacks check current-port identity, so delayed callbacks from the first lifecycle cannot affect the reopened port or its deadline. `send()` rejects while closed and cannot implicitly revive an unmounted view.
+
+### Regression and gates
+
+- Focused lifecycle verification: 2 files, 11 tests passed. Cases cover exact `open(); close(); open();`, a second-lifecycle actionable timeout, stale first-port callbacks, second-port access success, closed-send behavior and all prior reconnect-storm deadline cases.
+- A rendered React `<StrictMode>` Root-like hook produced two ports, disconnected the first during simulated cleanup, sent `panel.initialize` on the second and changed access from null to ready. This covers the mounted integration mechanism that the earlier class tests missed.
+- Root `pnpm typecheck`: passed across 8 projects.
+- Root `pnpm test`: passed, 63 files and 649 tests.
+- Root `pnpm build`: passed across 4 projects.
+- `git diff --check`: passed before these documentation updates.
+- `pnpm build:staging`: passed using the existing ignored staging-local environment without displaying it.
+- Public staging checks passed: stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, Chrome 116 minimum, expected permissions, only `https://kiroween-accessibility-gateway.onrender.com/*` as host permission, expected hosted gateway/demo and fake-provider settings, and no occurrence of six server-only configuration markers.
+
+No secret file or access code was read. No Chrome extension was loaded. No hosted request, credential exchange, WSS connection, capture, package, deployment or push occurred. A fourth clean-profile staging retest remains pending, and the compromised old code remains blocked and unused.

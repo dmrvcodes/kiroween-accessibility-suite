@@ -76,7 +76,14 @@ export class PanelConnection {
   }
 
   open(): void {
-    if (this.#closed || this.#port !== null) return;
+    if (this.#port !== null) return;
+    if (this.#closed) {
+      // React StrictMode deliberately runs effect setup -> cleanup -> setup on the same
+      // memoized instance. Treat a deliberate open after close as a fresh view lifecycle.
+      this.#closed = false;
+      this.#accessInitialization = "not_started";
+      this.#reportedPreSnapshotDisconnect = false;
+    }
     this.#clearReconnectTimer();
     this.#startAccessStartupDeadline();
 
@@ -89,6 +96,7 @@ export class PanelConnection {
     }
     this.#port = port;
     port.onMessage.addListener((raw: unknown) => {
+      if (this.#closed || this.#port !== port) return;
       const parsed = parseMessage(panelEventSchema, raw);
       if (!parsed.ok) {
         reportError("sidepanel", new Error(`Rejected panel event (${parsed.rejection}: ${parsed.detail}).`));
@@ -126,6 +134,7 @@ export class PanelConnection {
     port.onDisconnect.addListener(() => {
       if (this.#port !== port) return;
       this.#port = null;
+      if (this.#closed) return;
       if (this.#accessInitialization === "pending" && !this.#reportedPreSnapshotDisconnect) {
         this.#reportedPreSnapshotDisconnect = true;
         reportError("sidepanel", new Error("Panel port disconnected before access snapshot."));
@@ -144,6 +153,7 @@ export class PanelConnection {
   }
 
   send(intent: PanelIntent): void {
+    if (this.#closed) throw new Error("Side panel connection is closed. Open it before sending a command.");
     this.open();
     if (this.#port === null) throw new Error("Side panel is not connected to the Captions service worker.");
     const command: PanelCommand = { ...intent, protocolVersion: PROTOCOL_VERSION };
