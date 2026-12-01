@@ -156,6 +156,19 @@ export default defineBackground(() => {
         return;
       }
       const command = parsed.value;
+      if (command.type === "panel.initialize") {
+        // The panel requests snapshots only after its listener is attached. Access refresh may
+        // read session storage, so send its result directly even when the view did not change.
+        send(port, coordinator.getSnapshot());
+        sendArchive(port, archive.view);
+        access.refresh().then(
+          (view) => {
+            if (panels.has(port)) sendAccess(port, view);
+          },
+          (error: unknown) => reportError("background", error),
+        );
+        return;
+      }
       if (command.type === "media.navigate") {
         // The reply goes only to the requesting panel; focus handling stays in the panel.
         coordinator.navigateToBlock(command.sessionId, command.blockId).then(
@@ -202,11 +215,6 @@ export default defineBackground(() => {
             : access.submit(command.accessCode);
       work.catch((error: unknown) => reportError("background", error));
     });
-    // A reopened panel immediately shows the live session (C-2), access state and saved transcripts.
-    send(port, coordinator.getSnapshot());
-    sendAccess(port, access.view);
-    sendArchive(port, archive.view);
-    access.refresh().catch((error: unknown) => reportError("background", error));
   });
 
   browser.runtime.onMessage.addListener((raw: unknown, sender) => {

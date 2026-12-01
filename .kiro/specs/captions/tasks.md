@@ -94,14 +94,14 @@
   - Verify the bundle imports successfully in Reader.
   - _Requirements: C-10, C-12, C-13, SF-10_
 
-- [-] 14. Verify measured targets and accessibility
+- [ ] 14. Verify measured targets and accessibility
   - Run the 20-minute soak test and collect duplicate, cleanup, latency and memory results.
   - Automate the controlled acceptance scenario in Playwright.
   - Run axe-core and complete keyboard, VoiceOver and NVDA checklists.
   - Document test setup and any missed target honestly.
   - _Requirements: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13_
 
-- [~] 15. Package Captions and gateway for judging
+- [-] 15. Package Captions and gateway for judging
   - Produce an installable Chrome/Edge build and deploy the gateway with constrained demo grants.
   - Document installation, disclosure, permissions, provider processing and known limitations.
   - Verify the full scenario from a clean browser profile and a fresh grant.
@@ -702,3 +702,26 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - Credential-exchange and WebSocket route paths now live in the shared speech-protocol package. Judge builds embed a fixed public manifest key for direct installation and verify that it matches the documented extension ID. The gateway's development `.env.example` deliberately leaves its allowed-ID list empty; production deployment must set the judge ID explicitly.
 - The pre-start disclosure distinguishes project audio storage from Deepgram's own data handling. Demo tooling accepts a user-owned local narration file and writes an ignored asset without regenerating the committed tone clip. Public narration still requires speaker consent and redistribution rights.
 - Added a judge deployment runbook and build/package scripts. No host, provider key, grant or domain has been configured. Deepgram, remote deployment, clean-profile installation, Chrome/Edge behavior, screen-reader behavior and the changed responsive layout have not been checked. No typecheck, test, build or browser run was performed for this update.
+
+### 2026-12-01 — Task 15 hosted staging smoke, phase 2 (blocked)
+
+**Status:** Task 15 remains in progress. Packaging and hosted health checks passed, but the required clean-profile flow with a fresh grant did not reach credential exchange or WSS. Requirements exercised: C-1, C-2, C-3, C-6, C-9, C-10, C-11 and C-12. Full redacted evidence: `docs/verification/2026-12-01-hosted-staging-smoke.md`.
+
+- Loaded only `apps/captions/.output/chrome-mv3-staging` in Google Chrome 159.0.8154.33 with isolated profile `/tmp/kiroween-captions-staging-phase1.OUYPro`, using CDP `Extensions.loadUnpacked`. Chrome reported Captions ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, the documented permissions, only `https://kiroween-accessibility-gateway.onrender.com/*` as a host permission, and no manifest/runtime/startup errors or warnings.
+- Public runtime evidence matched hosted staging: the expected hosted gateway and demo origins, deterministic fake/sample provider disclosure and no localhost host permission. The hosted demo opened successfully.
+- Safe hosted `/health`: HTTP 200, `status=ok`, `service=speech-gateway`, protocol version 1 and provider `fake`.
+- **Blocker:** after closing the earlier panel and invoking the action on a new hosted-demo tab, a freshly opened side panel remained at “Checking caption access” for more than 15 seconds with the access field still present. An approved local plaintext code source existed, but no successful credential exchange or session credential was observed. No access code was retained in extension session/local storage or IndexedDB during the non-successful attempt. An overly broad source-discovery search exposed the code once in session tool output; it must be treated as compromised and rotated before another hosted run.
+- Stopped at the staging defect without product source changes. Start was not reached; WSS, capture, provisional/final captions, recovery, media navigation and Stop cleanup were not tested. The final browser target check found no offscreen document.
+- Keyboard evidence is limited to the CDP toolbar-action equivalent and initial focus on the panel `h1`. The 200%/400% checks were not run after the blocker.
+- Cleanup passed: the isolated Chrome process stopped, zero Chrome processes still used the temporary profile, and that profile directory was removed. No deploy, hosted-config change, commit or push was performed.
+### 2026-12-01 — Task 15 staging access initialization fix (retest pending)
+
+**Status:** Task 15 remains in progress. The hosted staging blocker is fixed and automated verification passed; the clean-profile credential/capture scenario has not resumed. Requirements addressed: C-1, C-2, C-3, C-6, C-11 and C-12. Updated evidence: `docs/verification/2026-12-01-hosted-staging-smoke.md`.
+
+- Root cause: the panel depended on one unsolicited connect-time `access.snapshot`. There was no listener-ready handshake, acknowledgement, retry or startup deadline, so a missed/rejected snapshot left the panel's access value `null` and **Checking caption access** visible forever. A storage read failure was also indistinguishable from a missing credential.
+- Fix: the panel attaches listeners before sending the validated `panel.initialize` command; the worker answers with fresh session/archive/access snapshots. A five-second watchdog and typed `access_initialization_failed` state make connection, message and browser-session-storage failures actionable and locked. Valid stored, non-expired credentials still unlock from the worker snapshot. Credential validation, expiry and explicit exchange rules are unchanged; there is no automatic exchange.
+- Regression: deterministic dropped-initialization-response coverage plus listener-before-request and deadline-cancellation coverage in `tests/panel-connection.test.ts`; storage failure and protocol coverage in `tests/access.test.ts`.
+- Verification passed: focused 3 files / 25 tests; Captions typecheck; root `pnpm typecheck` (8 projects), `pnpm test` (62 files / 640 tests), `pnpm build` (4 projects), and `git diff --check`.
+- `pnpm build:staging` passed using the existing ignored local staging environment without displaying it. Public checks passed for stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, minimum Chrome 116, expected permissions, only the hosted gateway host permission, hosted gateway/demo and fake-provider settings, presence of the startup fix, and absence of six server-only secret markers. No package, deploy, hosted request or push occurred.
+- Google Chrome 159.0.8154.33 now waits at `chrome://extensions/` with fresh profile `/tmp/kiroween-captions-staging-retest.8QuXIu`. No extension is loaded and no loading mechanism was invoked. Stop before **Load unpacked** is preserved.
+- The previously exposed old access code still requires external rotation before credential testing. Its value was not read in this phase.

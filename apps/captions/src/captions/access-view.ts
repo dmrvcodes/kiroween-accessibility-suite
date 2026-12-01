@@ -15,6 +15,8 @@ const ACCESS_FAILURE_TEXT: Readonly<Record<AccessFailureCode, string>> = {
   invalid_response: "The caption gateway sent an unexpected reply. Enter the code again; if this repeats, update Captions and the gateway.",
   credential_expired: "Your caption access has expired. Enter the access code again to continue.",
   credential_rejected: "The caption gateway no longer accepts your caption access. Enter the access code again.",
+  access_initialization_failed:
+    "Captions could not check temporary access in browser storage. Enter the access code again; if this repeats, reopen Captions.",
 };
 
 export function accessFailureText(code: AccessFailureCode): string {

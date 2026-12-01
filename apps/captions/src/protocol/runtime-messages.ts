@@ -2,8 +2,8 @@
  * Extension runtime protocol v1 (C-2, C-4).
  *
  * Boundaries
- * - Side panel -> service worker (named port): `session.start`, `session.stop`, `access.submit`,
- *   for saved transcripts (Task 11) `archive.open`, `bookmark.create`, `bookmark.remove`, and
+ * - Side panel -> service worker (named port): `panel.initialize`, `session.start`, `session.stop`,
+ *   `access.submit`, for saved transcripts (Task 11) `archive.open`, `bookmark.create`, `bookmark.remove`, and
  *   for source navigation (Task 12) `media.navigate {requestId, sessionId, blockId}`.
  * - Service worker -> side panel (same port): `session.snapshot`, `access.snapshot`,
  *   `archive.snapshot` (saved-session list and save status, broadcast), and the replies
@@ -178,6 +178,9 @@ export const transcriptViewSchema = z.object({
 export const PANEL_PORT_NAME = "captions-panel" as const;
 
 export const panelCommandSchema = z.discriminatedUnion("type", [
+  // Sent only after the panel has installed its message listener. The worker answers with fresh
+  // session, access and archive snapshots, avoiding reliance on an unsolicited connect-time post.
+  z.object({ type: z.literal("panel.initialize"), protocolVersion: protocolVersionSchema }),
   z.object({ type: z.literal("session.start"), protocolVersion: protocolVersionSchema, tabId: tabIdSchema }),
   z.object({ type: z.literal("session.stop"), protocolVersion: protocolVersionSchema, sessionId: sessionIdSchema }),
   // The access code goes to the service worker once, is exchanged and is then dropped.

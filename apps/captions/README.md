@@ -49,6 +49,16 @@ pnpm package:staging
 
 Staging embeds the stable hosted extension ID but returns sample captions only. It exercises the remote HTTPS/WSS, grant, capture, transcript, recovery and Reader handoff path without a Deepgram key. See [`docs/deployment/render.md`](../../docs/deployment/render.md).
 
+### Hosted staging checklist status (2026-12-01)
+
+- Pass: the earlier smoke loaded the staging output in isolated Chrome 159 with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, the documented permissions, and only the hosted gateway host permission. The service worker registered with no reported startup errors.
+- Pass: the public runtime settings and disclosure identified the hosted gateway/demo and deterministic sample provider. Hosted `/health` returned HTTP 200 with protocol v1 and provider `fake`.
+- Fixed, retest pending: the panel previously depended on one unsolicited connect-time access snapshot and had no acknowledgement or deadline. It now installs its listener before sending a validated `panel.initialize` request. A missing or rejected reply reaches an actionable locked state after five seconds, and browser-session-storage failures use the same typed state instead of leaving **Checking caption access** indefinitely.
+- Automated verification passed: focused access/UI tests (3 files, 25 tests), repository typecheck (8 projects), repository tests (62 files, 640 tests), production build (4 projects), staging rebuild, public manifest/runtime/secret-marker checks, and `git diff --check`.
+- A new empty isolated profile is waiting at `chrome://extensions/` for the approved manual retest. No extension has been loaded. The exposed old staging access code must be rotated before credential testing.
+
+Task 15 remains in progress with status **retest pending**. See the redacted evidence report: [`docs/verification/2026-12-01-hosted-staging-smoke.md`](../../docs/verification/2026-12-01-hosted-staging-smoke.md).
+
 ## Judge build
 
 Copy `.env.judge.example` to `.env.judge.local` and replace the placeholder values with the deployed HTTPS gateway and demo origins. Set `WXT_SPEECH_PROVIDER=deepgram`, then run from the monorepo root:

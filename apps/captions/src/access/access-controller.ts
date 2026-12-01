@@ -40,6 +40,7 @@ export class AccessController {
     const read = await this.#readSafely();
     if (read.kind === "valid") this.#set({ status: "ready", expiresAt: read.value.expiresAt });
     else if (read.kind === "expired") this.#set({ status: "none", reason: "credential_expired" });
+    else if (read.kind === "unavailable") this.#set({ status: "none", reason: "access_initialization_failed" });
     else if (this.#view.status === "ready") this.#set({ status: "none", reason: "credential_expired" });
     return this.#view;
   }
@@ -63,7 +64,7 @@ export class AccessController {
       await this.#deps.store.save({ credential: outcome.credential, expiresAt: outcome.expiresAt });
     } catch (error: unknown) {
       this.#deps.report(new Error(`Could not store the stream credential (${error instanceof Error ? error.name : "unknown"}).`));
-      this.#set({ status: "none", reason: "invalid_response" });
+      this.#set({ status: "none", reason: "access_initialization_failed" });
       return;
     }
     this.#set({ status: "ready", expiresAt: outcome.expiresAt });
@@ -77,7 +78,15 @@ export class AccessController {
       }
       return read.value.credential;
     }
-    if (this.#view.status !== "exchanging") this.#set({ status: "none", reason: read.kind === "expired" ? "credential_expired" : this.#reasonOrNull() });
+    if (this.#view.status !== "exchanging") {
+      const reason =
+        read.kind === "expired"
+          ? "credential_expired"
+          : read.kind === "unavailable"
+            ? "access_initialization_failed"
+            : this.#reasonOrNull();
+      this.#set({ status: "none", reason });
+    }
     return null;
   }
 
@@ -95,7 +104,7 @@ export class AccessController {
       return await this.#deps.store.read();
     } catch (error: unknown) {
       this.#deps.report(error);
-      return { kind: "missing" };
+      return { kind: "unavailable" };
     }
   }
 

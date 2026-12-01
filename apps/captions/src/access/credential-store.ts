@@ -38,7 +38,8 @@ export const CREDENTIAL_EXPIRY_MARGIN_MS = 30_000;
 export type CredentialRead =
   | { readonly kind: "valid"; readonly value: StoredCredential }
   | { readonly kind: "missing" }
-  | { readonly kind: "expired" };
+  | { readonly kind: "expired" }
+  | { readonly kind: "unavailable" };
 
 export class CredentialStore {
   readonly #area: KeyValueArea;

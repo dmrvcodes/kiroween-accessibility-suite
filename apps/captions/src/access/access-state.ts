@@ -16,6 +16,8 @@ export const ACCESS_FAILURE_CODES = [
   "credential_expired",
   /** The gateway refused the stored credential when a stream started. */
   "credential_rejected",
+  /** The panel could not verify temporary access during its bounded startup check. */
+  "access_initialization_failed",
 ] as const;
 export type AccessFailureCode = (typeof ACCESS_FAILURE_CODES)[number];
 

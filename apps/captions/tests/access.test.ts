@@ -149,6 +149,31 @@ describe("AccessController (C-1, C-3)", () => {
     expect(t.reported.map(String).join("")).not.toContain(CODE);
   });
 
+  it("turns storage initialization failures into a terminal locked state", async () => {
+    const views: AccessView[] = [];
+    const reported: unknown[] = [];
+    const unavailable: KeyValueArea = {
+      get: () => Promise.reject(new Error("session storage unavailable")),
+      set: () => Promise.reject(new Error("session storage unavailable")),
+      remove: () => Promise.reject(new Error("session storage unavailable")),
+    };
+    const controller = new AccessController({
+      store: new CredentialStore(unavailable, () => 0),
+      exchange: async () => ({ ok: true, credential: CREDENTIAL, expiresAt: 600_000 }),
+      publish: (view) => views.push(view),
+      report: (error) => reported.push(error),
+    });
+
+    expect(await controller.refresh()).toEqual({ status: "none", reason: "access_initialization_failed" });
+    expect(views).toEqual([{ status: "none", reason: "access_initialization_failed" }]);
+    expect(reported).toHaveLength(1);
+
+    await controller.submit(CODE);
+    expect(controller.view).toEqual({ status: "none", reason: "access_initialization_failed" });
+    expect(JSON.stringify(views)).not.toContain(CODE);
+    expect(JSON.stringify(views)).not.toContain(CREDENTIAL);
+  });
+
   it("asks for the code again when the credential expires or the gateway rejects it", async () => {
     const t = setup(async () => ({ ok: true, credential: CREDENTIAL, expiresAt: 600_000 }));
     await t.controller.submit(CODE);
@@ -169,7 +194,9 @@ describe("AccessController (C-1, C-3)", () => {
 });
 
 describe("panel access messages are validated (C-3)", () => {
-  it("accepts a bounded access code and access snapshots without secrets", () => {
+  it("accepts panel initialization, a bounded access code and access snapshots without secrets", () => {
+    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 1 }).success).toBe(true);
+    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 2 }).success).toBe(false);
     expect(panelCommandSchema.safeParse({ type: "access.submit", protocolVersion: 1, accessCode: CODE }).success).toBe(true);
     expect(panelCommandSchema.safeParse({ type: "access.submit", protocolVersion: 1, accessCode: "  " }).success).toBe(false);
     expect(panelCommandSchema.safeParse({ type: "access.submit", protocolVersion: 1, accessCode: "x".repeat(129) }).success).toBe(false);
