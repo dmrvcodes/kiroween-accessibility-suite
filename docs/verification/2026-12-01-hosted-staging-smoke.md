@@ -1,6 +1,6 @@
 # Hosted staging smoke, 2026-12-01
 
-**Result:** blocked before credential exchange and WSS. The clean-profile hosted scenario was not completed, so Captions Task 15 remains in progress.
+**Result:** the fourth clean-profile retest passed the bounded access-initialization, lifecycle, keyboard and reflow checks without contacting hosted services. The full fresh-grant hosted scenario remains blocked pending rotation of the compromised old code, so Captions Task 15 remains in progress.
 
 ## Scope and environment
 
@@ -64,7 +64,7 @@ Because this is a staging defect in the required flow, testing stopped without c
 
 ## Release impact
 
-Task 15 remains incomplete. A new clean-profile run with a fresh usable grant must verify unlock, explicit Start, WSS, fake provisional-to-final captions, audible-path instrumentation, recovery, Stop cleanup, and 200%/400% reflow after the side-panel initialization defect is resolved.
+Task 15 remains incomplete. The fourth clean-profile retest below verifies that the side panel now reaches and preserves the normal locked access state. A later run with a rotated fresh grant must still verify unlock, explicit Start, WSS, fake provisional-to-final captions, audible-path instrumentation, recovery, Stop cleanup, and the complete hosted flow.
 ## Defect fix and retest preparation
 
 **Status: retest pending.** Task 15 remains in progress. This phase made no hosted request, credential exchange, WebSocket connection, capture attempt, deployment or hosted configuration change.
@@ -219,3 +219,53 @@ React development `StrictMode` runs the side-panel effect as setup → simulated
 - Public staging checks passed: stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, Chrome 116 minimum, expected permissions, only `https://kiroween-accessibility-gateway.onrender.com/*` as host permission, expected hosted gateway/demo and fake-provider settings, and no occurrence of six server-only configuration markers.
 
 No secret file or access code was read. No Chrome extension was loaded. No hosted request, credential exchange, WSS connection, capture, package, deployment or push occurred. A fourth clean-profile staging retest remains pending, and the compromised old code remains blocked and unused.
+
+## Fourth staging retest: bounded access initialization passed
+
+**Status:** the strict-mode access-initialization fix passed this isolated browser retest. Task 15 remains in progress because the compromised old access code was not read or used, and the full fresh-grant hosted flow still requires a rotated code.
+
+### Authoritative environment and method
+
+- Google Chrome 159.0.8154.33 ran only with `/tmp/kiroween-captions-fourth-retest.RzksI3` and loaded only `apps/captions/.output/chrome-mv3-staging`.
+- The unpacked extension was loaded with CDP `Extensions.loadUnpacked`; toolbar invocation used `Extensions.triggerAction`. Panel close used `chrome.sidePanel.close({ windowId })` from the service worker. These are automated equivalents, not physical toolbar or panel actions.
+- Testing used two empty loopback HTTP pages from a temporary local server. Browser background networking was disabled. No hosted demo, health endpoint, gateway, credential endpoint or other hosted resource was requested.
+- The initial temporary harness observations were discarded because the harness did not attach its early observer to the side-panel target and then omitted Chrome 159's required `windowId` close option. After explicit approval, the authoritative run started from the deleted and freshly recreated approved profile with the corrected harness. Neither discarded attempt produced product evidence or changed source.
+
+### Load and startup
+
+- Chrome reported **Captions**, enabled, with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, Manifest V3 and minimum Chrome 116.
+- Permissions were `activeTab`, `tabCapture`, `offscreen`, `sidePanel`, `storage` and `scripting`. There was one host permission, the configured hosted gateway origin.
+- `background.js` ran as one service worker. The extension card reported zero manifest errors, runtime errors and warnings at startup and at the end of the run. Attached extension contexts reported zero uncaught exceptions, other console errors or warnings.
+
+### Access initialization and lifecycle timing
+
+Elapsed times use each side-panel document's `performance.now()`, starting at side-panel navigation. The access snapshot arrived before automation's first DOM observation on every opening, so the transient **Checking caption access** state did not persist long enough to be observed. The normal locked state was already present at the first observation and was confirmed again immediately afterward.
+
+| Opening | First observation | Non-checking confirmation | State after deadline bound | Port lifecycle before close |
+|---|---:|---:|---:|---|
+| First safe tab | 130 ms: normal locked state | by 154 ms | locked at 5,604 ms | 2 sender-valid connections, 1 StrictMode cleanup disconnect, 0 rejected senders, 0 delayed reconnects |
+| Same-tab reopen | 99 ms: normal locked state | by 112 ms | locked at 5,605 ms | 2 sender-valid connections, 1 StrictMode cleanup disconnect, 0 rejected senders, 0 delayed reconnects |
+| Second safe tab | 65 ms: normal locked state | by 78 ms | locked at 5,604 ms | 2 sender-valid connections, 1 StrictMode cleanup disconnect, 0 rejected senders, 0 delayed reconnects |
+
+Every opening showed the access-code field and **Unlock captions** button. Initial focus was the `h1` **Captions**. The view remained locked beyond 5.5 seconds, which checks that a late callback or stale first port did not replace the current view. Across all openings there were six sender-valid connections, five expected disconnects before final browser shutdown and zero sender rejects.
+
+Fixed diagnostic counts were all zero: pre-snapshot disconnect, deadline after disconnect, missing-snapshot deadline, connection failure, initialization-post failure and rejected panel event. There were no other extension errors, warnings or uncaught exceptions.
+
+### Storage, resources, keyboard and reflow
+
+Only counts and booleans were inspected; no stored value was read or retained.
+
+- `storage.session`: 0 entries, 0 credential-named keys and 0 access-code-named keys.
+- `storage.local`: 0 entries, 0 credential-named keys and 0 access-code-named keys.
+- IndexedDB database count: 1. No record values were inspected.
+- Offscreen contexts: 0; offscreen targets: 0; capture entries: 0; active capture entries: 0; WebSocket creations: 0; hosted requests: 0.
+- Keyboard order was heading → **Access code** field → **Unlock captions**. The field remained empty and no submission occurred.
+- Emulated 200% width: `clientWidth=180`, `scrollWidth=180`, 0 overflowing elements.
+- Emulated 400% width: `clientWidth=90`, `scrollWidth=90`, 0 overflowing elements.
+- No screenshot was retained because timing, focus and layout measurements were sufficient.
+
+### Cleanup and remaining release blocker
+
+Chrome closed after the run. Process inspection found zero Chrome processes using `/tmp/kiroween-captions-fourth-retest.RzksI3`; the profile was removed and its absence verified. The temporary harness was deleted. No product source, package, deployment, hosted configuration or push was created.
+
+The strict-mode access blocker is resolved in staging. Task 15 remains incomplete until a rotated fresh grant can exercise credential exchange, explicit Start, WSS, capture, captions, recovery, media navigation, export and Stop cleanup through the hosted path. The compromised old code remains blocked and unused.

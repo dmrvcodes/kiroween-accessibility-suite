@@ -51,14 +51,14 @@ Staging embeds the stable hosted extension ID but returns sample captions only. 
 
 ### Hosted staging checklist status (2026-12-01)
 
-- Pass: the third retest loaded only the staging output in isolated Chrome 159 with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, the documented permissions, only the hosted gateway host permission and a running service worker. The extension card reported zero manifest/runtime errors or warnings.
-- Third retest root cause: React `StrictMode` ran the panel effect as setup → simulated cleanup → setup. The cleanup permanently closed the memoized `PanelConnection` and cancelled its deadline; the second setup's `open()` returned without creating a port. First open, same-tab reopen and second-tab open consequently remained at **Checking caption access** through about 5.51 seconds.
-- Fixed, fourth retest pending: a deliberate `open()` now reactivates a closed view connection as a fresh lifecycle. `close()` still disconnects its port and cancels both timers. Old-port messages and disconnects are ignored by port identity, and `send()` cannot revive a closed view. The second open installs one new port and deadline, then posts `panel.initialize`.
-- Regression coverage includes the exact `open(); close(); open();` sequence, second-lifecycle timeout and access success, stale first-port callbacks, closed-send behavior, all reconnect-storm cases, and a rendered React `StrictMode` hook proving the second port supplies a non-null access view.
-- Automated verification passed: focused PanelConnection tests (2 files, 11 tests), repository typecheck (8 projects), repository tests (63 files, 649 tests), production build (4 projects), `git diff --check`, staging rebuild and public stable-ID/configuration/server-only-marker checks.
-- Safety: the fix and verification made no hosted request, credential exchange, WSS connection or capture attempt. No access code or secret file was read. The compromised old code remains blocked.
+- Pass: the fourth retest loaded only the staging output in isolated Chrome 159 with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, the documented permissions, only the hosted gateway host permission and one running service worker. The extension card reported zero manifest/runtime errors or warnings at startup and at the end.
+- The strict-mode lifecycle fix passed on first open, same-tab reopen and a second safe tab. The normal locked access state was already present by the first observations at 130 ms, 99 ms and 65 ms, and was confirmed by 154 ms, 112 ms and 78 ms respectively. Every view stayed locked beyond 5.6 seconds with the access field and **Unlock captions** available.
+- Each opening created two sender-valid ports with one expected StrictMode cleanup disconnect, zero sender rejects and zero delayed reconnects. Fixed initialization diagnostics, other extension errors, warnings and uncaught exceptions were all zero. Late first-port work did not change the current view.
+- Keyboard order passed from the `h1` to **Access code** to **Unlock captions** without entry or submission. Emulated 200% (`180/180`) and 400% (`90/90`) widths had no horizontal overflow.
+- Safety counts passed: zero credential/access-code storage keys, offscreen contexts/targets, capture entries, active captures, WebSocket creations and hosted requests. No access code, stored value or secret file was read.
+- Cleanup passed: Chrome stopped, the approved isolated profile and temporary harness were removed, and no product source, package, deployment, hosted configuration or push was created.
 
-Task 15 remains in progress with status **fourth retest pending**. See the redacted evidence report: [`docs/verification/2026-12-01-hosted-staging-smoke.md`](../../docs/verification/2026-12-01-hosted-staging-smoke.md).
+Task 15 remains in progress. The compromised old code remains blocked; a rotated fresh grant is required to verify hosted credential exchange, WSS, capture, captions, recovery, media navigation, export and Stop cleanup. See the redacted evidence report: [`docs/verification/2026-12-01-hosted-staging-smoke.md`](../../docs/verification/2026-12-01-hosted-staging-smoke.md).
 
 ## Judge build
 
