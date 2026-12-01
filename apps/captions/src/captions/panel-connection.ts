@@ -49,6 +49,8 @@ export interface PanelConnectionEnvironment {
 
 /** A missing or rejected initialization reply must not leave the panel checking forever. */
 export const ACCESS_STARTUP_TIMEOUT_MS = 5_000;
+/** Yield before reconnecting so a disconnecting port cannot cause synchronous recursive opens. */
+export const PANEL_RECONNECT_DELAY_MS = 100;
 
 const DEFAULT_ENVIRONMENT: PanelConnectionEnvironment = {
   connect: () => browser.runtime.connect({ name: PANEL_PORT_NAME }) as unknown as PanelPort,
@@ -56,11 +58,16 @@ const DEFAULT_ENVIRONMENT: PanelConnectionEnvironment = {
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
 };
 
+type AccessInitialization = "not_started" | "pending" | "resolved" | "failed";
+
 export class PanelConnection {
   readonly #handlers: PanelHandlers;
   readonly #environment: PanelConnectionEnvironment;
   #port: PanelPort | null = null;
   #accessStartupTimer: unknown = null;
+  #reconnectTimer: unknown = null;
+  #accessInitialization: AccessInitialization = "not_started";
+  #reportedPreSnapshotDisconnect = false;
   #closed = false;
 
   constructor(handlers: PanelHandlers, environment: PanelConnectionEnvironment = DEFAULT_ENVIRONMENT) {
@@ -70,12 +77,14 @@ export class PanelConnection {
 
   open(): void {
     if (this.#closed || this.#port !== null) return;
+    this.#clearReconnectTimer();
+    this.#startAccessStartupDeadline();
+
     let port: PanelPort;
     try {
       port = this.#environment.connect();
-    } catch (error: unknown) {
-      reportError("sidepanel", error);
-      this.#handlers.onAccess({ status: "none", reason: "access_initialization_failed" });
+    } catch {
+      this.#failAccessInitialization("Panel port connection failed before access snapshot.");
       return;
     }
     this.#port = port;
@@ -91,7 +100,7 @@ export class PanelConnection {
           this.#handlers.onSnapshot(event.snapshot);
           return;
         case "access.snapshot":
-          this.#clearAccessStartupTimer();
+          this.#resolveAccessInitialization();
           this.#handlers.onAccess(event.access);
           return;
         case "archive.snapshot":
@@ -115,23 +124,22 @@ export class PanelConnection {
       }
     });
     port.onDisconnect.addListener(() => {
-      if (this.#port === port) {
-        this.#port = null;
-        this.#clearAccessStartupTimer();
+      if (this.#port !== port) return;
+      this.#port = null;
+      if (this.#accessInitialization === "pending" && !this.#reportedPreSnapshotDisconnect) {
+        this.#reportedPreSnapshotDisconnect = true;
+        reportError("sidepanel", new Error("Panel port disconnected before access snapshot."));
       }
       // Reconnecting wakes the service worker and requests fresh snapshots. It never starts capture.
-      if (!this.#closed) this.open();
+      this.#scheduleReconnect();
     });
 
     // Register listeners before asking the worker to publish snapshots. This handshake removes the
     // connect-time ordering race that could lose the only access snapshot in a newly opened panel.
-    this.#startAccessStartupTimer(port);
     try {
       port.postMessage({ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION } satisfies PanelCommand);
-    } catch (error: unknown) {
-      reportError("sidepanel", error);
-      this.#clearAccessStartupTimer();
-      this.#handlers.onAccess({ status: "none", reason: "access_initialization_failed" });
+    } catch {
+      this.#failAccessInitialization("Panel initialization request failed before access snapshot.");
     }
   }
 
@@ -145,23 +153,56 @@ export class PanelConnection {
   close(): void {
     this.#closed = true;
     this.#clearAccessStartupTimer();
+    this.#clearReconnectTimer();
     this.#port?.disconnect();
     this.#port = null;
   }
 
-  #startAccessStartupTimer(port: PanelPort): void {
-    this.#clearAccessStartupTimer();
+  #startAccessStartupDeadline(): void {
+    if (this.#accessInitialization !== "not_started") return;
+    this.#accessInitialization = "pending";
     this.#accessStartupTimer = this.#environment.setTimeout(() => {
       this.#accessStartupTimer = null;
-      if (this.#port !== port || this.#closed) return;
-      this.#handlers.onAccess({ status: "none", reason: "access_initialization_failed" });
+      if (this.#closed || this.#accessInitialization !== "pending") return;
+      const diagnostic = this.#reportedPreSnapshotDisconnect
+        ? "Access initialization deadline expired after panel port disconnect."
+        : "Access snapshot missing at initialization deadline.";
+      this.#failAccessInitialization(diagnostic);
     }, ACCESS_STARTUP_TIMEOUT_MS);
+  }
+
+  #resolveAccessInitialization(): void {
+    if (this.#accessInitialization !== "pending") return;
+    this.#accessInitialization = "resolved";
+    this.#clearAccessStartupTimer();
+  }
+
+  #failAccessInitialization(diagnostic: string): void {
+    if (this.#accessInitialization !== "pending") return;
+    this.#accessInitialization = "failed";
+    this.#clearAccessStartupTimer();
+    reportError("sidepanel", new Error(diagnostic));
+    this.#handlers.onAccess({ status: "none", reason: "access_initialization_failed" });
+  }
+
+  #scheduleReconnect(): void {
+    if (this.#closed || this.#reconnectTimer !== null) return;
+    this.#reconnectTimer = this.#environment.setTimeout(() => {
+      this.#reconnectTimer = null;
+      this.open();
+    }, PANEL_RECONNECT_DELAY_MS);
   }
 
   #clearAccessStartupTimer(): void {
     if (this.#accessStartupTimer === null) return;
     this.#environment.clearTimeout(this.#accessStartupTimer);
     this.#accessStartupTimer = null;
+  }
+
+  #clearReconnectTimer(): void {
+    if (this.#reconnectTimer === null) return;
+    this.#environment.clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = null;
   }
 }
 

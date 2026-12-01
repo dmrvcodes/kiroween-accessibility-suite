@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import {
   ACCESS_STARTUP_TIMEOUT_MS,
+  PANEL_RECONNECT_DELAY_MS,
   PanelConnection,
   type PanelConnectionEnvironment,
   type PanelHandlers,
@@ -29,21 +30,65 @@ class FakePort {
   }
 }
 
-function harness() {
-  const port = new FakePort();
-  let timer: (() => void) | null = null;
-  const cleared: unknown[] = [];
+class FakeClock {
+  #now = 0;
+  #nextId = 0;
+  readonly #tasks = new Map<number, { readonly due: number; readonly callback: () => void }>();
+
+  setTimeout(callback: () => void, delayMs: number): unknown {
+    this.#nextId += 1;
+    this.#tasks.set(this.#nextId, { due: this.#now + delayMs, callback });
+    return this.#nextId;
+  }
+
+  clearTimeout(handle: unknown): void {
+    if (typeof handle === "number") this.#tasks.delete(handle);
+  }
+
+  advanceBy(milliseconds: number): void {
+    const target = this.#now + milliseconds;
+    while (true) {
+      const next = [...this.#tasks.entries()]
+        .filter(([, task]) => task.due <= target)
+        .sort(([leftId, left], [rightId, right]) => left.due - right.due || leftId - rightId)[0];
+      if (next === undefined) break;
+      const [id, task] = next;
+      this.#tasks.delete(id);
+      this.#now = task.due;
+      task.callback();
+    }
+    this.#now = target;
+  }
+
+  get pendingCount(): number {
+    return this.#tasks.size;
+  }
+
+  get pendingDelays(): readonly number[] {
+    return [...this.#tasks.values()].map((task) => task.due - this.#now).sort((left, right) => left - right);
+  }
+}
+
+function accessSnapshot(expiresAt = 600_000): unknown {
+  return {
+    type: "access.snapshot",
+    protocolVersion: PROTOCOL_VERSION,
+    access: { status: "ready", expiresAt },
+  };
+}
+
+function harness(connect?: () => FakePort) {
+  const clock = new FakeClock();
+  const ports: FakePort[] = [];
+  const connectPort = connect ?? (() => {
+    const port = new FakePort();
+    ports.push(port);
+    return port;
+  });
   const environment: PanelConnectionEnvironment = {
-    connect: () => port,
-    setTimeout: (callback, delayMs) => {
-      expect(delayMs).toBe(ACCESS_STARTUP_TIMEOUT_MS);
-      timer = callback;
-      return "access-startup";
-    },
-    clearTimeout: (handle) => {
-      cleared.push(handle);
-      timer = null;
-    },
+    connect: connectPort,
+    setTimeout: (callback, delayMs) => clock.setTimeout(callback, delayMs),
+    clearTimeout: (handle) => clock.clearTimeout(handle),
   };
   const handlers: PanelHandlers = {
     onSnapshot: vi.fn(),
@@ -56,49 +101,139 @@ function harness() {
     onExportFailed: vi.fn(),
   };
   const connection = new PanelConnection(handlers, environment);
-  return {
-    port,
-    handlers,
-    connection,
-    fireTimer: () => {
-      const callback = timer;
-      timer = null;
-      callback?.();
-    },
-    cleared,
-  };
+  return { clock, ports, handlers, connection };
 }
 
+let consoleError: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  consoleError.mockRestore();
+});
+
 describe("PanelConnection access startup (C-1, C-3)", () => {
-  it("leaves checking through the old dropped-snapshot interval, then reaches an actionable locked state by the deadline", () => {
+  it("reaches an actionable locked state when a stable port never returns an access snapshot", () => {
     const h = harness();
     h.connection.open();
 
-    expect(h.port.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(h.ports[0]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
     expect(h.handlers.onAccess).not.toHaveBeenCalled();
+    expect(h.clock.pendingDelays).toEqual([ACCESS_STARTUP_TIMEOUT_MS]);
 
-    // Regression: staging lost its only connect-time access snapshot and stayed checking for >15 s.
-    // A missing initialization reply now has a deterministic terminal state after five seconds.
-    h.fireTimer();
-    expect(h.handlers.onAccess).toHaveBeenCalledWith({ status: "none", reason: "access_initialization_failed" });
+    h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS);
+
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({
+      status: "none",
+      reason: "access_initialization_failed",
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      "[captions/sidepanel]",
+      "Error: Access snapshot missing at initialization deadline.",
+    );
+    expect(h.clock.pendingCount).toBe(0);
   });
 
-  it("installs the listener before requesting snapshots and cancels the deadline on a valid access reply", () => {
+  it("keeps the first deadline across repeated disconnects and reports failure exactly once", () => {
     const h = harness();
-    h.port.onPost = (message) => {
+    h.connection.open();
+
+    h.ports[0]?.disconnect();
+    expect(h.clock.pendingDelays).toEqual([PANEL_RECONNECT_DELAY_MS, ACCESS_STARTUP_TIMEOUT_MS]);
+    h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS);
+    h.ports[1]?.disconnect();
+    h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS);
+    h.ports[2]?.disconnect();
+
+    h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS - 2 * PANEL_RECONNECT_DELAY_MS - 1);
+    expect(h.handlers.onAccess).not.toHaveBeenCalled();
+    h.clock.advanceBy(1);
+
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({
+      status: "none",
+      reason: "access_initialization_failed",
+    });
+    expect(consoleError).toHaveBeenCalledWith(
+      "[captions/sidepanel]",
+      "Error: Panel port disconnected before access snapshot.",
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      "[captions/sidepanel]",
+      "Error: Access initialization deadline expired after panel port disconnect.",
+    );
+
+    h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS);
+    h.ports[3]?.disconnect();
+    h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS + ACCESS_STARTUP_TIMEOUT_MS);
+    expect(h.handlers.onAccess).toHaveBeenCalledTimes(1);
+
+    h.connection.close();
+    expect(h.clock.pendingCount).toBe(0);
+  });
+
+  it("accepts a valid access snapshot from a later port and cancels the original deadline", () => {
+    const h = harness();
+    h.connection.open();
+    h.ports[0]?.disconnect();
+    h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS);
+
+    const laterPort = h.ports[1];
+    expect(laterPort?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    laterPort?.emit(accessSnapshot());
+
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({ status: "ready", expiresAt: 600_000 });
+    expect(h.clock.pendingCount).toBe(0);
+    h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS);
+    expect(h.handlers.onAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("installs the listener before requesting snapshots", () => {
+    const port = new FakePort();
+    port.onPost = (message) => {
       expect(message).toEqual({ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION });
-      expect(h.port.messageListeners).toHaveLength(1);
-      h.port.emit({
-        type: "access.snapshot",
-        protocolVersion: PROTOCOL_VERSION,
-        access: { status: "ready", expiresAt: 600_000 },
-      });
+      expect(port.messageListeners).toHaveLength(1);
+      port.emit(accessSnapshot());
     };
+    const h = harness(() => port);
 
     h.connection.open();
-    expect(h.handlers.onAccess).toHaveBeenCalledWith({ status: "ready", expiresAt: 600_000 });
-    expect(h.cleared).toEqual(["access-startup"]);
-    h.fireTimer();
-    expect(h.handlers.onAccess).toHaveBeenCalledTimes(1);
+
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({ status: "ready", expiresAt: 600_000 });
+    expect(h.clock.pendingCount).toBe(0);
+  });
+
+  it("close cancels the access deadline and pending reconnect work", () => {
+    const h = harness();
+    h.connection.open();
+    h.ports[0]?.disconnect();
+    expect(h.clock.pendingCount).toBe(2);
+
+    h.connection.close();
+    h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS + PANEL_RECONNECT_DELAY_MS);
+
+    expect(h.handlers.onAccess).not.toHaveBeenCalled();
+    expect(h.ports).toHaveLength(1);
+    expect(h.clock.pendingCount).toBe(0);
+  });
+
+  it("turns a thrown port connection into one actionable state without leaked timers", () => {
+    const h = harness(() => {
+      throw new Error("arbitrary platform detail must not be logged");
+    });
+
+    h.connection.open();
+
+    expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({
+      status: "none",
+      reason: "access_initialization_failed",
+    });
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      "[captions/sidepanel]",
+      "Error: Panel port connection failed before access snapshot.",
+    );
+    expect(consoleError).not.toHaveBeenCalledWith(expect.anything(), expect.stringContaining("arbitrary platform detail"));
+    expect(h.clock.pendingCount).toBe(0);
   });
 });

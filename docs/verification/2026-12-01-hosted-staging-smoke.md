@@ -107,3 +107,44 @@ No package was produced and nothing was deployed or pushed.
 Google Chrome 159.0.8154.33 is running with the new isolated profile `/tmp/kiroween-captions-staging-retest.8QuXIu`. The active page is `chrome://extensions/`. The launch command used no extension-loading flag, the fresh profile records zero extension settings, and no extension load mechanism has been invoked. Testing stopped before **Load unpacked** as required.
 
 The old staging access code exposed during the previous broad search remains compromised and must be rotated externally before any credential retest. Its value was not read or reproduced in this phase.
+
+## Second retest blocker and reconnect-deadline fix
+
+**Status: third retest pending.** Task 15 remains in progress. This fix phase made no hosted request, credential exchange, WebSocket connection, capture attempt, deployment or hosted configuration change. The previously exposed access code remains blocked and was not read or used.
+
+### Authoritative second retest
+
+The corrected staging extension was loaded in an isolated profile. The side panel still displayed **Checking caption access** at 5 seconds and at 28,585 ms. The access field and **Unlock captions** button existed, and the service worker had no reported startup error. Testing stopped before any credential exchange, offscreen document, capture session or WSS connection.
+
+### Confirmed root cause
+
+`PanelConnection` treated its five-second startup watchdog as a per-port timer. Its disconnect listener cleared the watchdog and immediately called `open()`, while the next `open()` cleared and restarted the watchdog. A runtime-port disconnect/reconnect loop could therefore keep moving the deadline forward forever. The prior regression dropped one response on a stable port and did not exercise repeated disconnects.
+
+### Fix
+
+- The access initialization deadline now starts on the first `open()` attempt only and remains active across runtime-port disconnects and reconnects.
+- A valid `access.snapshot` from any later port cancels the original deadline. `close()` cancels both the deadline and pending reconnect work.
+- Deadline expiry changes access to `{ status: "none", reason: "access_initialization_failed" }` once, including while the view is between ports. Later disconnects cannot restart the deadline or emit the failure again.
+- Runtime-port reconnection remains view-only and cannot start capture. It now uses one pending 100 ms timer, preventing synchronous recursive reconnect spinning.
+- Fixed local diagnostics distinguish **Panel port disconnected before access snapshot** from **Access snapshot missing at initialization deadline**. Connection and initialization exceptions are converted to fixed messages; payload values and arbitrary browser error text are not logged. Sender validation and service-worker security checks are unchanged.
+
+### Regression and gates
+
+- Focused: `pnpm --filter @accessibility/captions exec vitest run tests/panel-connection.test.ts` passed, 1 file / 6 tests. Coverage includes repeated reconnects preserving the first deadline, a valid snapshot on a later port, `close()` cancellation, a throwing port connection, exactly-once failure and no leaked timers or reconnect work.
+- Root `pnpm typecheck`: passed, 8 workspace projects.
+- Root `pnpm test`: passed, 62 files / 644 tests (Demo 1/4, Core 6/74, Speech Gateway 4/102, Browser 4/42, UI 3/17, Captions 30/259, Reader 14/146).
+- Root `pnpm build`: passed, 4 build projects.
+- Root `git diff --check`: passed before documentation updates and is rerun before commit.
+
+### Refreshed staging output
+
+`pnpm build:staging` passed using the existing ignored staging-local environment without displaying it. Public artifact checks passed for:
+
+- manifest-derived extension ID `glhfgejoljbmglaffgpjhgkpgpmenimc`;
+- minimum Chrome 116;
+- permissions `activeTab`, `tabCapture`, `offscreen`, `sidePanel`, `storage`, `scripting`;
+- only `https://kiroween-accessibility-gateway.onrender.com/*` as a host permission, with no loopback host permission;
+- hosted gateway/demo origins, credential and stream routes, `panel.initialize`, `access_initialization_failed` and the fixed safe diagnostic classes;
+- six server-only configuration markers absent from public staging artifacts.
+
+No package was produced, and nothing was deployed or pushed. A new isolated Chrome profile must stop at `chrome://extensions/` before any extension load for the third retest.
