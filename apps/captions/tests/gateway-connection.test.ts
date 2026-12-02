@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GATEWAY_READY_TIMEOUT_MS } from "../src/config";
 import { connectionLossOf, openGatewayConnection, type SocketHandlers, type SocketLike } from "../src/offscreen/gateway-connection";
 import { gatewayClientMessageSchema, type TranscriptEvent } from "@accessibility/core/speech-protocol";
 import type { Pcm16AudioFrame } from "../src/audio/audio-frame";
@@ -143,6 +144,62 @@ describe("openGatewayConnection (C-4)", () => {
     vi.advanceTimersByTime(60);
     await expect(c.promise).rejects.toMatchObject({ code: "socket_failed" });
     expect(c.socket.closeCalls).toBe(1);
+  });
+
+  describe("stream-ready wait (C-5, design timer contract 10 s < 12 s < 18 s)", () => {
+    // The gateway's opening deadline is `DEFAULT_LIMITS.openingTimeoutMs` in apps/speech-gateway.
+    // Captions must not import another app, so it is a documented literal here.
+    const GATEWAY_OPENING_DEADLINE_MS = 12_000;
+
+    it("waits 18 s, longer than the gateway's opening deadline", () => {
+      expect(GATEWAY_READY_TIMEOUT_MS).toBe(18_000);
+      expect(GATEWAY_READY_TIMEOUT_MS).toBeGreaterThan(GATEWAY_OPENING_DEADLINE_MS);
+    });
+
+    it("is still waiting at 17.9 s and fails with ready_timeout at 18 s", async () => {
+      vi.useFakeTimers();
+      const c = open({ timeoutMs: GATEWAY_READY_TIMEOUT_MS });
+      c.socket.h.open();
+      let settled = false;
+      const outcome = c.promise.then(
+        () => "ready",
+        (error: unknown) => error,
+      );
+      void outcome.then(() => {
+        settled = true;
+      });
+      vi.advanceTimersByTime(17_900);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      expect(c.socket.closeCalls).toBe(0);
+
+      vi.advanceTimersByTime(100);
+      const error = await outcome;
+      expect(error).toMatchObject({ code: "socket_failed" });
+      expect(connectionLossOf(error)).toEqual({ kind: "ready_timeout" });
+      expect(c.socket.closeCalls).toBe(1);
+    });
+
+    it("reports the gateway's typed provider_unavailable at its opening deadline instead of a local timeout", async () => {
+      vi.useFakeTimers();
+      const c = open({ timeoutMs: GATEWAY_READY_TIMEOUT_MS });
+      c.socket.h.open();
+      vi.advanceTimersByTime(GATEWAY_OPENING_DEADLINE_MS + 1_000); // configure round trip included
+      c.socket.h.message(
+        JSON.stringify({
+          type: "stream.end",
+          protocolVersion: 1,
+          seq: 0,
+          sessionId: "s1",
+          reason: { code: "provider_unavailable", message: "The speech provider did not start in time." },
+        }),
+      );
+      const error = await c.promise.catch((cause: unknown) => cause);
+      expect(connectionLossOf(error)).toEqual({ kind: "gateway_end", code: "provider_unavailable" });
+      vi.advanceTimersByTime(GATEWAY_READY_TIMEOUT_MS);
+      expect(c.socket.closeCalls).toBe(1); // the ready timer was cleared with the failure
+    });
   });
 
   it("rejects and closes when Stop aborts before ready", async () => {

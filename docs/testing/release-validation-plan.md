@@ -60,7 +60,7 @@ Use a clean Chrome profile and the hosted staging package first. Repeat the same
 5. Activate Recover missed moment after enough final captions. Confirm the last 45 seconds freeze, newer-final count advances, focus lands on the recovery heading, and the frozen rows do not move while new captions arrive.
 6. Navigate to a mapped point in the controlled demo. Confirm video position changes only after the user activates the button and playback remains in its prior play/pause state. Pause, seek and change speed across speech to confirm unmapped captions explain why navigation is unavailable.
 7. Stop during streaming and again during reconnect. Verify state becomes terminal once; the tab-capture indicator, tracks, AudioContext, worklet, timers and WebSocket are released. A second Stop is harmless.
-8. Close the captured tab and simulate a gateway outage. Confirm a gap is visible, reconnect attempts remain within the documented 4-attempt/20-second bound, and recovered finals are not duplicated.
+8. Close the captured tab and simulate a gateway outage. Confirm a gap is visible, reconnect attempts remain within the documented 4-attempt/30-second bound, and recovered finals are not duplicated.
 
 Provisional live-path target: measure first interim and finalization p50/p95 on at least 10 known utterances; use p95 finalization at or below 4 seconds as the initial release target and review any miss with a user tester. Report word error rate against the supplied script rather than relying on subjective “looks right.” Treat these as product targets to confirm, not results already achieved.
 

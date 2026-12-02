@@ -35,11 +35,12 @@ export interface ReconnectPolicy {
   readonly deadlineMs: number;
 }
 
+/** Same values as the `RECONNECT_*` constants in `src/config.ts` (kept equal by a test). */
 export const DEFAULT_RECONNECT_POLICY: ReconnectPolicy = {
   maxAttempts: 4,
   baseDelayMs: 500,
   maxDelayMs: 4_000,
-  deadlineMs: 20_000,
+  deadlineMs: 30_000,
 };
 
 /** Returns a number in `[0, 1)`, like `Math.random`. Injected so tests are deterministic. */
