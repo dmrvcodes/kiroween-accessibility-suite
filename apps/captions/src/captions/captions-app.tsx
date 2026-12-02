@@ -8,6 +8,8 @@
  *   panel hears the application name and the next Tab reaches the first control. Nothing else
  *   moves focus unless the user acts.
  * - Start without access or consent moves focus to the field that needs action.
+ * - A successful Unlock captions moves focus to the consent checkbox. A failed one leaves focus
+ *   and the typed access code where they are, so the user can retry at once.
  * - Recover missed moment moves focus to the recovery heading. Return to live captions closes
  *   the view and restores focus to the Recover missed moment button (its trigger).
  * - Caption updates and preference changes never move focus.
@@ -171,6 +173,12 @@ export function CaptionsApp({
     titleRef.current?.focus({ preventScroll: true });
   }, []);
 
+  // The access-code field unmounts once access is ready; drop the typed code with it so the
+  // plaintext is not kept in memory longer than needed. It is never persisted.
+  useEffect(() => {
+    if (accessReady) setAccessCode("");
+  }, [accessReady]);
+
   useEffect(() => {
     if (!pendingAccessUnlock.current) return;
     if (accessReady) {
@@ -251,7 +259,9 @@ export function CaptionsApp({
       return;
     }
     setAccessPrompt(null);
-    setAccessCode(""); // the code is not kept in the panel after it is sent
+    // The code stays in the field while it is checked and after a failed check, so a retry is
+    // one Unlock activation (C-3). It lives only in this component's state and is cleared when
+    // access becomes ready (effect above).
     pendingAccessUnlock.current = true;
     try {
       onSubmitAccessCode(code);

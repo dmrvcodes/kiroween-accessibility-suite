@@ -129,7 +129,7 @@ describe("Captions side panel (C-1, C-6, C-11)", () => {
     });
     expect(screen.getByText(/^Captions stopped with an error/)).toBeTruthy();
     const alerts = screen.getAllByRole("alert").map((alert) => alert.textContent).join(" ");
-    expect(alerts).toMatch(/could not reach the caption gateway/);
+    expect(alerts).toMatch(/could not open its connection to the caption service/);
   });
 
   it("shows provisional text distinctly without announcing it, while finals and gaps go to the log", async () => {
@@ -171,6 +171,62 @@ describe("Captions side panel (C-1, C-6, C-11)", () => {
     fireEvent.click(motion);
     await act(async () => {});
     expect(main?.getAttribute("data-reduce-motion")).toBe("true");
+  });
+});
+
+describe("Caption access code field (C-3)", () => {
+  const CODE = "invite-code-7";
+  const NO_ACCESS: AccessView = { status: "none", reason: null };
+  const accessField = (): HTMLInputElement => screen.getByRole("textbox", { name: "Access code" });
+  const unlock = (): void => {
+    fireEvent.click(screen.getByRole("button", { name: "Unlock captions" }));
+  };
+  const fieldErrorText = (): string | null => {
+    const errorId = accessField().getAttribute("aria-describedby")?.split(" ").find((id) => id.endsWith("-error"));
+    return errorId === undefined ? null : (document.getElementById(errorId)?.textContent ?? null);
+  };
+
+  it("keeps the typed code while it is checked and after a failure, so a retry is one Unlock activation", async () => {
+    const onSubmitAccessCode = vi.fn();
+    const { rerenderWith } = await renderApp({ access: NO_ACCESS, onSubmitAccessCode });
+    fireEvent.change(accessField(), { target: { value: CODE } });
+    unlock();
+    expect(onSubmitAccessCode).toHaveBeenCalledExactlyOnceWith(CODE);
+    expect(accessField().value).toBe(CODE);
+
+    for (const [index, reason] of (["gateway_unreachable", "invalid_access_code"] as const).entries()) {
+      rerenderWith({ access: { status: "exchanging" }, onSubmitAccessCode });
+      expect(accessField().value).toBe(CODE);
+      unlock(); // ignored while the code is being checked
+      expect(onSubmitAccessCode).toHaveBeenCalledTimes(index + 1);
+
+      rerenderWith({ access: { status: "none", reason }, onSubmitAccessCode });
+      expect(accessField().value).toBe(CODE);
+      expect(accessField().getAttribute("aria-invalid")).toBe("true");
+      if (reason === "gateway_unreachable") expect(fieldErrorText()).toMatch(/wait a minute, then choose Unlock captions again/);
+
+      unlock(); // the retry: no re-typing
+      expect(onSubmitAccessCode).toHaveBeenCalledTimes(index + 2);
+      expect(onSubmitAccessCode).toHaveBeenLastCalledWith(CODE);
+      expect(accessField().value).toBe(CODE);
+    }
+  });
+
+  it("clears the code when access becomes ready and then focuses the consent checkbox", async () => {
+    const onSubmitAccessCode = vi.fn();
+    const { rerenderWith } = await renderApp({ access: NO_ACCESS, onSubmitAccessCode });
+    fireEvent.change(accessField(), { target: { value: CODE } });
+    unlock();
+    rerenderWith({ access: { status: "exchanging" }, onSubmitAccessCode });
+    rerenderWith({ access: READY, onSubmitAccessCode });
+    await act(async () => {});
+
+    expect(screen.queryByRole("textbox", { name: "Access code" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: /audio will be sent/ }));
+
+    // When access later lapses, the field returns empty: the code was not kept after ready.
+    rerenderWith({ access: { status: "none", reason: "credential_expired" }, onSubmitAccessCode });
+    expect(accessField().value).toBe("");
   });
 });
 

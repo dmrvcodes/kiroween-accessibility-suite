@@ -230,8 +230,20 @@ describe("user-facing access and gateway failure messages (C-3)", () => {
       expect(texts.every((text) => text.length > 20)).toBe(true);
       expect(new Set(texts).size).toBe(texts.length);
     }
+    // Also distinct across the two sets, e.g. the two "may be starting" messages (Task 15.b).
+    expect(new Set([...sessionTexts, ...accessTexts]).size).toBe(sessionTexts.length + accessTexts.length);
+    expect(sessionTexts).toContain(terminalNotice({ kind: "error", failure: { code: "socket_failed", diagnostic: "" } })?.text);
+    expect(accessTexts).toContain(accessFailureText("gateway_unreachable"));
     expect(terminalNotice({ kind: "error", failure: { code: "quota_exhausted", diagnostic: "" } })?.text).toMatch(/new code/);
     expect(terminalNotice({ kind: "error", failure: { code: "unauthorized", diagnostic: "" } })?.text).toMatch(/access code again/);
+  });
+
+  it("tells a hosted user to wait and unlock again when the caption service is unreachable (C-3)", () => {
+    const text = accessFailureText("gateway_unreachable");
+    expect(text).toMatch(/^Captions could not reach the caption service\./);
+    expect(text).toMatch(/starting after a quiet period: wait a minute, then choose Unlock captions again\.$/);
+    expect(text).not.toMatch(/local|running|enter the code/i); // the code stays in the field
+    for (const code of ACCESS_FAILURE_CODES) expect(accessFailureText(code)).not.toMatch(/\blocal\b/i);
   });
 
   it("describes access state in text and only marks real failures as field errors", () => {

@@ -36,8 +36,10 @@ const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
     "This tab cannot be captured. Switch to a supported lesson or media tab, click the Captions toolbar button there, then choose Start captions.",
   capture_unavailable:
     "This tab's audio is not available. Another extension or capture may be using it. End the other capture, then choose Start captions again.",
+  // Also covers a ready timeout and gateway ends without their own code, such as the session
+  // duration limit (Task 15.b).
   socket_failed:
-    "Captions could not reach the caption gateway, so capture was stopped. Make sure the local gateway is running, then choose Start captions again.",
+    "Captions lost or could not open its connection to the caption service, so capture stopped. The service may be starting after a quiet period: wait a minute, then choose Start captions again.",
   protocol_mismatch:
     "Captions and the caption gateway use different protocol versions, so capture was stopped. Update the extension and the gateway to matching versions, then choose Start captions again.",
   startup_failed: "Captions could not start, so nothing is being captured. Choose Start captions to try again.",

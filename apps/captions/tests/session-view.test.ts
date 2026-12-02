@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canStart, mergeSnapshot, statusText, stoppableSessionId, terminalNotice } from "../src/captions/session-view";
+import { FAILURE_CODES } from "../src/protocol/common";
 import type { SessionSnapshot } from "../src/protocol/runtime-messages";
 import type { CaptionFailureCode } from "../src/session/session-state";
 
@@ -41,6 +42,16 @@ describe("session view (C-1, C-6)", () => {
     );
     expect(terminalNotice({ kind: "user_stop" })).toBeNull();
     expect(terminalNotice({ kind: "tab_closed" })?.severity).toBe("info");
+  });
+
+  it("tells a hosted user to wait and start again after a lost or unopened connection (C-3, C-5)", () => {
+    const text = terminalNotice({ kind: "error", failure: { code: "socket_failed", diagnostic: "" } })?.text ?? "";
+    expect(text).not.toMatch(/local/i);
+    expect(text).toMatch(/lost or could not open its connection to the caption service/);
+    expect(text).toMatch(/starting after a quiet period: wait a minute, then choose Start captions again\.$/);
+    for (const code of FAILURE_CODES) {
+      expect(terminalNotice({ kind: "error", failure: { code, diagnostic: "" } })?.text).not.toMatch(/\blocal\b/i);
+    }
   });
 
   it("allows Start only when stopped and Stop only for a starting or streaming session", () => {

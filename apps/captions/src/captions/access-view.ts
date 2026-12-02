@@ -9,8 +9,9 @@ const ACCESS_FAILURE_TEXT: Readonly<Record<AccessFailureCode, string>> = {
   grant_expired: "This access code has expired. Ask the project team for a new code.",
   quota_exhausted: "This access code has used all of its caption time. Ask the project team for a new code.",
   rate_limited: "Too many access code attempts. Wait one minute, then enter the code again.",
+  // The panel keeps the typed code after this failure, so retrying is one Unlock activation (C-3).
   gateway_unreachable:
-    "Captions could not reach the caption gateway to check the code. Make sure the gateway is running, then enter the code again.",
+    "Captions could not reach the caption service. It may be starting after a quiet period: wait a minute, then choose Unlock captions again.",
   exchange_rejected: "The caption gateway refused this request. Update Captions, then enter the code again.",
   invalid_response: "The caption gateway sent an unexpected reply. Enter the code again; if this repeats, update Captions and the gateway.",
   credential_expired: "Your caption access has expired. Enter the access code again to continue.",
