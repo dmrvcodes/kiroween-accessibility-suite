@@ -3,11 +3,17 @@
  * (C-3, C-4, C-5, C-12).
  *
  * Lifecycle: awaiting_configure -> opening -> ready -> ended (any phase can end).
- * - awaiting_configure: only `stream.configure` is valid; a configure deadline applies.
+ * - awaiting_configure: only `stream.configure` is valid; the configure deadline
+ *   (`configureTimeoutMs`, `not_configured`) applies.
  * - opening: authorizer (credential and grant capacity), process slot and provider consulted;
- *   audio is not yet accepted.
- * - ready: `stream.ready` sent; audio frames are validated, counted against the grant quota,
- *   mapped and written upstream; provider results are normalized and sent as `transcript`.
+ *   audio is not yet accepted. An accepted configure cancels the configure deadline and arms the
+ *   opening deadline (`openingTimeoutMs`, `provider_unavailable`), so a slow provider open is
+ *   bounded by its own timer instead of being reported as a missing configure. The opening
+ *   deadline sits above the provider adapter's own open timeout and below the client's
+ *   stream-ready wait, so the most specific timer reports each failure.
+ * - ready: the opening deadline is replaced by the session-duration deadline; `stream.ready` sent;
+ *   audio frames are validated, counted against the grant quota, mapped and written upstream;
+ *   provider results are normalized and sent as `transcript`.
  * - ended: terminal. Reached exactly once; cleanup then clears timers, closes the provider
  *   session once, and releases the grant lease and the process slot once each. Every
  *   gateway-initiated end sends a typed `stream.end` before closing the socket.
@@ -249,6 +255,14 @@ export class StreamSession {
       return;
     }
     this.#phase = "opening";
+    // Hand the configure deadline over to the opening deadline. It shares the deadline slot, so
+    // #admit cancels it on ready and #finish cancels it on every other end. A provider that opens
+    // after this fires is closed by the late-open check in #admit.
+    this.#cancelDeadline?.();
+    this.#cancelDeadline = this.#deps.scheduler.setTimeout(
+      () => this.#endWith("provider_unavailable", "The speech provider did not start in time."),
+      this.#deps.limits.openingTimeoutMs,
+    );
     // The credential is used once for admission and not kept on the session.
     const { credential, ...config } = negotiation.config;
     this.#config = config;

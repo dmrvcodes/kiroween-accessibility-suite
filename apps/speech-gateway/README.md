@@ -71,11 +71,13 @@ The contract is `@accessibility/core/speech-protocol` (`packages/core/src/speech
 | `quota_exhausted` | The grant's received-audio quota is used up (at admission, or mid-stream on the frame that reaches it) | 1008 |
 | `idle_timeout` | No client message for the idle timeout | 1008 |
 | `session_duration_exceeded` | Wall-clock time since `stream.ready`, or received audio, exceeds the maximum; also when the grant expires during a stream | 1008 |
-| `provider_unavailable` | Provider could not be opened or ended the stream itself | 1011 |
+| `provider_unavailable` | Provider could not be opened, did not open within 12 s of an accepted `stream.configure` ("The speech provider did not start in time."), or ended the stream itself | 1011 |
 | `provider_error` | Provider failed mid-stream | 1011 |
 | `server_shutdown` | Gateway is stopping | 1001 |
 
 Messages larger than the protocol maximum (1 MiB) are cut off by the WebSocket library with close code 1009 and no `stream.end`.
+
+Startup deadlines are fixed, not environment variables, because they must stay ordered: the Deepgram adapter's open timeout (10 s) < the gateway opening deadline (12 s, from an accepted `stream.configure` to `stream.ready`) < the Captions client's stream-ready wait (must exceed 12 s; Captions Task 15.b sets it to 18 s). The configure deadline (5 s, from socket open) is cancelled when `stream.configure` is accepted and replaced by the opening deadline. A provider that finishes opening after the opening deadline is closed once, and the grant lease and process slot are released when the deadline ends the stream.
 
 ## Configuration
 

@@ -1,6 +1,9 @@
+import { credentialExchangeResponseSchema } from "@accessibility/core/speech-protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { hashAccessCode } from "../src/auth/access-code-hash";
+import { grantIdFor } from "../src/auth/grant-store";
 import { createFakeSpeechProvider, FAKE_PHRASES } from "../src/providers/fake-provider";
-import type { SpeechProvider, SpeechProviderSession } from "../src/providers/speech-provider";
+import { ProviderUnavailableError, type SpeechProvider, type SpeechProviderSession } from "../src/providers/speech-provider";
 import {
   connect,
   EXTENSION_ID,
@@ -341,6 +344,124 @@ describe("cleanup (C-2, C-12)", () => {
     await closing;
     expect(fakeStats(h)[0]?.closeCalls).toBe(1);
     harness = null;
+  });
+});
+
+/** A provider whose `open` settles only when the test says so. */
+function slowProvider() {
+  const opens: { resolve: (session: SpeechProviderSession) => void; reject: (cause: unknown) => void }[] = [];
+  const provider: SpeechProvider = {
+    name: "slow",
+    supports: () => ({ ok: true }),
+    open: () => new Promise((resolve, reject) => opens.push({ resolve, reject })),
+  };
+  let closeCalls = 0;
+  const session: SpeechProviderSession = { write() {}, close: async () => void (closeCalls += 1) };
+  return { provider, opens, session, closeCalls: () => closeCalls };
+}
+
+describe("provider opening deadline (C-5, C-12)", () => {
+  const CODE = "opening-deadline-code";
+  const SECRET = "test-credential-secret-0123456789abcdef";
+
+  /** Grants mode with one process slot, so lease and slot release are both observable. */
+  async function grantsGateway(provider: SpeechProvider) {
+    const hash = await hashAccessCode(CODE, { log2N: 4, r: 1, p: 1 });
+    const h = await gateway({
+      provider,
+      limits: { maxConcurrentStreams: 1 },
+      access: { accessCodeHashes: [hash], credentialSecret: SECRET },
+    });
+    const response = await h.app.inject({
+      method: "POST",
+      url: "/v1/session-credentials",
+      headers: { "content-type": "application/json" },
+      payload: JSON.stringify({ accessCode: CODE }),
+    });
+    const { credential } = credentialExchangeResponseSchema.parse(response.json());
+    const activeStreams = () => h.access?.grants?.usage(grantIdFor(hash))?.activeStreams;
+    return { h, credential, activeStreams };
+  }
+
+  it("keeps a stream whose provider opens at 11.9 s and sends stream.ready", async () => {
+    const slow = slowProvider();
+    const h = await gateway({ provider: slow.provider });
+    const client = await connect(h.url);
+    client.configure();
+    await until(() => slow.opens.length === 1);
+    h.scheduler.advance(11_900);
+    expect(h.sessions[0]?.phase).toBe("opening");
+    slow.opens[0]?.resolve(slow.session);
+    const first = await client.waitFor((m) => m.type === "stream.ready" || m.type === "stream.end");
+    expect(first).toEqual({ type: "stream.ready", protocolVersion: 1, seq: 0, sessionId: SESSION_ID });
+  });
+
+  it("ends a stream whose provider has not opened by 12 s and releases the grant lease and process slot", async () => {
+    const slow = slowProvider();
+    const { h, credential, activeStreams } = await grantsGateway(slow.provider);
+    const client = await connect(h.url);
+    client.configure({ credential });
+    await until(() => slow.opens.length === 1);
+    expect(activeStreams()).toBe(1);
+    h.scheduler.advance(11_999);
+    expect(h.sessions[0]?.phase).toBe("opening");
+    h.scheduler.advance(1);
+    expect(await client.end()).toMatchObject({
+      seq: 0,
+      sessionId: SESSION_ID,
+      reason: { code: "provider_unavailable", message: "The speech provider did not start in time." },
+    });
+    expect((await client.closed).code).toBe(1011);
+    expect(activeStreams()).toBe(0);
+    expect(h.scheduler.pending).toBe(0);
+
+    // The single process slot and the grant's single stream are free again.
+    const next = await connect(h.url);
+    next.configure({ sessionId: "session-2", credential });
+    await until(() => slow.opens.length === 2);
+    slow.opens[1]?.resolve(slow.session);
+    await next.waitFor((m) => m.type === "stream.ready");
+    expect(activeStreams()).toBe(1);
+  });
+
+  it("closes a provider that finishes opening after the deadline exactly once", async () => {
+    const slow = slowProvider();
+    const h = await gateway({ provider: slow.provider });
+    const client = await connect(h.url);
+    client.configure();
+    await until(() => slow.opens.length === 1);
+    h.scheduler.advance(12_000);
+    expect((await client.end()).reason.code).toBe("provider_unavailable");
+    await h.sessions[0]?.ended;
+    slow.opens[0]?.resolve(slow.session);
+    await until(() => slow.closeCalls() > 0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(slow.closeCalls()).toBe(1);
+    expect(client.received.map((m) => m.type)).toEqual(["stream.end"]);
+    expect(h.scheduler.pending).toBe(0);
+  });
+
+  it.each([
+    ["the client disconnects", "disconnected"],
+    ["the gateway shuts down", "server_shutdown"],
+    ["the provider fails to open", "provider_unavailable"],
+  ] as const)("cancels the opening deadline when %s during opening", async (_name, expected) => {
+    const slow = slowProvider();
+    const h = await gateway({ provider: slow.provider });
+    const client = await connect(h.url);
+    client.configure();
+    await until(() => slow.opens.length === 1);
+    let closing: Promise<void> | null = null;
+    if (expected === "disconnected") client.socket.terminate();
+    else if (expected === "server_shutdown") {
+      closing = h.app.close();
+      harness = null;
+    } else slow.opens[0]?.reject(new ProviderUnavailableError("network_error", "unreachable"));
+    const end = await h.sessions[0]?.ended;
+    // Shutdown's own socket-grace timer is cancelled once the socket has closed.
+    await closing;
+    expect(end?.kind === "gateway" ? end.reason.code : end?.kind).toBe(expected);
+    expect(h.scheduler.pending).toBe(0);
   });
 });
 

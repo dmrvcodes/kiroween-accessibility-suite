@@ -31,6 +31,13 @@ export interface GatewayLimits {
   readonly idleTimeoutMs: number;
   /** Time allowed between socket open and a valid `stream.configure`. */
   readonly configureTimeoutMs: number;
+  /**
+   * Time allowed between an accepted `stream.configure` and `stream.ready` (authorization, process
+   * slot and provider open). Fixed, not read from the environment: it must stay above the Deepgram
+   * open timeout (10 s) and below the Captions client's stream-ready wait (18 s), so each failure
+   * is reported by the timer that knows its cause.
+   */
+  readonly openingTimeoutMs: number;
   /** Process-wide concurrent stream slots. Per-grant concurrency is `AccessConfig.grant`. */
   readonly maxConcurrentStreams: number;
 }
@@ -89,6 +96,7 @@ export const DEFAULT_LIMITS: GatewayLimits = {
   maxSessionMs: 30 * 60 * 1000,
   idleTimeoutMs: 15_000,
   configureTimeoutMs: 5_000,
+  openingTimeoutMs: 12_000,
   maxConcurrentStreams: 4,
 };
 

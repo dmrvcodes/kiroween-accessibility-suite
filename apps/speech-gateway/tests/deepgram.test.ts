@@ -375,6 +375,19 @@ describe("gateway with the Deepgram adapter (C-3, C-4, C-12)", () => {
     expect(h.logs.join("\n")).not.toContain("Hello there");
   });
 
+  it("keeps a stream whose upstream connection takes 7 s to open and then sends stream.ready (C-5)", async () => {
+    const { h, transport } = await deepgramGateway(() => {});
+    const client = await connect(h.url);
+    client.configure();
+    await until(() => transport.sockets.length === 1);
+    h.scheduler.advance(7_000);
+    expect(h.sessions[0]?.endState).toBeNull();
+    transport.sockets[0]?.events.open();
+    const first = await client.waitFor((m) => m.type === "stream.ready" || m.type === "stream.end");
+    expect(first).toEqual({ type: "stream.ready", protocolVersion: 1, seq: 0, sessionId: SESSION_ID });
+    expect(h.sessions[0]?.phase).toBe("ready");
+  });
+
   it("maps a rejected upgrade to provider_unavailable without leaking the key or provider details", async () => {
     const { h, transport } = await deepgramGateway((socket) => queueMicrotask(() => socket.events.upgradeRejected(401)));
     const client = await connect(h.url);
