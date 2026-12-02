@@ -1,6 +1,6 @@
 # Hosted staging smoke, 2026-12-01
 
-**Result:** the compromised staging access code was rotated on 2026-12-01 at 21:32 UTC. The gateway is healthy on the deterministic fake provider and the current staging artifact passed public-configuration checks without a rebuild. No credential exchange or WSS connection was attempted, so the full fresh-grant scenario remains pending extension load and Captions Task 15 remains in progress.
+**Result:** the compromised staging access code was rotated on 2026-12-01 at 21:32 UTC, but a later direct diagnostic exchange proved that the approved local replacement plaintext does not match the grant hash currently accepted by staging. The one authorized direct request returned HTTP 401 with safe code `invalid_access_code`; Render recorded the same outcome. The gateway route, extension origin allowlist and fake-provider configuration are valid. No WSS connection or capture was attempted. Captions Task 15 remains in progress, and no second rotation or hosted configuration change was made.
 
 ## Scope and environment
 
@@ -325,3 +325,55 @@ Content describing the Render API operation was rephrased for compliance with li
 - The temporary harness was deleted. No download, screenshot, transcript, credential, access code, raw audio or browser profile was retained. The approved ignored access-code source remains the only plaintext source.
 - No deployment, hosted configuration, package, product-code change or push occurred.
 - Task 15 remains in progress. A future authorized run must first establish why the extension produced no observable credential HTTP outcome, then repeat the fresh-grant flow. Fake-provider staging would still not complete the separate judge/Deepgram, Edge and production-package requirements even if the full hosted staging path passed.
+
+## Credential-exchange diagnosis after the blocked full smoke
+
+**Status:** staging grant mismatch confirmed; no configuration change authorized or made. Task 15 remains in progress. Repository state before diagnosis was clean at `92bc519754384929908ed6d16a0eef600f9b6c4f` on `main`, six commits ahead of `origin/main`.
+
+### Direct exchange and Render evidence
+
+A temporary Node script outside the repository loaded the replacement plaintext only in-process from the approved ignored `.env.render-staging.local`. It performed exactly one `POST` to `https://kiroween-accessibility-gateway.onrender.com/v1/session-credentials` with JSON content and `Origin: chrome-extension://glhfgejoljbmglaffgpjhgkpgpmenimc`. The script emitted only allowlisted metadata and was deleted immediately afterward.
+
+- HTTP status: 401.
+- Success-response schema valid: false.
+- Protocol version: absent.
+- Credential present: false.
+- Expiry present/future: false/false.
+- Safe error code: `invalid_access_code`.
+
+The response body, access code and any credential value were not printed, logged, hashed, stored or returned. No credential was available to retain or use.
+
+A read-only Render API inspection returned HTTP 200 for the expected service, environment and log queries. It confirmed by boolean only:
+
+- expected public service name and URL: true;
+- stable extension ID allowlist match: true;
+- provider is `fake`: true;
+- fake provider is explicitly allowed: true;
+- an access-code hash is configured: true;
+- grant expiry is present and in the future: true.
+
+The configured staging variable names were `NODE_ENV`, `SPEECH_GATEWAY_ACCESS_CODE_HASHES`, `SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS`, `SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER`, `SPEECH_GATEWAY_CREDENTIAL_SECRET`, `SPEECH_GATEWAY_GRANT_AUDIO_SECONDS`, `SPEECH_GATEWAY_GRANT_EXPIRES_AT`, `SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS`, `SPEECH_GATEWAY_HOST`, `SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS` and `SPEECH_PROVIDER`. No configuration value was retained in evidence.
+
+Render recorded `invalid_access_code` at `2026-12-02T08:51:41.060539501Z`. The safe query window was `2026-12-02T08:22:30.961Z` through `2026-12-02T08:52:30.961Z`. No request body, grant identifier, hash, code or credential was inspected or retained.
+
+### Conclusion and stop boundary
+
+The HTTPS route is reachable, the supplied extension origin is accepted, and the running gateway reaches grant verification. The approved local plaintext has the expected generated-code shape and a 17–32 character length range, but the configured hosted hash rejects it. The immediate blocker is therefore a mismatch between the approved local replacement plaintext and the hash accepted by staging. This evidence does not establish which side of the pair became stale, and the plaintext was deliberately not hashed for comparison.
+
+Because the direct exchange did not succeed, this phase cannot clear or blame the earlier panel submit/message path. The earlier service-worker observer still failed to see an HTTP outcome, but the gateway configuration now independently blocks any successful unlock. No product code, hosted configuration or grant was changed, and no second rotation was attempted. Correcting or rotating the pair requires separate explicit authorization.
+
+### Next-run instrumentation plan
+
+After an authorized correction provides a verified pair, a temporary harness should use the existing keyboard path from `e2e/tests/acceptance.spec.ts` and retain only these observations:
+
+1. Before submission, record only whether the field is nonempty and its coarse length range, never its value or exact length.
+2. Add a temporary DOM `submit` listener before typing and record only whether the access form submit event occurred. Keep Playwright's `keyboard.type(...)` and Enter activation; never include the code in traces, screenshots, thrown errors or attachments.
+3. Attach a flattened CDP session to the actual extension service-worker target before submission, enable that session's `Network` domain, and record only credential-route fetch start plus HTTP status. Do not read request post data, response bodies or headers.
+4. Observe the panel runtime port without product changes and retain message types only. Expected command sequence includes `access.submit`; expected event sequence includes `access.snapshot` statuses `none → exchanging → ready` on success or `none → exchanging → none` with a safe reason on failure.
+5. Correlate submit event, `access.submit`, fetch start/status and access snapshots on one monotonic timeline. Stop before consent/Start if any stage is absent or ends in error.
+
+This diagnosis opened no WebSocket, created no offscreen document and made no capture request. Both temporary diagnostic scripts were deleted. Content based on Render API documentation was rephrased for compliance with licensing restrictions.
+
+### Browser handoff
+
+Google Chrome 159.0.8154.33 is waiting at `chrome://extensions/` with the new isolated profile `/tmp/kiroween-captions-credential-retest.gE1WIx`. The launch command contains no extension-loading or extension-debugging flag. Profile inspection found zero unpacked extensions. No load mechanism has been invoked. Stop before **Load unpacked** is preserved; the profile must not be used for a credential retest until the grant-pair mismatch is corrected with separate authorization.
