@@ -179,6 +179,22 @@ describe("typed terminal reasons (C-2, C-12)", () => {
     expect(gatewayServerMessageSchema.safeParse({ ...end, reason: { code: "whatever", message: "m" } }).success).toBe(false);
   });
 
+  it("accepts an optional boolean waking flag on a requesting snapshot (Task 15.c)", () => {
+    const message = (state: Record<string, unknown>) => ({
+      type: "session.snapshot",
+      protocolVersion: 1,
+      snapshot: { ...snapshot, state },
+    });
+    const requesting = { phase: "requesting", sessionId: "s1", tabId: 3 };
+    for (const state of [requesting, { ...requesting, waking: true }, { ...requesting, waking: false }]) {
+      const wire = message(state);
+      expect(panelEventSchema.parse(JSON.parse(JSON.stringify(wire)))).toEqual(wire);
+    }
+    for (const waking of ["yes", 1, null]) {
+      expect(panelEventSchema.safeParse(message({ ...requesting, waking })).success).toBe(false);
+    }
+  });
+
   it("serializes reconnecting and failed lifecycle snapshots through protocol v1", () => {
     const reconnecting = {
       type: "session.snapshot",

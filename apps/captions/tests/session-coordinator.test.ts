@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createAbortableSleep,
+  probeHealth,
+  waitForGateway,
+  type GatewayWaitResult,
+  type HealthResponse,
+} from "../src/access/gateway-wake";
 import type { OffscreenEvent, OffscreenResult, SessionSnapshot } from "../src/protocol/runtime-messages";
 import {
   SessionCoordinator,
@@ -579,4 +586,151 @@ describe("SessionCoordinator reconnect events (C-5, Task 10)", () => {
     await coordinator.handleOffscreenEvent(lost("other-session"));
     expect(coordinator.getSnapshot().state.phase).toBe("streaming");
   });
+});
+
+describe("SessionCoordinator gateway wake (Task 15.c, C-3)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Records the order of the Start steps; `wait` is the gateway wake port. */
+  class WakingPorts extends FakePorts {
+    readonly order: string[] = [];
+    wait: (onWaking: () => void, signal: AbortSignal) => Promise<GatewayWaitResult> = () => Promise.resolve({ ok: true });
+
+    override getCredential(): Promise<string | null> {
+      this.order.push("credential");
+      return super.getCredential();
+    }
+    override getStreamId(): Promise<string> {
+      this.order.push("streamId");
+      return super.getStreamId();
+    }
+    override startOffscreen(request: OffscreenStartRequest): Promise<OffscreenResult> {
+      this.order.push("offscreen");
+      return super.startOffscreen(request);
+    }
+    ensureGateway(onWaking: () => void, signal: AbortSignal): Promise<GatewayWaitResult> {
+      this.order.push("gateway");
+      return this.wait(onWaking, signal);
+    }
+  }
+
+  const wakingSetup = (): { ports: WakingPorts; coordinator: SessionCoordinator } => {
+    const ports = new WakingPorts();
+    return { ports, coordinator: new SessionCoordinator(ports, "ws://127.0.0.1:1/stream") };
+  };
+
+  it("waits after reading the credential and before requesting the stream ID; a warm start is unchanged", async () => {
+    const { ports, coordinator } = wakingSetup();
+    await coordinator.start(4);
+    expect(ports.order).toEqual(["credential", "gateway", "streamId", "offscreen"]);
+    expect(ports.published.map((s) => s.state)).toEqual([
+      { phase: "requesting", sessionId: "session-1", tabId: 4 },
+      { phase: "connecting", sessionId: "session-1", tabId: 4 },
+      { phase: "streaming", sessionId: "session-1", tabId: 4 },
+    ]);
+  });
+
+  it("publishes the waking state once while the caption service starts", async () => {
+    const { ports, coordinator } = wakingSetup();
+    ports.wait = (onWaking) => {
+      onWaking();
+      onWaking(); // a repeat does not publish again
+      return Promise.resolve({ ok: true });
+    };
+    await coordinator.start(4);
+    expect(ports.published.map((s) => s.state)).toEqual([
+      { phase: "requesting", sessionId: "session-1", tabId: 4 },
+      { phase: "requesting", sessionId: "session-1", tabId: 4, waking: true },
+      { phase: "connecting", sessionId: "session-1", tabId: 4 },
+      { phase: "streaming", sessionId: "session-1", tabId: 4 },
+    ]);
+  });
+
+  it("fails with socket_failed and never requests capture when the service does not answer", async () => {
+    const { ports, coordinator } = wakingSetup();
+    ports.wait = () => Promise.resolve({ ok: false, reason: "unreachable" });
+    await coordinator.start(4);
+    expect(ports.order).toEqual(["credential", "gateway"]);
+    expect(ports.starts).toEqual([]);
+    expect(ports.stops).toEqual(["session-1"]);
+    expect(coordinator.getSnapshot().state).toMatchObject({
+      phase: "stopped",
+      reason: { kind: "error", failure: { code: "socket_failed" } },
+    });
+    expect(ports.credentialRejections).toBe(0);
+  });
+
+  it("does not wait without a credential", async () => {
+    const { ports, coordinator } = wakingSetup();
+    ports.credential = null;
+    await coordinator.start(4);
+    expect(ports.order).toEqual(["credential"]);
+  });
+
+  for (const [moment, stopAtMs] of [
+    ["a retry probe", 7_000],
+    ["the pause between probes", 12_000],
+  ] as const) {
+    it(`Stop during ${moment} aborts the wait: no stream ID, no offscreen start, one stop, no timers left`, async () => {
+      vi.useFakeTimers();
+      const { ports, coordinator } = wakingSetup();
+      const requests: AbortSignal[] = [];
+      const sleep = createAbortableSleep({
+        setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+        clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+      });
+      ports.wait = (onWaking, signal) =>
+        waitForGateway({
+          // A sleeping gateway: every request hangs until its timeout or the abort.
+          probe: (timeoutMs, probeSignal) =>
+            probeHealth(
+              (_url, init) => {
+                requests.push(init.signal);
+                return new Promise<HealthResponse>(() => undefined);
+              },
+              "http://127.0.0.1:1/health",
+              timeoutMs,
+              probeSignal,
+            ),
+          now: () => Date.now(),
+          sleep,
+          keepAlive: () => undefined,
+          onWaking,
+          signal,
+          firstTimeoutMs: 3_000,
+          attemptTimeoutMs: 8_000,
+          retryDelayMs: 2_000,
+          budgetMs: 90_000,
+        });
+
+      const starting = coordinator.start(4);
+      await flush();
+      expect(requests).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(3_000);
+      await flush();
+      expect(coordinator.getSnapshot().state).toEqual({ phase: "requesting", sessionId: "session-1", tabId: 4, waking: true });
+      await vi.advanceTimersByTimeAsync(stopAtMs - 3_000);
+      await flush();
+      expect(requests).toHaveLength(2);
+      await coordinator.stop("session-1");
+      await starting;
+
+      expect(ports.order).toEqual(["credential", "gateway"]);
+      expect(ports.starts).toEqual([]);
+      expect(ports.stops).toEqual(["session-1"]);
+      expect(coordinator.getSnapshot().state).toEqual({ phase: "stopped", reason: { kind: "user_stop" } });
+      expect(ports.published.filter((s) => s.state.phase === "stopping")).toHaveLength(1);
+      expect(ports.published.filter((s) => s.state.phase === "stopped")).toHaveLength(1);
+      expect(requests.every((signal) => signal.aborted)).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+
+      const sent = requests.length;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(requests).toHaveLength(sent);
+      expect(ports.order).toEqual(["credential", "gateway"]);
+      expect(ports.reported).toEqual([]);
+    });
+  }
 });

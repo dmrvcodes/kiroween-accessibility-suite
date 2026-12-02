@@ -9,7 +9,9 @@
  *   moves focus unless the user acts.
  * - Start without access or consent moves focus to the field that needs action.
  * - A successful Unlock captions moves focus to the consent checkbox. A failed one leaves focus
- *   and the typed access code where they are, so the user can retry at once.
+ *   and the typed access code where they are, so the user can retry at once. While a sleeping
+ *   caption service starts (Task 15.c), the access status says so, Unlock stays `aria-disabled`
+ *   and the code stays in the field.
  * - Recover missed moment moves focus to the recovery heading. Return to live captions closes
  *   the view and restores focus to the Recover missed moment button (its trigger).
  * - Caption updates and preference changes never move focus.
@@ -296,8 +298,8 @@ export function CaptionsApp({
         <h2 id={`${ids}-about`}>Before you start</h2>
         <p>
           When you choose <strong>Start captions</strong>, Captions captures the audio of the tab you are viewing and sends
-          it through the project gateway to the configured speech provider to create captions. You keep hearing the tab
-          while it is captured. The project does not store a raw audio recording.
+          it through the project gateway (the caption service) to the configured speech provider to create captions. You
+          keep hearing the tab while it is captured. The project does not store a raw audio recording.
         </p>
         <p>
           {CAPTIONS_SPEECH_PROVIDER === "deepgram"

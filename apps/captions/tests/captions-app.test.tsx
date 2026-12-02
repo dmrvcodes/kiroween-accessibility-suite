@@ -118,6 +118,17 @@ describe("Captions side panel (C-1, C-6, C-11)", () => {
     expect(onStart).toHaveBeenCalledTimes(1);
   });
 
+  it("asks consent for sending audio to the caption service and shows a waking Start in text (Task 15.c)", async () => {
+    await renderApp({ snapshot: { ...stoppedSnapshot, state: { phase: "requesting", sessionId: "s", tabId: 1, waking: true } } });
+    // The e2e suite matches the "I understand that this tab's audio" prefix; only the end changed.
+    expect(screen.getByRole("checkbox", { name: "I understand that this tab's audio will be sent to the caption service." })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /gateway/i })).toBeNull();
+    const session = screen.getByRole("region", { name: "Session" });
+    expect(within(session).getByRole("status").textContent).toBe("Status: Starting the caption service. This can take up to a minute.");
+    expect(screen.getByRole("button", { name: "Stop captions" }).getAttribute("aria-disabled")).toBe("false");
+    await expectNoAxeViolations();
+  });
+
   it("shows reconnecting and failed states in text", async () => {
     const { rerenderWith } = await renderApp({ snapshot: { ...streaming([]), state: { phase: "reconnecting", sessionId: "s", tabId: 1 } } });
     expect(screen.getByText(/^Reconnecting:/)).toBeTruthy();
@@ -210,6 +221,26 @@ describe("Caption access code field (C-3)", () => {
       expect(onSubmitAccessCode).toHaveBeenLastCalledWith(CODE);
       expect(accessField().value).toBe(CODE);
     }
+  });
+
+  it("says the caption service is starting while Unlock waits, keeps Unlock disabled and the code typed (Task 15.c)", async () => {
+    const onSubmitAccessCode = vi.fn();
+    const { rerenderWith } = await renderApp({ access: NO_ACCESS, onSubmitAccessCode });
+    fireEvent.change(accessField(), { target: { value: CODE } });
+    unlock();
+    rerenderWith({ access: { status: "exchanging" }, onSubmitAccessCode });
+    rerenderWith({ access: { status: "exchanging", waking: true }, onSubmitAccessCode });
+
+    const region = screen.getByRole("region", { name: "Caption access" });
+    const status = within(region).getByRole("status");
+    expect(status.textContent).toBe("Starting the caption service. This can take up to a minute.");
+    const button = screen.getByRole("button", { name: "Unlock captions" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    unlock(); // ignored while the service starts
+    expect(onSubmitAccessCode).toHaveBeenCalledTimes(1);
+    expect(accessField().value).toBe(CODE);
+    expect(fieldErrorText()).toBeNull();
+    await expectNoAxeViolations();
   });
 
   it("clears the code when access becomes ready and then focuses the consent checkbox", async () => {

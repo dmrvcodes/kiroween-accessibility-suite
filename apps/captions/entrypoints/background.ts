@@ -14,6 +14,8 @@
  *   source navigation requests.
  * - Export to Reader (Task 13) is built here from the archive's document, after pending
  *   finalized captions are written; the panel receives the validated JSON and saves the file.
+ * - Gateway wake (Task 15.c): Unlock and Start first wait for `GET /health` while a sleeping
+ *   hosted gateway starts, and each side-panel connection sends one rate-limited pre-warm probe.
  * All inbound messages are validated before use.
  */
 import { browser, type Browser } from "wxt/browser";
@@ -30,7 +32,26 @@ import { MEDIA_PORT_NAME } from "../src/protocol/media-messages";
 import type { ArchiveView } from "../src/transcript/archive-view";
 import { createSessionMarkerStore } from "../src/transcript/session-markers";
 import { TranscriptArchive } from "../src/transcript/transcript-archive";
-import { CREDENTIAL_EXCHANGE_TIMEOUT_MS, GATEWAY_CREDENTIALS_URL, GATEWAY_STREAM_URL } from "../src/config";
+import {
+  createAbortableSleep,
+  createPrewarm,
+  probeHealth,
+  waitForGateway,
+  type GatewayWaitResult,
+  type HealthFetch,
+} from "../src/access/gateway-wake";
+import {
+  CREDENTIAL_EXCHANGE_TIMEOUT_MS,
+  GATEWAY_CREDENTIALS_URL,
+  GATEWAY_HEALTH_URL,
+  GATEWAY_PREWARM_MIN_INTERVAL_MS,
+  GATEWAY_PREWARM_TIMEOUT_MS,
+  GATEWAY_STREAM_URL,
+  GATEWAY_WAKE_ATTEMPT_TIMEOUT_MS,
+  GATEWAY_WAKE_BUDGET_MS,
+  GATEWAY_WAKE_FIRST_PROBE_TIMEOUT_MS,
+  GATEWAY_WAKE_RETRY_DELAY_MS,
+} from "../src/config";
 import { reportError } from "../src/diagnostics";
 import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
 import { isAddressedTo } from "../src/protocol/common";
@@ -61,6 +82,40 @@ export default defineBackground(() => {
   const sendAccess = (port: Browser.runtime.Port, access: AccessView): void =>
     post(port, { type: "access.snapshot", protocolVersion: PROTOCOL_VERSION, access });
 
+  const timers = {
+    setTimeout: (callback: () => void, delayMs: number): unknown => globalThis.setTimeout(callback, delayMs),
+    clearTimeout: (handle: unknown): void => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+  };
+
+  // Gateway wake loop (Task 15.c): Unlock and Start wait here while a sleeping hosted gateway
+  // starts. Health bodies are never logged; only callback failures reach diagnostics.
+  const fetchHealth: HealthFetch = (url, init) => fetch(url, init);
+  const sleep = createAbortableSleep(timers);
+  const waitForCaptionService = (onWaking: () => void, signal?: AbortSignal): Promise<GatewayWaitResult> =>
+    waitForGateway({
+      probe: (timeoutMs, probeSignal) => probeHealth(fetchHealth, GATEWAY_HEALTH_URL, timeoutMs, probeSignal),
+      now: () => Date.now(),
+      sleep,
+      // An extension API call resets the service worker's idle timer during a long wake.
+      keepAlive: async () => {
+        await browser.runtime.getPlatformInfo();
+      },
+      onWaking,
+      signal,
+      firstTimeoutMs: GATEWAY_WAKE_FIRST_PROBE_TIMEOUT_MS,
+      attemptTimeoutMs: GATEWAY_WAKE_ATTEMPT_TIMEOUT_MS,
+      retryDelayMs: GATEWAY_WAKE_RETRY_DELAY_MS,
+      budgetMs: GATEWAY_WAKE_BUDGET_MS,
+      report: (error) => reportError("gateway-wake", error),
+    });
+  // One non-blocking probe when a side panel connects, so a sleeping service starts waking early.
+  const prewarm = createPrewarm({
+    probe: () => probeHealth(fetchHealth, GATEWAY_HEALTH_URL, GATEWAY_PREWARM_TIMEOUT_MS),
+    now: () => Date.now(),
+    minIntervalMs: GATEWAY_PREWARM_MIN_INTERVAL_MS,
+    report: (error) => reportError("gateway-wake", error),
+  });
+
   const access = new AccessController({
     store: new CredentialStore(browser.storage.session, () => Date.now()),
     exchange: (accessCode) =>
@@ -72,6 +127,7 @@ export default defineBackground(() => {
       for (const port of panels) sendAccess(port, view);
     },
     report: (error) => reportError("background", error),
+    ensureGateway: async (onWaking) => (await waitForCaptionService(onWaking)).ok,
   });
 
   // Local transcript persistence (Task 11): Captions' own IndexedDB database, owned here.
@@ -97,10 +153,6 @@ export default defineBackground(() => {
   // A session left active by a previous service worker becomes "interrupted" (its capture is gone).
   archive.initialize().catch((error: unknown) => reportError("archive", error));
 
-  const timers = {
-    setTimeout: (callback: () => void, delayMs: number): unknown => globalThis.setTimeout(callback, delayMs),
-    clearTimeout: (handle: unknown): void => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
-  };
   const media = new MediaBridge({
     describeTab,
     inject: async (tabId) => {
@@ -121,6 +173,7 @@ export default defineBackground(() => {
         getCredential: () => access.credentialForStream(),
         credentialRejected: () => access.credentialRejected(),
       },
+      (onWaking, signal) => waitForCaptionService(onWaking, signal),
     ),
     GATEWAY_STREAM_URL,
     { sink: archive, media },
@@ -167,6 +220,8 @@ export default defineBackground(() => {
           },
           (error: unknown) => reportError("background", error),
         );
+        // Pre-warm (Task 15.c): at most one GET /health per minute, result ignored, never awaited.
+        prewarm();
         return;
       }
       if (command.type === "media.navigate") {

@@ -15,7 +15,8 @@ import {
   type KeyValueArea,
 } from "../src/access/credential-store";
 import { accessFailureText, accessFieldError, accessStatusText, hasAccess } from "../src/captions/access-view";
-import { terminalNotice } from "../src/captions/session-view";
+import { statusText, terminalNotice } from "../src/captions/session-view";
+import type { SessionState } from "../src/session/session-state";
 import { GATEWAY_CREDENTIALS_URL, GATEWAY_HOST_PERMISSION, GATEWAY_STREAM_URL, gatewayStreamUrl } from "../src/config";
 import { failureCodeForEnd } from "../src/offscreen/gateway-connection";
 import { FAILURE_CODES } from "../src/protocol/common";
@@ -132,6 +133,7 @@ describe("AccessController (C-1, C-3)", () => {
   it("stores only the credential after a successful exchange and never publishes code or credential", async () => {
     const t = setup(async () => ({ ok: true, credential: CREDENTIAL, expiresAt: 600_000 }));
     await t.controller.submit(CODE);
+    // Without `ensureGateway` (Task 15.c) the exchange starts at once, with no waking state.
     expect(t.views).toEqual([{ status: "exchanging" }, { status: "ready", expiresAt: 600_000 }]);
     expect([...t.area.items.values()]).toEqual([{ credential: CREDENTIAL, expiresAt: 600_000 }]);
     expect(JSON.stringify([...t.area.items.entries()])).not.toContain(CODE);
@@ -174,6 +176,77 @@ describe("AccessController (C-1, C-3)", () => {
     expect(JSON.stringify(views)).not.toContain(CREDENTIAL);
   });
 
+  describe("gateway wake before the exchange (Task 15.c)", () => {
+    function wakeSetup(ensureGateway: (onWaking: () => void) => Promise<boolean>) {
+      const area = new MemoryArea();
+      const views: AccessView[] = [];
+      const reported: unknown[] = [];
+      let exchanges = 0;
+      const controller = new AccessController({
+        store: new CredentialStore(area, () => 0),
+        exchange: async () => {
+          exchanges += 1;
+          return { ok: true, credential: CREDENTIAL, expiresAt: 600_000 };
+        },
+        publish: (view) => views.push(view),
+        report: (error) => reported.push(error),
+        ensureGateway,
+      });
+      return { controller, area, views, reported, exchanges: () => exchanges };
+    }
+
+    it("exchanges exactly once after a sleeping service answers, showing that it is starting", async () => {
+      const t = wakeSetup(async (onWaking) => {
+        onWaking();
+        onWaking();
+        return true;
+      });
+      await t.controller.submit(CODE);
+      expect(t.exchanges()).toBe(1);
+      expect(t.views).toEqual([
+        { status: "exchanging" },
+        { status: "exchanging", waking: true },
+        { status: "exchanging" },
+        { status: "ready", expiresAt: 600_000 },
+      ]);
+    });
+
+    it("does not exchange the code when the service does not answer, and asks to unlock again", async () => {
+      for (const ensureGateway of [
+        async (onWaking: () => void) => {
+          onWaking();
+          return false;
+        },
+        () => Promise.reject(new Error("wake loop failed")),
+      ]) {
+        const t = wakeSetup(ensureGateway);
+        await t.controller.submit(CODE);
+        expect(t.exchanges()).toBe(0);
+        expect(t.controller.view).toEqual({ status: "none", reason: "gateway_unreachable" });
+        expect(t.area.items.size).toBe(0);
+        expect(t.reported.length).toBeGreaterThan(0);
+        expect(t.reported.map(String).join("")).not.toContain(CODE);
+      }
+    });
+
+    it("ignores a second Unlock while waiting for the service", async () => {
+      let answer!: (value: boolean) => void;
+      const t = wakeSetup(
+        (onWaking) =>
+          new Promise<boolean>((resolve) => {
+            onWaking();
+            answer = resolve;
+          }),
+      );
+      const first = t.controller.submit(CODE);
+      await t.controller.submit(CODE);
+      expect(t.controller.view).toEqual({ status: "exchanging", waking: true });
+      answer(true);
+      await first;
+      expect(t.exchanges()).toBe(1);
+    });
+  });
+
   it("asks for the code again when the credential expires or the gateway rejects it", async () => {
     const t = setup(async () => ({ ok: true, credential: CREDENTIAL, expiresAt: 600_000 }));
     await t.controller.submit(CODE);
@@ -207,6 +280,16 @@ describe("panel access messages are validated (C-3)", () => {
     });
     expect(JSON.stringify(parsed)).not.toContain(CREDENTIAL);
     expect(panelEventSchema.safeParse({ type: "access.snapshot", protocolVersion: 1, access: { status: "none", reason: "bogus" } }).success).toBe(false);
+  });
+
+  it("accepts an optional boolean waking flag on the exchanging access state (Task 15.c)", () => {
+    const snapshot = (access: unknown) => panelEventSchema.safeParse({ type: "access.snapshot", protocolVersion: 1, access });
+    for (const access of [{ status: "exchanging" }, { status: "exchanging", waking: true }, { status: "exchanging", waking: false }]) {
+      const parsed = snapshot(access);
+      expect(parsed.success).toBe(true);
+      expect(parsed.data).toEqual({ type: "access.snapshot", protocolVersion: 1, access });
+    }
+    for (const waking of ["yes", 1, null, {}]) expect(snapshot({ status: "exchanging", waking }).success).toBe(false);
   });
 });
 
@@ -244,6 +327,55 @@ describe("user-facing access and gateway failure messages (C-3)", () => {
     expect(text).toMatch(/starting after a quiet period: wait a minute, then choose Unlock captions again\.$/);
     expect(text).not.toMatch(/local|running|enter the code/i); // the code stays in the field
     for (const code of ACCESS_FAILURE_CODES) expect(accessFailureText(code)).not.toMatch(/\blocal\b/i);
+  });
+
+  it("tells the user that the caption service is starting while Unlock waits (Task 15.c)", () => {
+    const format = (ms: number) => `t${ms}`;
+    expect(accessStatusText({ status: "exchanging", waking: true }, 0, format)).toBe(
+      "Starting the caption service. This can take up to a minute.",
+    );
+    expect(accessStatusText({ status: "exchanging", waking: false }, 0, format)).toBe("Checking the access code.");
+    expect(accessFieldError({ status: "exchanging", waking: true })).toBeNull();
+  });
+
+  it("says caption service, never gateway, and gives only advice a hosted user can follow (Task 15.c)", () => {
+    const format = (ms: number) => `t${ms}`;
+    const phases: SessionState[] = [
+      { phase: "stopped", reason: null },
+      { phase: "requesting", sessionId: "s", tabId: 1 },
+      { phase: "requesting", sessionId: "s", tabId: 1, waking: true },
+      { phase: "connecting", sessionId: "s", tabId: 1 },
+      { phase: "streaming", sessionId: "s", tabId: 1 },
+      { phase: "reconnecting", sessionId: "s", tabId: 1 },
+      { phase: "stopping", sessionId: "s", tabId: 1, reason: { kind: "user_stop" } },
+      { phase: "failed", sessionId: "s", tabId: 1, reason: { kind: "error", failure: { code: "socket_failed", diagnostic: "" } } },
+    ];
+    const accessViews: AccessView[] = [
+      { status: "none", reason: null },
+      { status: "exchanging" },
+      { status: "exchanging", waking: true },
+      { status: "ready", expiresAt: 10 },
+      { status: "ready", expiresAt: 1 },
+    ];
+    const texts = [
+      ...FAILURE_CODES.map((code) => terminalNotice({ kind: "error", failure: { code, diagnostic: "d" } })?.text ?? ""),
+      ...(["tab_closed", "capture_ended"] as const).map((kind) => terminalNotice({ kind })?.text ?? ""),
+      ...ACCESS_FAILURE_CODES.map(accessFailureText),
+      ...phases.map(statusText),
+      ...accessViews.map((view) => accessStatusText(view, 5, format)),
+    ];
+    for (const text of texts) {
+      expect(text.length).toBeGreaterThan(0);
+      expect(text).not.toMatch(/gateway/i);
+      expect(text).not.toMatch(/update the extension|check your network and|update Captions and/i);
+    }
+    expect(terminalNotice({ kind: "error", failure: { code: "protocol_mismatch", diagnostic: "" } })?.text).toMatch(
+      /Update Captions to the latest version/,
+    );
+    expect(terminalNotice({ kind: "error", failure: { code: "reconnect_exhausted", diagnostic: "" } })?.text).toMatch(
+      /Check your network, then choose Start captions/,
+    );
+    expect(accessFailureText("invalid_response")).toMatch(/if this repeats, update Captions\.$/);
   });
 
   it("describes access state in text and only marks real failures as field errors", () => {

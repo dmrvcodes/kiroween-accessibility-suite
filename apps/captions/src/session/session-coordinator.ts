@@ -13,6 +13,13 @@
  * - Start requires a stored stream credential (Task 6). It is read before tab capture begins,
  *   passed only to the offscreen document, and never published in a snapshot or reported.
  *
+ * - Gateway wake (Task 15.c, C-3): after the credential is read and before the tab-capture stream
+ *   ID is requested, the optional `ensureGateway` port waits for a sleeping gateway to answer its
+ *   health check. The stream ID expires within seconds, so it is never obtained before this wait.
+ *   While waiting, the `requesting` state carries `waking: true`. Stop, tab close or a failure
+ *   aborts the wait through the session's `AbortController`; a wait that ends without an answer
+ *   fails with `socket_failed`. Nothing retries without a new Start.
+ *
  * - Media time mapping (Task 12, C-9): when capture is streaming, the optional
  *   `MediaObserverPort` attaches the demo-page observer. Its validated reports and the offscreen
  *   capture-clock origin build the session's `MediaTimeline`; the panel view annotates every
@@ -32,6 +39,7 @@ import {
   type MediaSessionState,
 } from "../media/media-session";
 import { mapCaptureRange, type MediaStateReport, type MediaTimeline } from "../media/time-mapping";
+import type { GatewayWaitResult } from "../access/gateway-wake";
 import { acceptSequence, INITIAL_SEQUENCE, type SequenceState } from "@accessibility/core/speech-protocol";
 import {
   captionBlockId,
@@ -77,6 +85,11 @@ export interface CoordinatorPorts {
   credentialRejected(): Promise<void>;
   /** Local diagnostics only. Must not log audio, credentials or transcript text. */
   report(error: unknown): void;
+  /**
+   * Waits until the gateway answers its health check (Task 15.c); calls `onWaking` when the first
+   * check fails and returns `aborted` at once when `signal` aborts. Absent: Start does not wait.
+   */
+  ensureGateway?: ((onWaking: () => void, signal: AbortSignal) => Promise<GatewayWaitResult>) | undefined;
 }
 
 /** Injectable clock keeps cleanup-timeout behavior deterministic in lifecycle tests. */
@@ -146,6 +159,8 @@ export class SessionCoordinator {
   #cleanup: { readonly sessionId: string; readonly done: Promise<void>; readonly timeout: unknown } | null = null;
   /** In-flight release of an orphaned offscreen session; Start waits for it. */
   #orphanRelease: Promise<void> = Promise.resolve();
+  /** The current session's gateway wait (Task 15.c); cleanup aborts it. */
+  #gatewayWait: { readonly sessionId: string; readonly abort: AbortController } | null = null;
 
   readonly #clock: CoordinatorClock;
   readonly #cleanupTimeoutMs: number;
@@ -190,6 +205,19 @@ export class SessionCoordinator {
         await this.#beginFailure(sessionId, {
           code: "credential_required",
           diagnostic: "No valid stream credential is stored.",
+        });
+        return;
+      }
+      // Before the stream ID, which expires within seconds of being issued.
+      const gateway = await this.#waitForGateway(sessionId);
+      if (!this.#is(sessionId, "requesting")) return; // Stop aborted the wait; its cleanup owns the session
+      if (!gateway.ok) {
+        await this.#beginFailure(sessionId, {
+          code: "socket_failed",
+          diagnostic:
+            gateway.reason === "unreachable"
+              ? "The caption service did not answer its health check within the wake budget."
+              : "The caption service wait was aborted.",
         });
         return;
       }
@@ -450,7 +478,27 @@ export class SessionCoordinator {
     return Promise.resolve();
   }
 
+  /** Task 15.c: resolves `ok` at once without an `ensureGateway` port. */
+  async #waitForGateway(sessionId: string): Promise<GatewayWaitResult> {
+    if (this.#ports.ensureGateway === undefined) return { ok: true };
+    const abort = new AbortController();
+    this.#gatewayWait = { sessionId, abort };
+    try {
+      // Called through the ports object so a class-based port keeps its `this`.
+      return await this.#ports.ensureGateway(() => {
+        this.#dispatch({ type: "gateway_waking", sessionId });
+      }, abort.signal);
+    } finally {
+      if (this.#gatewayWait?.abort === abort) this.#gatewayWait = null;
+    }
+  }
+
   #startCleanup(sessionId: string): Promise<void> {
+    // A Start still waiting for the gateway must not go on to request a stream ID.
+    if (this.#gatewayWait?.sessionId === sessionId) {
+      this.#gatewayWait.abort.abort();
+      this.#gatewayWait = null;
+    }
     // Stop, failure and reconnect exhaustion all pass here: flush the finalized transcript now.
     const transcript = this.#transcript?.sessionId === sessionId ? this.#transcript : null;
     this.#detachMedia(sessionId);

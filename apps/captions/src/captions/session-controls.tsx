@@ -77,7 +77,7 @@ export function SessionControls({
         <CheckboxField
           ref={consentRef}
           id={`${ids}-consent`}
-          label="I understand that this tab's audio will be sent to the caption gateway."
+          label="I understand that this tab's audio will be sent to the caption service."
           checked={consented}
           error={consentError && !consented ? "Select the checkbox above to confirm, then choose Start captions." : null}
           onChange={(event) => {

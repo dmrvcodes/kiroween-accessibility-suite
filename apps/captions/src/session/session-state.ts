@@ -58,7 +58,13 @@ export type TerminalReason =
 
 export type SessionState =
   | { readonly phase: "stopped"; readonly reason: TerminalReason | null }
-  | { readonly phase: "requesting"; readonly sessionId: string; readonly tabId: number }
+  | {
+      readonly phase: "requesting";
+      readonly sessionId: string;
+      readonly tabId: number;
+      /** The caption service did not answer its first health check and is starting (Task 15.c). */
+      readonly waking?: boolean | undefined;
+    }
   | { readonly phase: "connecting"; readonly sessionId: string; readonly tabId: number }
   | { readonly phase: "streaming"; readonly sessionId: string; readonly tabId: number }
   /** Capture continues while the offscreen document runs the bounded reconnect policy (Task 10). */
@@ -79,6 +85,7 @@ export type SessionState =
 
 export type SessionEvent =
   | { readonly type: "start_requested"; readonly sessionId: string; readonly tabId: number }
+  | { readonly type: "gateway_waking"; readonly sessionId: string }
   | { readonly type: "stream_id_obtained"; readonly sessionId: string }
   | { readonly type: "streaming_started"; readonly sessionId: string }
   | { readonly type: "connection_lost"; readonly sessionId: string }
@@ -109,6 +116,10 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
     case "start_requested":
       if (state.phase !== "stopped") return state;
       return { phase: "requesting", sessionId: event.sessionId, tabId: event.tabId };
+
+    case "gateway_waking":
+      if (state.phase !== "requesting" || state.sessionId !== event.sessionId || state.waking === true) return state;
+      return { phase: "requesting", sessionId: state.sessionId, tabId: state.tabId, waking: true };
 
     case "stream_id_obtained":
       if (state.phase !== "requesting" || state.sessionId !== event.sessionId) return state;

@@ -12,8 +12,12 @@ const buildConfig = resolveCaptionsBuildConfig({
   speechProvider: import.meta.env.WXT_SPEECH_PROVIDER,
 });
 
+/** The gateway's liveness route. `@accessibility/core/speech-protocol` has no shared constant for it. */
+export const GATEWAY_HEALTH_PATH = "/health";
+
 export const GATEWAY_BASE_URL = buildConfig.gatewayBaseUrl;
 export const GATEWAY_CREDENTIALS_URL = new URL(CREDENTIAL_EXCHANGE_PATH, GATEWAY_BASE_URL).href;
+export const GATEWAY_HEALTH_URL = new URL(GATEWAY_HEALTH_PATH, GATEWAY_BASE_URL).href;
 export const GATEWAY_STREAM_URL = gatewayStreamUrl(GATEWAY_BASE_URL);
 export const GATEWAY_HOST_PERMISSION = buildConfig.gatewayHostPermission;
 export const DEMO_MEDIA_ORIGINS = buildConfig.demoMediaOrigins;
@@ -38,6 +42,35 @@ export function gatewayStreamUrl(baseUrl: string): string {
  */
 export const GATEWAY_READY_TIMEOUT_MS = 18_000;
 export const CREDENTIAL_EXCHANGE_TIMEOUT_MS = 10_000;
+
+/**
+ * Gateway wake loop (Task 15.c, C-3; `src/access/gateway-wake.ts`). The hosted gateway runs on
+ * Render's free plan, which sleeps after 15 minutes without traffic and takes about 30-120 s to
+ * start again. That is longer than every stream startup deadline (10 s < 12 s < 18 s above), which
+ * only bound a gateway that is already running. So Unlock and Start first check `GET /health`:
+ * - The first probe gets 3 s. A running gateway answers well within it, so a warm Unlock or
+ *   Start adds one health round trip and the user sees no "starting" message.
+ * - If it fails, the panel says the caption service is starting, and Captions repeats an 8 s
+ *   probe followed by a 2 s pause. Each probe stays below Chrome's 30 s limit for a pending fetch
+ *   in the service worker, and a keep-alive extension call before each probe resets its idle timer.
+ * - The whole wait is bounded by 90 s from the first probe. That covers a typical wake; a slower
+ *   one ends with the "wait a minute, then try again" failure while the service keeps starting.
+ * The wake loop covers the cold start before any stream exists. Once the gateway answers, the 18 s
+ * ready wait covers only provider opening. Start obtains the tab-capture stream ID after this wait,
+ * because the ID expires within seconds.
+ */
+export const GATEWAY_WAKE_FIRST_PROBE_TIMEOUT_MS = 3_000;
+export const GATEWAY_WAKE_ATTEMPT_TIMEOUT_MS = 8_000;
+export const GATEWAY_WAKE_RETRY_DELAY_MS = 2_000;
+export const GATEWAY_WAKE_BUDGET_MS = 90_000;
+/**
+ * Pre-warm: when a side panel connects, one `GET /health` (no user data) starts waking a sleeping
+ * service before the user unlocks or starts. Its result is ignored. The 60 s timeout lets Render
+ * hold the request through most of a wake; at most one runs per 60 s, so panel reopens and React
+ * StrictMode's second port do not repeat it.
+ */
+export const GATEWAY_PREWARM_TIMEOUT_MS = 60_000;
+export const GATEWAY_PREWARM_MIN_INTERVAL_MS = 60_000;
 /** Below Chrome's 30 s service-worker idle timeout. */
 export const HEARTBEAT_MS = 20_000;
 /** About five seconds at 48 kHz PCM16 mono, also bounded independently by time. */

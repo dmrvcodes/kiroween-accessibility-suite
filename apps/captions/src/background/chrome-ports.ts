@@ -20,6 +20,8 @@ const OFFSCREEN_PATH = "offscreen.html";
 export function createChromePorts(
   publish: (snapshot: SessionSnapshot) => void,
   access: Pick<CoordinatorPorts, "getCredential" | "credentialRejected">,
+  /** The gateway wake loop (Task 15.c), run before the stream ID is requested. */
+  ensureGateway: NonNullable<CoordinatorPorts["ensureGateway"]>,
 ): CoordinatorPorts {
   return {
     getStreamId,
@@ -28,6 +30,7 @@ export function createChromePorts(
     publish,
     getCredential: () => access.getCredential(),
     credentialRejected: () => access.credentialRejected(),
+    ensureGateway,
     newSessionId: () => crypto.randomUUID(),
     report: (error) => reportError("background", error),
   };
@@ -88,7 +91,7 @@ async function ensureOffscreenDocument(): Promise<void> {
       // AUDIO_PLAYBACK is deliberately not used: Chrome closes such documents after 30 s of
       // silence, which would end capture of a quiet lesson.
       reasons: ["USER_MEDIA"],
-      justification: "Capture the selected tab's audio, keep it audible, and stream it to the caption gateway.",
+      justification: "Capture the selected tab's audio, keep it audible, and stream it to the caption service.",
     })
     .finally(() => {
       creating = null;

@@ -4,6 +4,7 @@
  */
 import type { SessionSnapshot } from "../protocol/runtime-messages";
 import type { CaptionFailureCode, SessionState, TerminalReason } from "../session/session-state";
+import { CAPTION_SERVICE_STARTING_TEXT } from "./access-view";
 
 export interface Notice {
   readonly severity: "error" | "info";
@@ -15,9 +16,9 @@ export function statusText(state: SessionState): string {
     case "stopped":
       return "Stopped. Captions is not capturing audio.";
     case "requesting":
-      return "Starting: requesting access to this tab's audio.";
+      return state.waking === true ? CAPTION_SERVICE_STARTING_TEXT : "Starting: requesting access to this tab's audio.";
     case "connecting":
-      return "Starting: connecting to the caption gateway.";
+      return "Starting: connecting to the caption service.";
     case "streaming":
       return "Active: capturing this tab's audio and showing captions.";
     case "reconnecting":
@@ -36,27 +37,27 @@ const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
     "This tab cannot be captured. Switch to a supported lesson or media tab, click the Captions toolbar button there, then choose Start captions.",
   capture_unavailable:
     "This tab's audio is not available. Another extension or capture may be using it. End the other capture, then choose Start captions again.",
-  // Also covers a ready timeout and gateway ends without their own code, such as the session
-  // duration limit (Task 15.b).
+  // Also covers a ready timeout, gateway ends without their own code, such as the session
+  // duration limit (Task 15.b), and a wake wait that ran out before the service answered (15.c).
   socket_failed:
     "Captions lost or could not open its connection to the caption service, so capture stopped. The service may be starting after a quiet period: wait a minute, then choose Start captions again.",
   protocol_mismatch:
-    "Captions and the caption gateway use different protocol versions, so capture was stopped. Update the extension and the gateway to matching versions, then choose Start captions again.",
+    "Captions and the caption service use different protocol versions, so capture was stopped. Update Captions to the latest version, then choose Start captions again.",
   startup_failed: "Captions could not start, so nothing is being captured. Choose Start captions to try again.",
   cleanup_failed:
     "Captions stopped, but some capture resources may not have been released. Reload the extension to make sure capture has ended.",
   credential_required:
     "Captions needs your access code before it can start. Enter the access code in Caption access, then choose Start captions.",
   unauthorized:
-    "The caption gateway did not accept your caption access, so nothing was captured. Enter the access code again, then choose Start captions.",
+    "The caption service did not accept your caption access, so nothing was captured. Enter the access code again, then choose Start captions.",
   quota_exhausted:
     "This access code has used all of its caption time, so capture was stopped. Ask the project team for a new code.",
   concurrency_limit:
     "This access code is already captioning in another tab or browser. Stop that session, then choose Start captions again.",
   gateway_busy:
-    "The caption gateway is busy with other sessions, so capture was stopped. Wait a minute, then choose Start captions again.",
+    "The caption service is busy with other sessions, so capture was stopped. Wait a minute, then choose Start captions again.",
   reconnect_exhausted:
-    "Captions lost the connection to the caption gateway and could not restore it, so capture was stopped. Your finalized captions are kept. Check your network and the gateway, then choose Start captions to begin a new session.",
+    "Captions lost the connection to the caption service and could not restore it, so capture was stopped. Your finalized captions are kept. Check your network, then choose Start captions to begin a new session.",
 };
 
 export function terminalNotice(reason: TerminalReason | null): Notice | null {

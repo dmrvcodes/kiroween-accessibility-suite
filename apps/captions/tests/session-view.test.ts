@@ -22,6 +22,17 @@ describe("session view (C-1, C-6)", () => {
     ).toMatch(/^Captions stopped with an error/);
   });
 
+  it("says that the caption service is starting while Start waits for it (Task 15.c)", () => {
+    expect(statusText({ phase: "requesting", sessionId: "s", tabId: 1, waking: true })).toBe(
+      "Starting the caption service. This can take up to a minute.",
+    );
+    expect(statusText({ phase: "requesting", sessionId: "s", tabId: 1, waking: false })).toBe(
+      "Starting: requesting access to this tab's audio.",
+    );
+    expect(statusText({ phase: "connecting", sessionId: "s", tabId: 1 })).toBe("Starting: connecting to the caption service.");
+    expect(stoppableSessionId({ phase: "requesting", sessionId: "s", tabId: 1, waking: true })).toBe("s");
+  });
+
   it("gives every failure an actionable error message", () => {
     const codes: CaptionFailureCode[] = [
       "capture_denied",
@@ -38,7 +49,7 @@ describe("session view (C-1, C-6)", () => {
       expect(notice?.text).toMatch(/Start captions|Reload the extension/);
     }
     expect(terminalNotice({ kind: "error", failure: { code: "protocol_mismatch", diagnostic: "" } })?.text).toMatch(
-      /different protocol versions.*Update the extension and the gateway/,
+      /different protocol versions.*Update Captions to the latest version/,
     );
     expect(terminalNotice({ kind: "user_stop" })).toBeNull();
     expect(terminalNotice({ kind: "tab_closed" })?.severity).toBe("info");

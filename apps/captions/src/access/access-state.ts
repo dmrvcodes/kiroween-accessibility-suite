@@ -23,7 +23,11 @@ export type AccessFailureCode = (typeof ACCESS_FAILURE_CODES)[number];
 
 export type AccessView =
   | { readonly status: "none"; readonly reason: AccessFailureCode | null }
-  | { readonly status: "exchanging" }
+  | {
+      readonly status: "exchanging";
+      /** The caption service did not answer its first health check and is starting (Task 15.c). */
+      readonly waking?: boolean | undefined;
+    }
   | { readonly status: "ready"; readonly expiresAt: number };
 
 export const INITIAL_ACCESS_VIEW: AccessView = { status: "none", reason: null };

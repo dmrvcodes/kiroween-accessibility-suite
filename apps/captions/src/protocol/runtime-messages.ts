@@ -120,7 +120,8 @@ const documentIdSchema = z.string().min(1).max(512);
 
 export const sessionStateSchema = z.discriminatedUnion("phase", [
   z.object({ phase: z.literal("stopped"), reason: terminalReasonSchema.nullable() }),
-  z.object({ phase: z.literal("requesting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
+  // `waking`: Start is waiting for the caption service to start after a quiet period (Task 15.c).
+  z.object({ phase: z.literal("requesting"), sessionId: sessionIdSchema, tabId: tabIdSchema, waking: z.boolean().optional() }),
   z.object({ phase: z.literal("connecting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
   z.object({ phase: z.literal("streaming"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
   z.object({ phase: z.literal("reconnecting"), sessionId: sessionIdSchema, tabId: tabIdSchema }),
@@ -249,7 +250,8 @@ export const snapshotSchema = z.object({
 
 export const accessViewSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("none"), reason: z.enum(ACCESS_FAILURE_CODES).nullable() }),
-  z.object({ status: z.literal("exchanging") }),
+  // `waking`: the caption service is starting after a quiet period (Task 15.c).
+  z.object({ status: z.literal("exchanging"), waking: z.boolean().optional() }),
   z.object({ status: z.literal("ready"), expiresAt: z.number().int().positive() }),
 ]) satisfies z.ZodType<AccessView>;
 

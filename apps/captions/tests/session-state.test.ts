@@ -26,6 +26,24 @@ describe("reduceSession (C-1, C-2)", () => {
     expect(state).toEqual({ phase: "stopped", reason: userStop });
   });
 
+  it("marks a requesting session as waking for the caption service, once and only for that session (Task 15.c)", () => {
+    const requesting = reduceSession(INITIAL_SESSION_STATE, { type: "start_requested", sessionId: "a", tabId: 7 });
+    const waking = reduceSession(requesting, { type: "gateway_waking", sessionId: "a" });
+    expect(waking).toEqual({ phase: "requesting", sessionId: "a", tabId: 7, waking: true });
+    expect(reduceSession(waking, { type: "gateway_waking", sessionId: "a" })).toBe(waking);
+    expect(reduceSession(requesting, { type: "gateway_waking", sessionId: "b" })).toBe(requesting);
+    const active = streaming();
+    expect(reduceSession(active, { type: "gateway_waking", sessionId: "a" })).toBe(active);
+    // The flag ends with the wait: the stream ID moves on to connecting, Stop to stopping.
+    expect(reduceSession(waking, { type: "stream_id_obtained", sessionId: "a" })).toEqual({ phase: "connecting", sessionId: "a", tabId: 7 });
+    expect(reduceSession(waking, { type: "stop_requested", sessionId: "a", reason: userStop })).toEqual({
+      phase: "stopping",
+      sessionId: "a",
+      tabId: 7,
+      reason: userStop,
+    });
+  });
+
   it("ignores Start while a session is active (no implicit restart)", () => {
     const state = streaming();
     expect(reduceSession(state, { type: "start_requested", sessionId: "b", tabId: 9 })).toBe(state);
