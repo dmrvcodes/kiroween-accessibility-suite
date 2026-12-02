@@ -377,3 +377,50 @@ This diagnosis opened no WebSocket, created no offscreen document and made no ca
 ### Browser handoff
 
 Google Chrome 159.0.8154.33 is waiting at `chrome://extensions/` with the new isolated profile `/tmp/kiroween-captions-credential-retest.gE1WIx`. The launch command contains no extension-loading or extension-debugging flag. Profile inspection found zero unpacked extensions. No load mechanism has been invoked. Stop before **Load unpacked** is preserved; the profile must not be used for a credential retest until the grant-pair mismatch is corrected with separate authorization.
+
+## Staging grant application through deploy-only
+
+**Status:** the saved staging grant was applied and validated on 2026-12-02. Task 15 remains in progress pending the clean-profile extension UI smoke. This phase made no production, provider, product-code or other environment change and did not open WSS or start capture.
+
+### Preflight and authorized deployment
+
+Read-only preflight checks passed before mutation:
+
+- the public target name and HTTPS origin matched the documented staging gateway;
+- the provider remained `fake`, with production fake-provider use explicitly enabled for staging;
+- the allowlist exactly matched the stable Captions extension ID;
+- one saved grant hash was configured, the approved ignored plaintext matched that saved hash, and the grant expiry was in the future;
+- the branch, current live deployment and last successful build all matched the expected live commit;
+- no deployment was already active.
+
+Exactly one Render deploy request was sent with `deployMode: deploy_only`. It was accepted and deployed the last successful build without a rebuild or cache clear. Safe deployment evidence:
+
+- action type: `deploy_only`;
+- accepted: true;
+- same commit: true;
+- state: `live`;
+- created: `2026-12-02T11:58:08.408351Z`;
+- started: `2026-12-02T11:58:11.532476Z`;
+- finished: `2026-12-02T11:58:32.2631Z`.
+
+The request followed Render's documented [deploy-only mode](https://api-docs.render.com/reference/create-deploy), which applies the last successful build without rebuilding. Content from the API documentation was rephrased for compliance with licensing restrictions.
+
+### Health, direct grant exchange and configuration
+
+A post-deployment health check at `2026-12-02T12:02:21.055Z` returned only the allowlisted evidence fields: HTTP 200, `status=ok`, service `speech-gateway`, protocol version 1 and provider `fake`.
+
+Exactly one direct `POST /v1/session-credentials` used the stable extension Origin and the approved rotated plaintext in-process. Safe result:
+
+- HTTP 201;
+- success-response schema valid: true;
+- credential present: true;
+- expiry in the future: true;
+- credential discarded immediately: true.
+
+No response body, credential, code, hash, grant identifier or internal service/deploy identifier was retained. No WebSocket was opened and no capture was attempted. The application log recorded exactly one safe credential outcome, `issued`, at `2026-12-02T11:58:36.626258792Z`, with zero rejected exchanges in the deployment window.
+
+Read-only postchecks confirmed that the current live commit was unchanged, the provider remained `fake`, the stable extension allowlist still matched, one grant was configured, and startup reported the grants authorizer with one grant. The repository and hosted environment configuration were otherwise unchanged.
+
+### Remaining boundary
+
+The direct grant path is now ready for the UI smoke, but this phase deliberately stopped before loading Captions. Google Chrome 159.0.8154.33 is waiting at `chrome://extensions/` with the new isolated profile `/tmp/kiroween-captions-grant-ui.tCOBQv`. Its launch has no extension-load or extension-debugging flag; profile inspection found zero unpacked extension settings and no extensions directory. No extension load mechanism was invoked. Stop before **Load unpacked** is preserved. Task 15 remains in progress until the full clean-profile extension flow is verified.

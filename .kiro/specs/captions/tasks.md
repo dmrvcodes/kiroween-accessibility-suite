@@ -809,3 +809,15 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - Reviewed the existing keyboard E2E unlock path and raw CDP helper. The next temporary harness will retain only field nonempty/coarse-length, DOM submit observed, runtime port message types, access snapshot transitions and credential-route fetch start/status from a CDP `Network` domain attached directly to the service-worker target. Product code will remain unchanged.
 - No Chrome extension was loaded, no WSS connection was opened, no offscreen document or capture request was created, and no deployment, package or push occurred.
 - Google Chrome 159.0.8154.33 now waits at `chrome://extensions/` with fresh isolated profile `/tmp/kiroween-captions-credential-retest.gE1WIx`. Its launch has no extension-load/debugging flag, profile inspection found zero unpacked extensions and no load mechanism was invoked. Stop before **Load unpacked** is preserved until the grant pair is separately corrected.
+
+### 2026-12-02 — Task 15 staging grant applied with deploy-only
+
+**Status:** the saved staging grant was applied and its direct HTTPS exchange passed. Task 15 remains in progress pending the clean-profile extension UI smoke. Requirements checked: C-3 and C-12. Full redacted evidence: `docs/verification/2026-12-01-hosted-staging-smoke.md`.
+
+- Preflight confirmed the documented public staging target and origin, fake provider, stable extension allowlist, one future-dated saved grant whose hash matched the approved ignored plaintext, the expected live commit and last successful build, and no active deployment.
+- Sent exactly one authorized Render `deploy_only` request. It was accepted and reached `live` using the last successful build on the same commit, with no rebuild, cache clear, production change, provider change, code change or other environment change.
+- Post-deployment health passed with HTTP 200, `status=ok`, service `speech-gateway`, protocol version 1 and provider `fake`.
+- Sent exactly one direct credential request with the stable extension Origin and approved rotated plaintext. It returned HTTP 201 with a valid success schema, a present short-lived credential and future expiry. The credential was discarded immediately; no WSS connection or capture followed.
+- Render application evidence contained exactly one `issued` credential outcome and no rejected outcome in the deployment window. Postchecks confirmed the live commit remained unchanged, one configured grant, grants authorizer, fake provider and exact stable allowlist.
+- No secret value, request/response body, hash, credential, grant identifier or internal service/deploy identifier was retained. Temporary scripts and state were removed after verification.
+- Google Chrome 159.0.8154.33 is waiting at `chrome://extensions/` with new isolated profile `/tmp/kiroween-captions-grant-ui.tCOBQv`. No extension-load/debugging flag was used, profile inspection found zero unpacked extensions, and no load mechanism was invoked. Stop before **Load unpacked** remains in force for the next UI phase.
