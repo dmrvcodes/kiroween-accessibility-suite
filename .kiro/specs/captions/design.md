@@ -112,6 +112,20 @@ Use a versioned WebSocket protocol:
 
 The gateway owns provider credentials and adapter translation. Define `SpeechProviderSession` with `write`, `close` and event subscription behavior. Keep provider SDK types out of the extension protocol.
 
+## Stream startup deadlines
+
+Three nested timers bound how long a new stream may take to reach `stream.ready` (C-5):
+
+| Timer | Owner | Bound | Starts | Outcome when it fires |
+|-------|-------|-------|--------|-----------------------|
+| Provider open | Deepgram adapter (`openTimeoutMs`) | 10 s | upstream socket creation | open rejected with reason `open_timeout`; the gateway ends the stream with `provider_unavailable` and logs the reason code |
+| Gateway opening deadline | `StreamSession` (`openingTimeoutMs`) | 12 s | accepted `stream.configure` | `stream.end` `provider_unavailable` "The speech provider did not start in time.", close 1011; grant lease and process slot released; a provider that opens later is closed once |
+| Client ready wait | Captions offscreen gateway client (`GATEWAY_READY_TIMEOUT_MS`) | 18 s | client socket creation | local `socket_failed` (`ready_timeout`) |
+
+The contract is **10 s < 12 s < 18 s**. Each bound must exceed the one inside it. If an outer timer fired first, it would end the stream with a less specific reason and hide the inner timer's diagnosis. The original defect showed this: the 5 s configure deadline kept running during provider opening, so a Deepgram open that took longer than about 5 s ended as `not_configured`, and the adapter's own 10 s `open_timeout` could never report. The gateway therefore cancels the configure deadline when it accepts `stream.configure` and arms the opening deadline in the same step. The opening deadline also bounds the authorizer and slot steps and providers without their own timeout. The client waits longer than the gateway so that the gateway's typed `provider_unavailable` reaches the user instead of a generic local timeout. The 6 s margin covers connection setup, TLS and the configure round trip. The configure deadline (5 s from socket open) is unchanged and still bounds clients that never configure. These bounds are fixed in code, not environment variables, so a deployment cannot break their order.
+
+These timers assume a running gateway. The hosted staging gateway uses Render's free plan, which puts the service to sleep after 15 minutes without traffic. The next request waits while the service starts again, which takes about 30–120 s and is longer than every bound above. A cold start must not surface as a false provider or connection failure. The gateway wake loop (Task 15.c) handles the cold start, including the C-3 status message and keeping the access code from having to be re-entered; its design belongs to that task. The startup deadlines are not meant to absorb a wake and only bound a stream to a gateway that is already running.
+
 ## Access grants and quotas
 
 For MVP, an invited user enters an access code once. Exchange it over HTTPS for a signed, short-lived stream credential. Store only the resulting short-lived credential in extension session storage. The gateway stores hashed grant identifiers and quota counters.

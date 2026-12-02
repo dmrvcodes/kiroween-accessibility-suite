@@ -105,7 +105,10 @@
   - Produce an installable Chrome/Edge build and deploy the gateway with constrained demo grants.
   - Document installation, disclosure, permissions, provider processing and known limitations.
   - Verify the full scenario from a clean browser profile and a fresh grant.
-  - _Requirements: C-1, C-2, C-3, C-6, C-9, C-10, C-11, C-12_
+  - 15.a Gateway opening deadline: cancel the configure deadline when `stream.configure` is accepted and bound authorization, slot reservation and provider open by a fixed 12 s opening deadline that ends with `provider_unavailable` (close 1011), releases all reserved capacity and closes a late-opening provider once. Implemented and tested 2026-12-02 (C-5, C-12).
+  - 15.b Client timers and copy: set the Captions stream-ready wait to 18 s, above the gateway opening deadline, and update the related startup status and failure text. Not started (C-5, C-6).
+  - 15.c Gateway wake loop (next session): handle a sleeping hosted gateway by telling the user that it is starting and what to do, without requiring the access code again. Not started (C-3).
+  - _Requirements: C-1, C-2, C-3, C-5, C-6, C-9, C-10, C-11, C-12_
 
 ## Implementation notes
 
@@ -821,3 +824,25 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - Render application evidence contained exactly one `issued` credential outcome and no rejected outcome in the deployment window. Postchecks confirmed the live commit remained unchanged, one configured grant, grants authorizer, fake provider and exact stable allowlist.
 - No secret value, request/response body, hash, credential, grant identifier or internal service/deploy identifier was retained. Temporary scripts and state were removed after verification.
 - Google Chrome 159.0.8154.33 is waiting at `chrome://extensions/` with new isolated profile `/tmp/kiroween-captions-grant-ui.tCOBQv`. No extension-load/debugging flag was used, profile inspection found zero unpacked extensions, and no load mechanism was invoked. Stop before **Load unpacked** remains in force for the next UI phase.
+
+### 2026-12-02 16:47 EET — Task 15.c gateway wake loop not started by cutoff
+
+**Status:** Task 15.c was not started because the required preflight time check returned `2026-12-02 16:47:01 EET`, after the 12:00 Europe/Kyiv cutoff. Task 15 remains in progress and no Task 15.c checkbox was marked complete.
+
+- No gateway-wake source, protocol, UI, coordinator, background, configuration or test changes were made.
+- The existing part-B fallback remains intact: access-code submission still performs its single direct credential exchange, and explicit Start still reads the stored credential before requesting tab capture and opening the offscreen gateway stream.
+- No focused tests, property tests, typecheck, root test suite, build, staging build, hosted request, browser smoke, deployment or push was run. All Task 15.c implementation and verification gates remain unverified.
+- The existing hosted smoke and manual checks remain pending; no secret or hosted configuration was inspected or changed.
+
+### 2026-12-02 — Task 15.a gateway opening deadline
+
+**Status:** Task 15.a is implemented and passes automated verification. Task 15 remains in progress; 15.b (client timers and copy) and 15.c (gateway wake loop) are not started. Requirements: C-3 and C-5 (spec), C-5 and C-12 (gateway code).
+
+- Root cause: `StreamSession` armed the 5 s configure deadline at socket open and cancelled it only at `stream.ready`. The deadline kept running while authorization, slot reservation and provider open were in progress, so a provider open slower than about 5 s ended as `not_configured` ("stream.configure was not received in time."). That also masked the Deepgram adapter's own 10 s `open_timeout`.
+- Change: `GatewayLimits.openingTimeoutMs` is 12,000 ms in `DEFAULT_LIMITS`. It is a fixed default, not an environment variable, so deployment configuration cannot break the timer order. When `#configure` enters `opening`, it cancels the configure deadline and arms the opening deadline in the same deadline slot. On expiry the stream ends with `provider_unavailable` "The speech provider did not start in time." and close 1011. `#admit` cancels the deadline at ready, `#finish` cancels it on every other end, and the existing late-open check closes a provider that opens after the deadline exactly once. The lifecycle comment and the gateway README protocol section describe the handoff.
+- Timer contract (design, "Stream startup deadlines"): Deepgram open 10 s < gateway opening deadline 12 s < client ready wait 18 s. The Captions client still uses `GATEWAY_READY_TIMEOUT_MS = 5000` until 15.b, so a provider open longer than about 5 s still fails on the client as `socket_failed` (`ready_timeout`).
+- Spec: C-3 gained the cold-start criterion, C-5 gained the provider-opening, opening-deadline and client-wait criteria, design gained the timer contract and the Render free-plan context, and Task 15 gained sub-items 15.a–15.c.
+- Pre-fix evidence: the new Deepgram test failed on the unmodified gateway because the stream had already ended at 7 s with `{"kind":"gateway","reason":{"code":"not_configured","message":"stream.configure was not received in time."}}`. The 11.9 s, 12 s and late-open gateway tests also failed (`not_configured` or phase `ended`).
+- New tests: `tests/deepgram.test.ts` checks that an upstream open after 7 s reaches `stream.ready`. `tests/gateway.test.ts` checks that a provider open at 11.9 s reaches `stream.ready`. With no open by 12 s, the client receives `stream.end` `provider_unavailable` and close 1011, grant `activeStreams` goes from 1 to 0, `scheduler.pending === 0`, and a second stream on the single process slot and grant reaches ready. A provider that opens after the deadline is closed exactly once. The opening deadline is cancelled on client disconnect, shutdown and provider open failure during opening; those three cases also passed before the fix and guard against timer leaks. All use the fake scheduler with no real sleeps.
+- Verification passed: focused `deepgram.test.ts` + `gateway.test.ts` 2 files / 76 tests; gateway 4 files / 109 tests (was 102). Root `pnpm typecheck` exit 0 (8 projects); `pnpm test` exit 0, 63 files / 656 tests (core 74, demo 4, gateway 109, browser 42, UI 17, Captions 264, Reader 146); `pnpm build` exit 0 (4 projects); `git diff --check` exit 0.
+- No hosted or browser run was done. No deployment, push, `render.yaml`, hosted-service, Chrome, secret-file or `apps/captions` change was made.

@@ -49,6 +49,9 @@ THE SYSTEM SHALL present a short-lived session credential and negotiate a suppor
 WHEN the credential is invalid, expired, over quota or already at its concurrency limit
 THE SYSTEM SHALL reject streaming with a typed user-facing reason.
 
+WHEN the gateway is starting after a quiet period
+THE SYSTEM SHALL tell the user that the caption service is starting and what to do next, and SHALL NOT require the user to re-enter the access code.
+
 THE SYSTEM SHALL NOT expose the speech-provider API key to extension code, browser storage or logs.
 
 ### C-4: Live transcript revisions
@@ -75,6 +78,14 @@ THEN THE SYSTEM SHALL add a visible transcript gap covering the lost time range.
 
 IF reconnection exhausts its policy
 THEN THE SYSTEM SHALL stop transmission, preserve finalized local transcript content and require an explicit user action to start another session.
+
+WHEN the speech provider takes up to 10 seconds to open a stream
+THE SYSTEM SHALL keep the stream and wait for the provider.
+
+IF the speech provider has not opened within the bounded opening deadline
+THEN THE SYSTEM SHALL end the stream with the typed reason `provider_unavailable` and release all reserved grant and gateway capacity.
+
+THE SYSTEM SHALL wait for stream readiness on the client for longer than the gateway's opening deadline.
 
 ### C-6: Caption presentation
 
