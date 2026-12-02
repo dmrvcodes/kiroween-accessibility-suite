@@ -284,3 +284,44 @@ The strict-mode access blocker is resolved in staging. Task 15 remains incomplet
 - No request was sent to `/v1/session-credentials`; no WebSocket was opened; no extension was loaded in this phase. The fresh-grant hosted capture, captions, recovery, navigation, export and Stop-cleanup scenario remains pending.
 
 Content describing the Render API operation was rephrased for compliance with licensing restrictions.
+
+## Full hosted smoke attempt after rotation: blocked at exchange
+
+**Status:** load, startup and bounded locked-state verification passed. The keyboard credential step did not reach an unlocked state, and the attached network observer recorded no HTTP outcome for the credential endpoint. The run stopped before Start, WSS, capture or offscreen creation as required. Safe outcome code: `exchange_failed`. The cause was not established in this run, so no product source was changed.
+
+### Approved environment and launch
+
+- Google Chrome 159.0.8154.33 used only `/tmp/kiroween-captions-staging-rotation.iYdQzw` and loaded only `apps/captions/.output/chrome-mv3-staging`.
+- The prepared Chrome process was first verified to use that exact profile and to be waiting at `chrome://extensions/`. It lacked the CDP extension-debugging flag, so it was closed. The harness relaunched Chrome on the same approved profile with `--enable-unsafe-extension-debugging` and loaded the approved directory through CDP `Extensions.loadUnpacked`.
+- Toolbar invocation used CDP `Extensions.triggerAction`, not a physical toolbar click. Hosted video playback was started by page script. Panel navigation and activation used trusted Playwright keyboard events.
+- The rotated plaintext was read only by the running harness from the approved ignored `.env.render-staging.local`, typed into the extension field, redacted from error handling and then discarded. It was not printed, hashed, copied to evidence or written to a new file. No direct credential-endpoint request was made outside the extension.
+
+### Load and startup result
+
+- Chrome loaded **Captions**, enabled, with stable ID `glhfgejoljbmglaffgpjhgkpgpmenimc`, Manifest V3 and minimum Chrome 116.
+- Permissions were `activeTab`, `tabCapture`, `offscreen`, `sidePanel`, `storage` and `scripting`. The sole host permission was `https://kiroween-accessibility-gateway.onrender.com/*`.
+- `background.js` started as the service worker. The extension card showed 0 manifest errors, 0 runtime errors, 0 runtime warnings and no visible errors button. Attached extension diagnostics observed 0 errors, warnings or uncaught exceptions during startup.
+- The hosted demo loaded with title **Accessibility Suite Demo Lesson** and exposed the verified demo video element. The panel showed the deterministic sample-provider disclosure and stated that this mode does not recognize spoken words.
+- The toolbar-action equivalent opened the panel with focus on the `h1`. The normal locked access view was present at 272 ms, resolved as non-checking by 275 ms and stayed stable for another 6,583 ms through the StrictMode lifecycle.
+
+### Credential blocker and stop boundary
+
+- Keyboard path reached heading → **Access code** → **Unlock captions**. The harness typed the rotated value in-process and activated Unlock with Enter.
+- The panel did not reach **Caption access is active** within 15 seconds. The attached service-worker network observer recorded no status for `POST /v1/session-credentials`; no response body was read or retained. Safe result: `exchange_failed`, HTTP status unavailable.
+- Because exchange failed, the run did not press consent or Start. It made no capture request and did not attempt WSS, offscreen audio, captions, recovery, source navigation, panel reopen, Stop, saved-transcript operations, export or browser-restart persistence checks.
+- Credential presence/expiry, field clearing, post-unlock focus, plaintext absence in extension storage and session-versus-persistent restart behavior remain unverified in this attempt. Deleting the temporary profile removed any browser state from the failed attempt.
+
+### Accessibility evidence available before the blocker
+
+- Real-browser axe on the locked view: 36 passes, 0 violations and 0 incomplete checks.
+- CDP viewport emulation, with no screenshots retained:
+  - 200%: 180 CSS px, `scrollWidth=180`, `clientWidth=180`, 0 overflowing elements.
+  - 400%: 90 CSS px, `scrollWidth=90`, `clientWidth=90`, 0 overflowing elements.
+- Active, recovery and stopped axe/reflow checks were not run because the credential stop boundary was reached.
+
+### Cleanup and release impact
+
+- The harness requested browser close, found zero remaining Chrome processes for the approved profile and removed `/tmp/kiroween-captions-staging-rotation.iYdQzw`.
+- The temporary harness was deleted. No download, screenshot, transcript, credential, access code, raw audio or browser profile was retained. The approved ignored access-code source remains the only plaintext source.
+- No deployment, hosted configuration, package, product-code change or push occurred.
+- Task 15 remains in progress. A future authorized run must first establish why the extension produced no observable credential HTTP outcome, then repeat the fresh-grant flow. Fake-provider staging would still not complete the separate judge/Deepgram, Edge and production-package requirements even if the full hosted staging path passed.

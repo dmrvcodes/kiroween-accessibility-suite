@@ -58,7 +58,9 @@ Staging embeds the stable hosted extension ID but returns sample captions only. 
 - Safety counts passed: zero credential/access-code storage keys, offscreen contexts/targets, capture entries, active captures, WebSocket creations and hosted requests. No access code, stored value or secret file was read.
 - Cleanup passed: Chrome stopped, the approved isolated profile and temporary harness were removed, and no product source, package, deployment, hosted configuration or push was created.
 
-Task 15 remains in progress. The compromised old code remains blocked; a rotated fresh grant is required to verify hosted credential exchange, WSS, capture, captions, recovery, media navigation, export and Stop cleanup. See the redacted evidence report: [`docs/verification/2026-12-01-hosted-staging-smoke.md`](../../docs/verification/2026-12-01-hosted-staging-smoke.md).
+Task 15 remains in progress. The compromised code was rotated, but the first full hosted smoke after rotation stopped at credential exchange. The approved staging build loaded cleanly in Chrome 159, reached the stable locked view in 275 ms and remained stable for another 6,583 ms. Keyboard navigation reached **Access code** and **Unlock captions**, but the panel did not unlock within 15 seconds and the attached observer recorded no credential-endpoint HTTP status. The run recorded safe code `exchange_failed` and stopped before Start, WSS or capture. Locked-view axe passed with 0 violations (36 passes), and emulated 200% (`180/180`) and 400% (`90/90`) reflow had no overflow. The isolated profile and temporary harness were removed; no secret or transcript evidence was retained.
+
+The hosted WSS/capture, provisional-to-final captions, audio destination graph, recovery, navigation, panel reopen, Stop, export and restart-persistence checks remain blocked. Fake-provider staging also does not satisfy the separate judge/Deepgram, Edge and production-package requirements. See the redacted evidence report: [`docs/verification/2026-12-01-hosted-staging-smoke.md`](../../docs/verification/2026-12-01-hosted-staging-smoke.md).
 
 ## Judge build
 
