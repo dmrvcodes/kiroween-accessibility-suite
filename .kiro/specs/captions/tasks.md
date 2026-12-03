@@ -932,3 +932,11 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - Empty status: `.a11y-status:empty` in `packages/ui/src/primitives/primitives.css` draws no box while the live region stays in the DOM. Not re-checked in a browser.
 - Tests: `panel-connection.test.ts` (open vs reconnect across three worker restarts, a lazy reconnect and a reopen), updated initialize expectations in `panel-connection*.test.*`, required `reason` in `access.test.ts`, `:empty` in `primitives.test.tsx`. Root `pnpm typecheck` exit 0; `pnpm test` exit 0, 64 files / 702 tests (Captions 309, UI 18); `pnpm build` exit 0; `git diff --check` exit 0.
 - No hosted run, deployment or push.
+
+### 2026-12-03 — judge-facing documentation
+
+**Status:** documentation only. The Task 14 and Task 15 checkboxes are unchanged until release verification.
+
+- Written: root `README.md` (rewritten for judges), `docs/development.md` (developer setup moved out of the README), `docs/skeleton.md`, `docs/kiro.md` and `docs/judging/devpost-draft.md`. Updated: `docs/judging/deployment.md` (current Render judging profile), `apps/captions/README.md` (Task 14–15 status, the local Deepgram run, the staging note after the Deepgram switch) and `apps/reader/README.md`.
+- Recorded as not verified in those documents: the waking status text in a real panel (unit and jsdom tests only), the wake before Unlock, the hosted gateway with the Deepgram profile from `render.yaml`, Captions with Deepgram in the browser, screen readers, Edge and Windows. The 4 → 1 pre-warm measurement is described as made against a local counting server. The committed demo video has a test tone, so the documents say Deepgram has no speech to recognize on it until narrated media is published.
+- No code, test, build, deployment, push, Render configuration change, browser run or hosted request.
