@@ -154,12 +154,13 @@ describe("saving and reopening documents (R-7)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
     await waitFor(() => expect(screen.queryByRole("heading", { level: 2, name: "Newer lesson" })).toBeNull());
     expect(status().textContent).toBe("Deleted “Newer lesson” and its bookmarks.");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: withHidden("Open", "Older lesson") }));
+    // Focus moves in an effect after the list re-renders; on a slow runner that is a later tick.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: withHidden("Open", "Older lesson") })));
 
     fireEvent.click(screen.getByRole("button", { name: withHidden("Delete", "Older lesson") }));
     fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
     await screen.findByText(EMPTY_LIBRARY_TEXT);
-    expect(document.activeElement).toBe(h1("Saved documents"));
+    await waitFor(() => expect(document.activeElement).toBe(h1("Saved documents")));
     const remaining = await testLibrary().listDocuments();
     expect(remaining).toEqual({ ok: true, value: [] });
   });
