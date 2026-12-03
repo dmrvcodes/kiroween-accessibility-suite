@@ -220,8 +220,10 @@ export default defineBackground(() => {
           },
           (error: unknown) => reportError("background", error),
         );
-        // Pre-warm (Task 15.c): at most one GET /health per minute, result ignored, never awaited.
-        prewarm();
+        // Pre-warm (Task 15.c): only when a panel view opens, at most one GET /health per minute,
+        // result ignored, never awaited. A `reconnect` after Chrome stopped this idle worker must
+        // not pre-warm: that would repeat every ~30 s and keep a sleeping gateway awake.
+        if (command.reason === "open") prewarm();
         return;
       }
       if (command.type === "media.navigate") {

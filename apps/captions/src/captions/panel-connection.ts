@@ -2,6 +2,11 @@
  * Side panel side of the panel <-> service worker port. The panel is a view: it sends intents
  * and renders validated snapshots. If the port drops (service-worker restart), it reconnects
  * the *view* only; it never restarts capture.
+ *
+ * `panel.initialize` says whether it starts a view (`open`) or restores the port after the
+ * service worker stopped (`reconnect`). Chrome stops an idle worker about every 30 s while the
+ * panel stays open, so only `open` may trigger the gateway pre-warm (Task 15.c); otherwise an
+ * open panel would keep a sleeping hosted gateway awake.
  */
 import { browser } from "wxt/browser";
 import { parseMessage, PROTOCOL_VERSION } from "@accessibility/core/speech-protocol";
@@ -69,6 +74,8 @@ export class PanelConnection {
   #accessInitialization: AccessInitialization = "not_started";
   #reportedPreSnapshotDisconnect = false;
   #closed = false;
+  /** True once this view lifecycle has sent its first `panel.initialize`. */
+  #initialized = false;
 
   constructor(handlers: PanelHandlers, environment: PanelConnectionEnvironment = DEFAULT_ENVIRONMENT) {
     this.#handlers = handlers;
@@ -83,6 +90,7 @@ export class PanelConnection {
       this.#closed = false;
       this.#accessInitialization = "not_started";
       this.#reportedPreSnapshotDisconnect = false;
+      this.#initialized = false;
     }
     this.#clearReconnectTimer();
     this.#startAccessStartupDeadline();
@@ -145,8 +153,10 @@ export class PanelConnection {
 
     // Register listeners before asking the worker to publish snapshots. This handshake removes the
     // connect-time ordering race that could lose the only access snapshot in a newly opened panel.
+    const reason = this.#initialized ? "reconnect" : "open";
+    this.#initialized = true;
     try {
-      port.postMessage({ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION } satisfies PanelCommand);
+      port.postMessage({ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason } satisfies PanelCommand);
     } catch {
       this.#failAccessInitialization("Panel initialization request failed before access snapshot.");
     }

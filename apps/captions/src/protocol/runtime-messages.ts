@@ -181,7 +181,13 @@ export const PANEL_PORT_NAME = "captions-panel" as const;
 export const panelCommandSchema = z.discriminatedUnion("type", [
   // Sent only after the panel has installed its message listener. The worker answers with fresh
   // session, access and archive snapshots, avoiding reliance on an unsolicited connect-time post.
-  z.object({ type: z.literal("panel.initialize"), protocolVersion: protocolVersionSchema }),
+  // `reason`: `open` starts a panel view; `reconnect` restores the port after the service worker
+  // stopped. Only `open` sends the gateway pre-warm (Task 15.c).
+  z.object({
+    type: z.literal("panel.initialize"),
+    protocolVersion: protocolVersionSchema,
+    reason: z.enum(["open", "reconnect"]),
+  }),
   z.object({ type: z.literal("session.start"), protocolVersion: protocolVersionSchema, tabId: tabIdSchema }),
   z.object({ type: z.literal("session.stop"), protocolVersion: protocolVersionSchema, sessionId: sessionIdSchema }),
   // The access code goes to the service worker once, is exchanged and is then dropped.

@@ -136,7 +136,7 @@ The service worker runs the wake loop (`src/access/gateway-wake.ts`) before the 
 
 Unlock sends the code only after an answer; otherwise it ends with `gateway_unreachable`, and the typed code stays in the field for a one-activation retry. Start waits after reading the credential and before requesting the tab-capture stream ID, which expires within seconds. Stop, tab close or a failure aborts the wait through the session's `AbortController`, so no stream ID is requested and the session stops once. A Start wait without an answer ends with `socket_failed`, whose text already says to wait and start again. Nothing retries without a new user action (C-1). The 18 s ready wait above then covers only provider opening.
 
-When a side panel connects, the service worker also sends one non-blocking pre-warm `GET /health` (60 s timeout, at most one in flight and one per 60 s, no user data, result ignored), so a sleeping service starts waking before the user unlocks or starts.
+When a side panel view opens, the service worker also sends one non-blocking pre-warm `GET /health` (60 s timeout, at most one in flight and one per 60 s, no user data, result ignored), so a sleeping service starts waking before the user unlocks or starts. `panel.initialize` carries `reason: "open" | "reconnect"`; Chrome stops an idle worker about every 30 s while a panel stays open and the panel reconnects, and those reconnects never pre-warm, so an open panel cannot keep the free hosted gateway awake.
 
 ## Access grants and quotas
 

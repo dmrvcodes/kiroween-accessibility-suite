@@ -64,10 +64,12 @@ export const GATEWAY_WAKE_ATTEMPT_TIMEOUT_MS = 8_000;
 export const GATEWAY_WAKE_RETRY_DELAY_MS = 2_000;
 export const GATEWAY_WAKE_BUDGET_MS = 90_000;
 /**
- * Pre-warm: when a side panel connects, one `GET /health` (no user data) starts waking a sleeping
- * service before the user unlocks or starts. Its result is ignored. The 60 s timeout lets Render
- * hold the request through most of a wake; at most one runs per 60 s, so panel reopens and React
- * StrictMode's second port do not repeat it.
+ * Pre-warm: when a side panel view opens (`panel.initialize` with reason `open`), one
+ * `GET /health` (no user data) starts waking a sleeping service before the user unlocks or starts.
+ * Its result is ignored. The 60 s timeout lets Render hold the request through most of a wake; at
+ * most one runs per 60 s, so React StrictMode's second port does not repeat it. Reconnects after
+ * Chrome stops the idle worker (about every 30 s while a panel is open) never pre-warm, so an open
+ * panel does not keep the gateway awake.
  */
 export const GATEWAY_PREWARM_TIMEOUT_MS = 60_000;
 export const GATEWAY_PREWARM_MIN_INTERVAL_MS = 60_000;

@@ -268,8 +268,12 @@ describe("AccessController (C-1, C-3)", () => {
 
 describe("panel access messages are validated (C-3)", () => {
   it("accepts panel initialization, a bounded access code and access snapshots without secrets", () => {
-    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 1 }).success).toBe(true);
-    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 2 }).success).toBe(false);
+    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 1, reason: "open" }).success).toBe(true);
+    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 1, reason: "reconnect" }).success).toBe(true);
+    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 2, reason: "open" }).success).toBe(false);
+    // The reason decides whether the worker pre-warms the gateway, so it is required (Task 15.c).
+    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 1 }).success).toBe(false);
+    expect(panelCommandSchema.safeParse({ type: "panel.initialize", protocolVersion: 1, reason: "restart" }).success).toBe(false);
     expect(panelCommandSchema.safeParse({ type: "access.submit", protocolVersion: 1, accessCode: CODE }).success).toBe(true);
     expect(panelCommandSchema.safeParse({ type: "access.submit", protocolVersion: 1, accessCode: "  " }).success).toBe(false);
     expect(panelCommandSchema.safeParse({ type: "access.submit", protocolVersion: 1, accessCode: "x".repeat(129) }).success).toBe(false);

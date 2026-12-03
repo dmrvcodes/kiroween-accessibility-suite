@@ -102,7 +102,7 @@ describe("PanelConnection React StrictMode lifecycle (C-1, C-3)", () => {
     expect(await screen.findByText("ready")).toBeTruthy();
     expect(ports).toHaveLength(2);
     expect(ports[0]?.disconnectCount).toBe(1);
-    expect(ports[1]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(ports[1]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "open" }]);
     expect(timers).toHaveLength(0);
   });
 });

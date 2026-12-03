@@ -119,7 +119,7 @@ describe("PanelConnection access startup (C-1, C-3)", () => {
     const h = harness();
     h.connection.open();
 
-    expect(h.ports[0]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(h.ports[0]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "open" }]);
     expect(h.handlers.onAccess).not.toHaveBeenCalled();
     expect(h.clock.pendingDelays).toEqual([ACCESS_STARTUP_TIMEOUT_MS]);
 
@@ -180,7 +180,7 @@ describe("PanelConnection access startup (C-1, C-3)", () => {
     h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS);
 
     const laterPort = h.ports[1];
-    expect(laterPort?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(laterPort?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "reconnect" }]);
     laterPort?.emit(accessSnapshot());
 
     expect(h.handlers.onAccess).toHaveBeenCalledExactlyOnceWith({ status: "ready", expiresAt: 600_000 });
@@ -192,7 +192,7 @@ describe("PanelConnection access startup (C-1, C-3)", () => {
   it("installs the listener before requesting snapshots", () => {
     const port = new FakePort();
     port.onPost = (message) => {
-      expect(message).toEqual({ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION });
+      expect(message).toEqual({ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "open" });
       expect(port.messageListeners).toHaveLength(1);
       port.emit(accessSnapshot());
     };
@@ -226,7 +226,7 @@ describe("PanelConnection access startup (C-1, C-3)", () => {
     h.connection.open();
 
     expect(h.ports).toHaveLength(2);
-    expect(h.ports[1]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(h.ports[1]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "open" }]);
     expect(h.clock.pendingDelays).toEqual([ACCESS_STARTUP_TIMEOUT_MS]);
 
     h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS);
@@ -256,7 +256,7 @@ describe("PanelConnection access startup (C-1, C-3)", () => {
 
     expect(h.handlers.onAccess).not.toHaveBeenCalled();
     expect(h.ports).toHaveLength(2);
-    expect(secondPort?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION }]);
+    expect(secondPort?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "open" }]);
     expect(h.clock.pendingDelays).toEqual([ACCESS_STARTUP_TIMEOUT_MS - PANEL_RECONNECT_DELAY_MS]);
 
     h.clock.advanceBy(ACCESS_STARTUP_TIMEOUT_MS - PANEL_RECONNECT_DELAY_MS);
@@ -264,6 +264,33 @@ describe("PanelConnection access startup (C-1, C-3)", () => {
       status: "none",
       reason: "access_initialization_failed",
     });
+  });
+
+  it("marks only the first initialization of a view as open; worker-restart reconnects say reconnect (Task 15.c)", () => {
+    const h = harness();
+    h.connection.open();
+    h.ports[0]?.emit(accessSnapshot());
+
+    // Chrome stops an idle service worker about every 30 s while the panel stays open.
+    for (let restart = 1; restart <= 3; restart += 1) {
+      h.ports[restart - 1]?.disconnect();
+      h.clock.advanceBy(PANEL_RECONNECT_DELAY_MS);
+      expect(h.ports[restart]?.messages).toEqual([
+        { type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "reconnect" },
+      ]);
+    }
+
+    // A command sent while the port is down reconnects lazily; that is not a new view either.
+    h.ports[3]?.disconnect();
+    h.connection.send({ type: "session.stop", sessionId: "session-1" });
+    expect(h.ports[4]?.messages[0]).toEqual({ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "reconnect" });
+
+    // Closing and reopening the panel starts a new view.
+    h.connection.close();
+    h.connection.open();
+    expect(h.ports[5]?.messages).toEqual([{ type: "panel.initialize", protocolVersion: PROTOCOL_VERSION, reason: "open" }]);
+    const opens = h.ports.flatMap((port) => port.messages).filter((message) => (message as { reason?: string }).reason === "open");
+    expect(opens).toHaveLength(2);
   });
 
   it("accepts the second lifecycle access snapshot and clears its fresh deadline", () => {
