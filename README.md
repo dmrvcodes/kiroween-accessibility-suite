@@ -1,95 +1,81 @@
 # Kiroween Accessibility Suite
 
-Skeleton Crew submission: two independently installable browser extensions built on one shared TypeScript foundation.
+Two Chrome extensions for learners who miss part of a web lesson. **Captions** is for deaf and hard-of-hearing learners: it turns the audio of the tab you choose into live captions, keeps a searchable transcript in your browser, and lets you look back at the last 45 seconds of finalized captions while the live captions keep running. **Reader** is for learners who need text-to-speech and control over layout: it turns a lesson page into a clean reading view with adjustable text size, spacing, line length and theme, and reads it aloud block by block. A Captions transcript can be exported and opened in Reader at the moment you selected.
 
-- **Captions** captures user-selected tab audio, displays live captions, keeps a searchable local transcript, and lets users recover missed moments.
-- **Reader** extracts web lessons into a focused reading surface with navigation, local bookmarks and text-to-speech.
-- A Captions export opens in Reader at the chosen transcript position, connecting the two applications through the shared accessible-document format.
+<!-- 45 seconds: .kiro/specs/captions/requirements.md C-13 -->
 
-The supported MVP target is desktop Chrome 116+. Edge is intended but still requires manual verification. Mobile browsers, Safari and Firefox are out of scope. Product requirements, designs and task history live in `.kiro/specs/`; project guidance lives in `.kiro/steering/`.
+Kiroween 2026 submission, category Skeleton Crew.
 
-## Current implementation status
+## Two extensions, one foundation
 
-The local main branch contains the Reader and Captions flows, the authenticated gateway, the controlled demo and the cross-app transfer. Automated browser evidence currently uses the deterministic fake provider. The Deepgram adapter exists, but a live provider session and the judge deployment have not yet been verified. Do not describe the fake provider as speech recognition.
+- **Captions** ([`apps/captions`](apps/captions/README.md)): tab-audio capture, live and provisional captions, saved transcripts with search and bookmarks, **Recover missed moment**, video-time links on the demo page, export to Reader.
+- **Reader** ([`apps/reader`](apps/reader/README.md)): safe article or selection extraction, reading preferences, table of contents, search, bookmarks, read aloud, import of Captions transcripts.
 
-See the latest recorded test limitations in [the verification report](docs/verification/2026-11-24-task14.md) and the remaining work in `.kiro/specs/captions/tasks.md` and `.kiro/specs/reader/tasks.md`.
+Each extension installs on its own. Neither imports code from the other. Both are built on the same packages: [`packages/core`](packages/core) (the accessible document model, transfer bundle, search, bookmarks, preferences and the speech protocol), [`packages/browser`](packages/browser) (per-app IndexedDB storage) and [`packages/ui`](packages/ui) (accessible React primitives and design tokens). Captions also uses the speech gateway in [`apps/speech-gateway`](apps/speech-gateway/README.md). See [docs/skeleton.md](docs/skeleton.md) for the architecture and how a third app would plug in.
 
-## CI and staging deployment
+## Install
 
-GitHub Actions runs typecheck, unit/property tests, workspace builds and the branded Chrome acceptance scenario. The Render Blueprint deploys the static demo and a production-mode gateway using the fake provider only after CI checks pass. Use it to validate HTTPS/WSS and the extension flow; it is not the live speech-recognition environment. See the [Render setup](docs/deployment/render.md) and [release validation plan](docs/testing/release-validation-plan.md).
+1. Download the Captions and Reader ZIP files from the GitHub Release: [RELEASE_URL](RELEASE_URL).
+2. Unzip each file.
+3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select each unzipped folder.
+4. Open the demo lesson: <https://kiroween-accessibility-demo.onrender.com/> (video for Captions) and <https://kiroween-accessibility-demo.onrender.com/article.html> (article for Reader).
+5. The Captions access code is in the Devpost **Testing instructions** (private field for judges).
 
-The staging access code was rotated on 2026-12-01. The gateway returned a healthy fake-provider response and the existing staging extension artifact passed its public configuration checks. The full clean-profile hosted smoke is still pending extension load; no credential exchange or WSS connection was made during rotation. See the [hosted staging verification record](docs/verification/2026-12-01-hosted-staging-smoke.md).
+Captions requires Chrome 116 or later.
 
-## Prerequisites
+<!-- 116: minimum_chrome_version in apps/captions/wxt.config.ts; checked in the staging build notes of .kiro/specs/captions/tasks.md (2026-12-01). -->
 
-- Node.js 22+
-- pnpm 12+
-- Kiro IDE for spec-driven project work
+## First run: the caption service may be asleep
 
-## Local development
+The hosted caption service runs on a free Render instance that goes to sleep after 15 minutes without traffic ([Render setup](docs/deployment/render.md)). Opening the Captions panel sends one request that starts waking it. In the hosted test on 2026-12-02, run while the service still used sample captions, it answered 13–18 s after a cold start (17.4 s and 17.8 s after a panel opened, 13.2 s after Start) ([hosted smoke](docs/verification/2026-12-02-hosted-staging-smoke.md)).
 
-```sh
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm test
-```
+If you choose **Unlock captions** or **Start captions** while the service is still waking, Captions keeps checking for up to 90 s, shows "Starting the caption service. This can take up to a minute." and keeps the code you typed in the field. This waiting text is covered by automated tests ([`apps/captions/tests/captions-app.test.tsx`](apps/captions/tests/captions-app.test.tsx), [`apps/captions/tests/gateway-wake.test.ts`](apps/captions/tests/gateway-wake.test.ts)) but has not yet been seen in a hosted browser run. If the service still does not answer, wait a minute and choose the same button again.
 
-For interactive development, use separate terminals: follow [the gateway's local setup](apps/speech-gateway/README.md#run-locally) to create a temporary access-code hash and start the fake-provider gateway, then run `pnpm dev:demo` and the extension's `dev` script. The gateway returns scripted sample captions and does not recognize speech. Without a local access grant the Captions panel cannot unlock. Load the extensions unpacked in Chrome and use the controlled demo at `http://127.0.0.1:5173/`.
+<!-- 15 minutes: docs/deployment/render.md (Render free plan). 13–18 s, 17.4 s, 17.8 s, 13.2 s: docs/verification/2026-12-02-hosted-staging-smoke.md. 90 s: apps/captions/tests/gateway-wake.test.ts ("never waking": unreachable after 90–98 s). -->
 
-Useful root commands:
+## Privacy and processing
 
-```sh
-pnpm test:e2e
-pnpm build
-pnpm build:staging
-pnpm package:staging
-```
+- **Captions** captures tab audio only after you tick the consent checkbox and choose **Start captions**, and stops when you choose **Stop captions**.
+- The audio goes through the project gateway (the caption service, hosted on Render) to Deepgram (model `nova-3`) for speech recognition. Deepgram processes it under its own data-handling terms. The gateway forwards audio and discards it; it stores no raw audio and no transcripts, and its logs hold only codes and counts.
+- Transcripts, bookmarks and preferences stay in your browser, in each app's own IndexedDB database. The access code is never stored; Captions keeps only a short-lived credential for the browser session.
+- When the Captions panel opens it sends one `GET /health` request with no user data to the caption service, so a sleeping service starts waking. Reconnects of the panel do not repeat it.
+- Local and staging builds use a fake provider that returns **sample captions** and does not recognize speech. The panel says so.
+- **Reader** reads a page only after you choose its toolbar button, and extraction, cleaning and storage happen in your browser. It picks on-device voices by itself; network voices offered by the browser are labelled and are used only if you choose one.
 
-## Judge build preparation
+<!-- nova-3: render.yaml sets SPEECH_PROVIDER=deepgram and no DEEPGRAM_MODEL; default in apps/speech-gateway/src/providers/deepgram/deepgram-provider.ts; docs/verification/2026-12-03-deepgram-local.md. Gateway storage and logs: apps/speech-gateway/README.md. -->
 
-The judge build is intentionally separate from the local build. It requires HTTPS origins and live Deepgram configuration, embeds only public URLs, and rejects the fake provider. Keep provider keys, access-code hashes and credential-signing secrets in the gateway host's secret manager.
+## Known limitations
 
-1. Deploy the static demo and the speech gateway using the [Render setup](docs/deployment/render.md). Keep both available for judging; the gateway must use HTTPS/WSS.
-2. Copy `apps/captions/.env.judge.example` to `apps/captions/.env.judge.local` and put the deployed gateway and demo **origins only** in it.
-3. Configure the gateway with the stable Captions extension ID documented in [judge deployment](docs/judging/deployment.md), a limited demo grant, and Deepgram secrets.
-4. Build and package:
+- One caption stream at a time on the hosted service. While another session is captioning with the same access code, Start is refused with a message that says so.
+- Each caption stream is limited to 15 minutes. Start again to continue.
+- Desktop Chrome only. Edge is intended but has not been tried (see below). Mobile browsers, Safari and Firefox are out of scope. English speech and English interface only.
+- Recognition accuracy has been measured once, on one synthetic narration (macOS text-to-speech, 54 s, 140 words): word error rate 0.7 % through a local gateway, without the browser ([Deepgram run](docs/verification/2026-12-03-deepgram-local.md)). A human voice in a normal room will likely score lower.
+- The video currently on the demo page has a test tone instead of speech ([content rights](apps/demo/CONTENT-RIGHTS.md)), so Deepgram has no words to recognize in it.
+- Video-time links work only for the video on the demo page.
+- Reader limitations (lists, tables, iframes, speech pause) are listed in [apps/reader/README.md](apps/reader/README.md).
 
-```sh
-pnpm build:judge
-pnpm package:judge
-```
+<!-- One stream: render.yaml SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS=1 and SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS=1. 15 minutes: render.yaml SPEECH_GATEWAY_MAX_SESSION_SECONDS=900; both checked by apps/speech-gateway/tests/units.test.ts "render.yaml judging profile". 54 s, 140 words, 0.7 %: docs/verification/2026-12-03-deepgram-local.md. -->
 
-5. Extract both extension ZIPs, load each extracted directory as an unpacked extension in a clean Chrome profile, and follow the judge scenario in [the deployment guide](docs/judging/deployment.md).
+## Not yet verified
 
-The repository does not contain host credentials or a Deepgram key. A successful judge build proves only that the release is configured; live speech and remote availability still require a real end-to-end run.
+- Live Deepgram recognition through the browser extension and the hosted caption service. Deepgram has been checked only through a local gateway without the browser; the hosted runs used sample captions.
+- The judge build of Captions against the Deepgram profile in [`render.yaml`](render.yaml), from a clean browser profile.
+- Screen readers (VoiceOver, NVDA) on this build.
+- Windows and Edge. The recorded browser runs used Google Chrome 158 and 159 on macOS.
+- Chrome's own zoom setting (200 % and 400 % were checked only by viewport emulation), and listening to the captured tab audio and Reader's speech output.
+- Testing with learners who have low vision or hearing loss. None has taken place yet.
 
-## Workspace layout
+<!-- Chrome 158: docs/verification/2026-11-24-task14.md. Chrome 159: docs/verification/2026-12-02-hosted-staging-smoke.md. Zoom emulation: docs/verification/2026-11-24-task14.md. -->
 
-```text
-apps/
-  reader/             independently installable Reader extension
-  captions/           independently installable Captions extension
-  speech-gateway/     authenticated streaming speech proxy
-  demo/               controlled article and HTML5 video
-packages/
-  core/               documents, transcript events, search, bookmarks, import/export
-  browser/            browser messaging and isolated persistence
-  ui/                 shared accessible UI primitives and tokens
-.kiro/
-  steering/           persistent product and engineering guidance
-  specs/              requirements, designs and implementation tasks
-```
+## More documentation
 
-Reader and Captions do not import implementation code from each other. Shared behavior belongs in packages only when it has an application-independent contract.
+- [docs/skeleton.md](docs/skeleton.md): shared contracts and how to add a third app.
+- [docs/kiro.md](docs/kiro.md): how Kiro specs and steering drove the work.
+- [docs/development.md](docs/development.md): local setup, commands, quality gate, CI and judge build preparation.
+- [docs/judging/deployment.md](docs/judging/deployment.md): the hosted judge deployment.
+- Verification records in [docs/verification/](docs/verification/).
+- Specs in [`.kiro/specs/`](.kiro/specs/) and steering in [`.kiro/steering/`](.kiro/steering/).
 
-## Kiro usage
+## License
 
-The project is organized around Kiro specs and steering. The submission write-up must describe only the Kiro surfaces and workflows actually used, including which tasks were implemented with specs, how steering shaped work, and any hooks, MCP servers, powers or agents genuinely used. Do not claim a capability just because a configuration exists.
-
-## Hackathon and privacy
-
-- Keep `.kiro/` committed at the repository root.
-- Keep `apps/reader/` and `apps/captions/` as separate application folders.
-- The committed demo tone is not speech. User-recorded narration must have an explicit redistribution license before it is committed or hosted.
-- Captured audio is sent to the configured provider only after user action and disclosure; raw audio is not saved by this project.
-- The judge gateway is a hackathon service. Keep access grants bounded and available only through the judging period.
+MIT, see [LICENSE](LICENSE). Rights for the demo content are in [apps/demo/CONTENT-RIGHTS.md](apps/demo/CONTENT-RIGHTS.md).
