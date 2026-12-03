@@ -6,7 +6,14 @@
   background: var(--a11y-color-status-bg);
   color: var(--a11y-color-fg);
 }
-/* Never hide the live region itself (display: none would stop announcements). */
+/* Never hide the live region itself (display: none would stop announcements). An empty region
+   stays in the DOM and in the accessibility tree but draws no box. */
+.a11y-status:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
 
 /* The alert container stays mounted; only a present message draws a box. */
 .a11y-alert__message {

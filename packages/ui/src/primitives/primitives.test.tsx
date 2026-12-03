@@ -26,6 +26,18 @@ describe("StatusMessage", () => {
     expect(screen.getByRole("status")).toBe(region);
     expect(region.textContent).toBe("Capturing tab audio.");
   });
+
+  it("matches :empty with no or empty-string content, so the empty region draws no box", () => {
+    // primitives.css styles `.a11y-status:empty` without a border, padding or background.
+    for (const content of [undefined, null, ""]) {
+      const { container, unmount } = render(<StatusMessage>{content}</StatusMessage>);
+      expect(container.querySelector(".a11y-status:empty")).not.toBeNull();
+      expect(screen.getByRole("status")).toBeTruthy();
+      unmount();
+    }
+    const { container } = render(<StatusMessage>Ready.</StatusMessage>);
+    expect(container.querySelector(".a11y-status:empty")).toBeNull();
+  });
 });
 
 describe("ErrorMessage", () => {
