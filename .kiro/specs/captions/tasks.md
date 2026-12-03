@@ -913,3 +913,22 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
   - `session-view.test.ts`, `session-state.test.ts` and `runtime-messages.test.ts` (1 test each): waking and connecting status text; the `gateway_waking` reducer; the `requesting` schema flag. The `protocol_mismatch` expectation follows the new text.
 - Verification passed, from the repository root: targeted Captions tests 7 files / 118 tests; `pnpm typecheck` exit 0 (8 projects); `pnpm test` exit 0, 64 files / 700 tests (core 6 / 74, demo 1 / 4, gateway 4 / 109, browser 4 / 42, UI 3 / 17, Captions 32 / 308, Reader 14 / 146); `pnpm build` exit 0 (4 projects; the Captions worker contains `/health` and `getPlatformInfo`, the panel contains the waking text and no "caption gateway", and manifest permissions are unchanged); `git diff --check` exit 0. `pnpm build:staging` exit 0, with no network use and no configuration printed: the staging worker resolves `GATEWAY_HEALTH_URL` from the configured HTTPS gateway origin, and its single host permission is that origin.
 - No hosted or browser run was done. `pnpm test:e2e` was not run. No deployment, push, `render.yaml`, hosted-service, Chrome, secret-file or `apps/speech-gateway` change was made.
+
+### 2026-12-02 23:30 EET — Task 15 hosted staging smoke of the 15.a–15.c build (passed, two defects)
+
+**Status:** the hosted fake-provider path passed in a clean Chrome profile; Task 15 remains in progress. Requirements checked: C-1, C-3, C-5, C-6, C-9, C-11, C-12. Full redacted evidence: `docs/verification/2026-12-02-hosted-staging-smoke.md`.
+
+- Extension built with `build:staging` from local `56846ca`; gateway is the deployed staging service (fake provider, without the local 15.a commit). Chrome 159.0.8154.33, temporary profiles, CDP-driven load and toolbar invocation; the project owner typed the access code.
+- Passed: pre-warm woke the sleeping gateway in 17.4 s and 17.8 s; Unlock about 1.1 s with the code kept while checking and removed when ready; focus moved to consent; Start reached Active in 0.5–0.7 s with sample captions every 2 s and video-time buttons; Recover and Return focus behaviour; Stop released the offscreen document at once.
+- Start after 16.6 min of gateway inactivity: probes aborted at 3.1 s and 11.2 s, the third answered at 13.2 s, then the stream ID, offscreen document and WSS 101 followed; three sample captions at 19.5 s. Tab capture worked after the wait.
+- Defects: (1) with a panel open, Chrome restarts the service worker every 30 s and each new instance pre-warms again, so an open panel keeps the free gateway awake (worker restarts measured; the requests follow from code). (2) An empty `role="status"` region is drawn as a box in the recovery view.
+- Not verified: the waking status text in a real panel (observer throttled while the window was in the background), Unlock-side wake, 15.a on the hosted gateway, Deepgram, judge build, Edge, screen readers.
+
+### 2026-12-03 — Task 15.c pre-warm and empty-status fixes from the hosted smoke
+
+**Status:** both smoke defects are fixed; Task 15 remains in progress. Requirements: C-3, C-6. Evidence: `docs/verification/2026-12-02-hosted-staging-smoke.md` ("Fixes on 2026-12-03").
+
+- Pre-warm: `panel.initialize` now requires `reason: "open" | "reconnect"` (`runtime-messages.ts`). `PanelConnection` sends `open` for the first initialization of a view (also after a StrictMode close/open) and `reconnect` after a worker restart or a lazy reconnect from `send`; `background.ts` pre-warms only on `open`. Measured with the development build against a local counting server, panel open 100 s, no worker attachment: 4 worker instances and 4 `GET /health` before, 4 instances and 1 request after.
+- Empty status: `.a11y-status:empty` in `packages/ui/src/primitives/primitives.css` draws no box while the live region stays in the DOM. Not re-checked in a browser.
+- Tests: `panel-connection.test.ts` (open vs reconnect across three worker restarts, a lazy reconnect and a reopen), updated initialize expectations in `panel-connection*.test.*`, required `reason` in `access.test.ts`, `:empty` in `primitives.test.tsx`. Root `pnpm typecheck` exit 0; `pnpm test` exit 0, 64 files / 702 tests (Captions 309, UI 18); `pnpm build` exit 0; `git diff --check` exit 0.
+- No hosted run, deployment or push.
