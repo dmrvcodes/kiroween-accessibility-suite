@@ -1,6 +1,8 @@
 # Render staging deployment
 
-This repository defines two Render services in [render.yaml](../../render.yaml): a free static demo and a free Node WebSocket gateway. The gateway starts in production access-control mode, accepts only the stable Captions extension ID and uses the deterministic fake provider. Staging proves the public HTTPS/WSS and browser-extension path without sending audio to Deepgram. It is not the live-recognition judging configuration.
+This repository defines two Render services in [render.yaml](../../render.yaml): a free static demo and a free Node WebSocket gateway. The gateway starts in production access-control mode and accepts only the stable Captions extension ID.
+
+**Current profile (since 2026-12-03): judging, live recognition through Deepgram.** `SPEECH_PROVIDER=deepgram`, the fake provider is refused, `DEEPGRAM_API_KEY` is a Render secret, one stream per process and per grant, 15 minutes per stream, a 36,000-second audio quota per grant and grant expiry `2027-01-31T23:59:59Z`. `apps/speech-gateway/tests/units.test.ts` reads these values from `render.yaml` and checks them against the gateway's configuration rules. Until then the same service ran the deterministic fake provider as staging; the steps below still describe that staging setup.
 
 ## Connect the repository
 
@@ -15,7 +17,7 @@ This repository defines two Render services in [render.yaml](../../render.yaml):
    The plaintext code is printed to the local terminal on stderr; the hash is written to /tmp/kiroween-access-hash. Enter only the hash as SPEECH_GATEWAY_ACCESS_CODE_HASHES. Keep the plaintext code in a password manager for invited testing. Never commit either value or paste them into chat.
 
 4. Set SPEECH_GATEWAY_GRANT_EXPIRES_AT to an explicit UTC ISO timestamp for the test window. The Blueprint generates SPEECH_GATEWAY_CREDENTIAL_SECRET for the service.
-5. Wait for GitHub Actions checks and both Render deploys to pass. Render auto-deploys this Blueprint only after CI checks pass.
+5. Wait for GitHub Actions checks and both Render deploys to pass. Render auto-deploys this Blueprint only after CI checks pass. On 2026-12-03 a push with gateway changes passed CI but started no Render deploy and no service event; the deploy was started from the Render API instead. Check the Render GitHub connection before relying on auto-deploy, and confirm the live commit after every push.
 6. Copy the assigned HTTPS origins into apps/captions/.env.staging.local using [apps/captions/.env.staging.example](../../apps/captions/.env.staging.example):
 
    ~~~dotenv
@@ -42,6 +44,6 @@ This repository defines two Render services in [render.yaml](../../render.yaml):
 
 ## Move from staging to live recognition
 
-Before judges use the service, change the gateway deployment configuration to SPEECH_PROVIDER=deepgram, set SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER=false, and add DEEPGRAM_API_KEY as a Render secret. Build Captions with pnpm build:judge and package with pnpm package:judge; judge mode rejects fake-provider configuration and still uses the same fixed extension ID. Use a licensed, spoken demo recording and verify the provider's data-handling terms before sharing the access code.
+`render.yaml` now holds the judging profile. If the Blueprint does not sync, set the same values on the gateway service in the Render Dashboard (or the Render API), adding DEEPGRAM_API_KEY first: with SPEECH_PROVIDER=deepgram and no key the gateway refuses to start. Before judges use the service, SPEECH_PROVIDER must be deepgram, SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER false, and DEEPGRAM_API_KEY a Render secret. Build Captions with pnpm build:judge and package with pnpm package:judge; judge mode rejects fake-provider configuration and still uses the same fixed extension ID. Use a licensed, spoken demo recording and verify the provider's data-handling terms before sharing the access code.
 
 The fake staging endpoint is not a substitute for a Deepgram live-path check. The release test plan lists the required staging and live-recognition gates in [docs/testing/release-validation-plan.md](../testing/release-validation-plan.md).

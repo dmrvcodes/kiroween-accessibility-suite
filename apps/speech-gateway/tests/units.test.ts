@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createDevAllowAllAuthorizer } from "../src/auth/stream-authorizer";
 import { ConfigError, DEFAULT_ACCESS, DEFAULT_LIMITS, loadConfig } from "../src/config";
@@ -59,6 +60,62 @@ describe("loadConfig (C-3, C-12)", () => {
 
   it("refuses the development allow-all authorizer in production", () => {
     expect(() => createDevAllowAllAuthorizer({ production: true })).toThrow(/development-only/);
+  });
+});
+
+/**
+ * Reads the gateway service's `envVars` from the Render Blueprint: literal `value`s, and the
+ * names of `sync: false` secrets that are set in the Render dashboard.
+ */
+function blueprintGatewayEnv(): { readonly values: Record<string, string>; readonly secrets: string[] } {
+  const lines = readFileSync(new URL("../../../render.yaml", import.meta.url), "utf8").split("\n");
+  const start = lines.findIndex((line) => line.trim() === "name: kiroween-accessibility-gateway");
+  if (start < 0) throw new Error("gateway service missing from render.yaml");
+  const values: Record<string, string> = {};
+  const secrets: string[] = [];
+  let key: string | null = null;
+  for (const line of lines.slice(start + 1)) {
+    if (/^\s{2}- type:/.test(line)) break; // next service
+    const keyMatch = /^\s+- key: (\S+)$/.exec(line);
+    if (keyMatch) {
+      key = keyMatch[1] ?? null;
+      continue;
+    }
+    const valueMatch = /^\s+value: "?([^"]*)"?$/.exec(line);
+    if (valueMatch && key !== null) values[key] = valueMatch[1] ?? "";
+    if (/^\s+sync: false$/.test(line) && key !== null) secrets.push(key);
+    if (/^\s+generateValue: true$/.test(line) && key !== null) secrets.push(key);
+  }
+  return { values, secrets };
+}
+
+describe("render.yaml judging profile (Captions Task 15; C-3, C-12)", () => {
+  const wellFormedHash = `scrypt:4:1:1:${Buffer.alloc(16).toString("base64url")}:${Buffer.alloc(32).toString("base64url")}`;
+  const { values, secrets } = blueprintGatewayEnv();
+  const dashboardSecrets = {
+    DEEPGRAM_API_KEY: "k".repeat(40),
+    SPEECH_GATEWAY_ACCESS_CODE_HASHES: wellFormedHash,
+    SPEECH_GATEWAY_CREDENTIAL_SECRET: "s".repeat(48),
+  };
+
+  it("runs Deepgram in production with the stable extension ID and judging limits", () => {
+    expect(secrets.sort()).toEqual(Object.keys(dashboardSecrets).sort());
+    const config = loadConfig({ ...values, ...dashboardSecrets, PORT: "10000" });
+    expect(config.production).toBe(true);
+    expect(config.provider).toBe("deepgram");
+    // The hosted Captions builds' stable ID (JUDGING_EXTENSION_ID in apps/captions/src/build-config.ts).
+    expect(config.allowedExtensionIds).toEqual(["glhfgejoljbmglaffgpjhgkpgpmenimc"]);
+    expect(config.limits.maxSessionMs).toBe(900_000);
+    expect(config.limits.maxConcurrentStreams).toBe(1);
+    expect(config.access.grant.maxConcurrentStreams).toBe(1);
+    expect(config.access.grant.audioQuotaMs).toBe(36_000_000);
+    expect(config.access.grant.expiresAt).toBe(Date.parse("2027-01-31T23:59:59Z"));
+  });
+
+  it("refuses to start without the Deepgram key and never falls back to the fake provider", () => {
+    const { DEEPGRAM_API_KEY: _key, ...withoutKey } = dashboardSecrets;
+    expect(() => loadConfig({ ...values, ...withoutKey })).toThrow(/DEEPGRAM_API_KEY/);
+    expect(() => loadConfig({ ...values, ...dashboardSecrets, SPEECH_PROVIDER: "fake" })).toThrow(/SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER/);
   });
 });
 

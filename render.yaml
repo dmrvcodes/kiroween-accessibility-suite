@@ -37,21 +37,31 @@ services:
         value: production
       - key: SPEECH_GATEWAY_HOST
         value: 0.0.0.0
+      # Judging profile (Captions Task 15): live recognition through Deepgram. The provider key is
+      # a Render secret; the fake provider is refused in production.
       - key: SPEECH_PROVIDER
-        value: fake
+        value: deepgram
       - key: SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER
-        value: "true"
+        value: "false"
+      - key: DEEPGRAM_API_KEY
+        sync: false
       - key: SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS
         value: glhfgejoljbmglaffgpjhgkpgpmenimc
+      # One stream per process and per grant until two parallel sessions are measured on this plan.
       - key: SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS
         value: "1"
       - key: SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS
         value: "1"
+      # 15 minutes per stream. Grant counters are in memory and reset when the free instance
+      # restarts, so the provider account's prepaid credit is the hard spending limit.
+      - key: SPEECH_GATEWAY_MAX_SESSION_SECONDS
+        value: "900"
       - key: SPEECH_GATEWAY_GRANT_AUDIO_SECONDS
-        value: "3600"
+        value: "36000"
       - key: SPEECH_GATEWAY_ACCESS_CODE_HASHES
         sync: false
+      # Judging ends 2027-01-29; access ends two days later.
       - key: SPEECH_GATEWAY_GRANT_EXPIRES_AT
-        sync: false
+        value: "2027-01-31T23:59:59Z"
       - key: SPEECH_GATEWAY_CREDENTIAL_SECRET
         generateValue: true
