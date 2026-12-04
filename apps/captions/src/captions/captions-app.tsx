@@ -97,6 +97,9 @@ export interface CaptionsAppProps {
   readonly onExport?: (request: ExportRequest) => void;
   /** The latest export notice; shown in the section named by its origin. */
   readonly exportNotice?: ExportNotice | null;
+  readonly copyableExport?: ExportRequest | null;
+  readonly copyNotice?: string | null;
+  readonly onCopy?: () => void;
 }
 
 export interface ExportRequest {
@@ -139,6 +142,9 @@ export function CaptionsApp({
   navigationNotice = null,
   onExport,
   exportNotice = null,
+  copyableExport = null,
+  copyNotice = null,
+  onCopy,
 }: CaptionsAppProps): ReactElement {
   const ids = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -180,6 +186,12 @@ export function CaptionsApp({
   const exportNoticeFor = (origin: ExportOrigin): ExportNotice | null => (exportNotice?.origin === origin ? exportNotice : null);
   // The live session's document; the archive owns its saved copy (Task 11).
   const sessionDocumentId = sessionId === null ? null : transcriptDocumentId(sessionId);
+  const liveCopyReady = copyableExport?.origin === "live" && copyableExport.documentId === sessionDocumentId;
+  const recoverySessionId = selection?.sessionId ?? recovery?.sessionId ?? null;
+  const recoveryCopyReady = selection !== null && recoverySessionId !== null && copyableExport?.origin === "recovery"
+    && copyableExport.documentId === transcriptDocumentId(recoverySessionId)
+    && copyableExport.resumeBlockId === selection.entryId;
+  const libraryCopyReady = copyableExport?.origin === "library" && copyableExport.documentId === library.openDocumentId;
 
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
@@ -431,6 +443,8 @@ export function CaptionsApp({
                   if (sessionDocumentId !== null) onExport({ origin: "live", documentId: sessionDocumentId });
                 }}
                 notice={exportNoticeFor("live")}
+                {...(liveCopyReady && onCopy !== undefined ? { onCopy } : {})}
+                copyNotice={liveCopyReady ? copyNotice : null}
               />
             )}
           </>
@@ -449,6 +463,8 @@ export function CaptionsApp({
                 <ExportControl
                   id={`${ids}-export-recovery`}
                   label="Export selected moment to Reader"
+                  {...(recoveryCopyReady && onCopy !== undefined ? { onCopy } : {})}
+                  copyNotice={recoveryCopyReady ? copyNotice : null}
                   variant="secondary"
                   disabledReason={selection === null ? "Choose a caption in this window first." : null}
                   onExport={() => {
@@ -480,6 +496,7 @@ export function CaptionsApp({
         {...(onExport === undefined
           ? {}
           : { onExport: (documentId: string) => onExport({ origin: "library", documentId }), exportNotice: exportNoticeFor("library") })}
+        {...(libraryCopyReady && onCopy !== undefined ? { onCopy, copyNotice } : {})}
         sourceNavigation={
           sessionId === null || mediaStatus === "none"
             ? null

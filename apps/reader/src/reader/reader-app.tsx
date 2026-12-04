@@ -466,6 +466,22 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
 
   // Import (R-8). The whole file is validated before anything is written; a failure leaves every
   // saved document, bookmark and preference unchanged and is reported in the alert region.
+  const acceptImport = async (bundle: TransferBundleV1): Promise<void> => {
+    const existing = await library.getDocument(bundle.document.id);
+    if (!existing.ok) {
+      setImporting(false);
+      reportLibrary(libraryFailureText(existing.failure));
+      return;
+    }
+    if (existing.value !== undefined) {
+      setImporting(false);
+      reportLibrary(null);
+      setPendingReplace({ bundle, savedTitle: existing.value.title });
+      return;
+    }
+    await importBundle(bundle);
+  };
+
   const chooseImportFile = async (file: File): Promise<void> => {
     if (importing) return;
     setImporting(true);
@@ -475,19 +491,25 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
       reportLibrary(importFileErrorText(read.error));
       return;
     }
-    const existing = await library.getDocument(read.bundle.document.id);
-    if (!existing.ok) {
+    await acceptImport(read.bundle);
+  };
+
+  const pasteTranscript = async (): Promise<void> => {
+    if (importing) return;
+    setImporting(true);
+    try {
+      const text = await navigator.clipboard.readText();
+      const read = await readBundleFile(new Blob([text], { type: "application/json" }));
+      if (!read.ok) {
+        setImporting(false);
+        reportLibrary(importFileErrorText(read.error));
+        return;
+      }
+      await acceptImport(read.bundle);
+    } catch {
       setImporting(false);
-      reportLibrary(libraryFailureText(existing.failure));
-      return;
+      reportLibrary("Could not read the clipboard. Copy the transcript in Captions, then try again, or import the downloaded file.");
     }
-    if (existing.value !== undefined) {
-      setImporting(false);
-      reportLibrary(null);
-      setPendingReplace({ bundle: read.bundle, savedTitle: existing.value.title });
-      return;
-    }
-    await importBundle(read.bundle);
   };
 
   const importBundle = async (bundle: TransferBundleV1): Promise<void> => {
@@ -602,6 +624,7 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
                 busy={importing}
                 replaceTitle={pendingReplace?.savedTitle ?? null}
                 onFile={(file) => void chooseImportFile(file)}
+                onPaste={() => void pasteTranscript()}
                 onReplace={() => {
                   if (pendingReplace !== null) void importBundle(pendingReplace.bundle);
                 }}

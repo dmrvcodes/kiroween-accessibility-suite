@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ApplicationStorage } from "@accessibility/browser";
 import type { AccessibleDocument, TransferBundleV1 } from "@accessibility/core";
 import axe from "axe-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_IMPORT_FILE_BYTES } from "../src/import/bundle-file";
 import { blockElementId } from "../src/reader/block-dom";
 import { IMPORT_BUTTON_NAME, IMPORT_HINT } from "../src/reader/import-control";
@@ -19,6 +19,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/reader.html");
 });
 afterEach(async () => {
+  Reflect.deleteProperty(navigator, "clipboard");
   cleanup();
   await resetReaderStorage();
 });
@@ -103,6 +104,30 @@ describe("importing a Captions transcript (R-8, SF-10)", () => {
     expect(fileInput().accept).toBe("application/json,.json");
     expect(fileInput().tabIndex).toBe(-1);
     await expectNoAxeViolations();
+  });
+
+  it("pastes a validated Captions bundle and opens its resume point", async () => {
+    const readText = vi.fn().mockResolvedValue(bundleJson());
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText } });
+    renderReader();
+    const paste = screen.getByRole("button", { name: "Paste Captions transcript" });
+    fireEvent.click(paste);
+    expect(readText).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("heading", { level: 1, name: `Reader: ${TITLE}` })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Resume point" })).toBeTruthy();
+    await expectNoAxeViolations();
+  });
+
+  it("rejects unrelated clipboard content without changing saved documents", async () => {
+    const storage = testStorage();
+    await seedExistingData(storage);
+    const before = await readableState(storage);
+    const readText = vi.fn().mockResolvedValue("some unrelated copied text");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText } });
+    renderReader({ status: "direct" }, storage);
+    fireEvent.click(screen.getByRole("button", { name: "Paste Captions transcript" }));
+    await waitFor(() => expect(alertText()).toMatch(/not a JSON file/u));
+    expect(await readableState(storage)).toEqual(before);
   });
 
   it("imports, renders captions chronologically with discoverable time ranges, and offers the resume point without moving focus", async () => {

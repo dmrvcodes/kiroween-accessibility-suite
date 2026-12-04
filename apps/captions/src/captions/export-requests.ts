@@ -89,7 +89,7 @@ export function downloadFailed(state: ExportClientState, origin: ExportOrigin): 
 }
 
 export function exportedText(fileName: string, resume: ResumeOutcome): string {
-  const base = `Exported “${fileName}” to your downloads. In Reader, choose Import Captions transcript and select this file.`;
+  const base = `Exported “${fileName}” to your downloads. Choose Copy for Reader, then Paste Captions transcript in Reader. You can also import the downloaded file.`;
   switch (resume) {
     case "included":
       return `${base} Reader will offer to continue from the caption you selected.`;

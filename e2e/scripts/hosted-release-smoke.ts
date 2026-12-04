@@ -96,13 +96,13 @@ try {
   assert.ok((bundle.document?.blocks?.length ?? 0) > 0, "Export has no finalized captions");
   assert.ok(!exported.includes("sc1."), "Export contains a credential");
 
+  await panel.getByRole("button", { name: "Copy for Reader" }).click();
+  await panel.getByText("Transcript copied. Open Reader and choose Paste Captions transcript.").waitFor();
+
   const reader = await suite.context.newPage();
   await reader.goto(`chrome-extension://${suite.readerId}/reader.html`);
-  await reader.locator('input[type="file"]').setInputFiles({
-    name: "captions-export.kiro.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(exported, "utf8"),
-  });
+  await reader.getByRole("button", { name: "Paste Captions transcript" }).click();
+  await reader.getByRole("heading", { level: 1, name: /^Reader: Captions/u }).waitFor();
   const resume = reader.getByRole("region", { name: "Resume point" }).getByRole("button", { name: /^Continue from/u });
   await resume.waitFor();
   await scan(reader, "judge-reader-imported");
@@ -129,6 +129,7 @@ try {
     expectedColdStart: expectColdStart,
     finalsAtRecovery: finalCount,
     exportedBlocks: bundle.document?.blocks?.length,
+    clipboardHandoff: true,
     resumeFocused: true,
     readerSpeechStateChanged: true,
     stopClosedOffscreen: true,

@@ -51,6 +51,9 @@ function Root(): ReactElement {
     setLibrary(libraryRef.current);
   };
   const [exports, setExports] = useState<ExportClientState>(INITIAL_EXPORT_CLIENT);
+  const [copyable, setCopyable] = useState<(ExportRequest & { readonly json: string }) | null>(null);
+  const pendingCopyRequest = useRef<{ readonly requestId: number; readonly request: ExportRequest } | null>(null);
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const exportsRef = useRef<ExportClientState>(INITIAL_EXPORT_CLIENT);
   const updateExports = (update: (state: ExportClientState) => ExportClientState): void => {
     exportsRef.current = update(exportsRef.current);
@@ -74,21 +77,30 @@ function Root(): ReactElement {
           const origin = exportsRef.current.pending?.origin ?? "live";
           const received = receiveExportReady(exportsRef.current, reply);
           if (received.download === null) return; // a reply to a superseded request
+          const target = pendingCopyRequest.current;
+          pendingCopyRequest.current = null;
           try {
             downloadTextFile(received.download.json, received.download.fileName, "application/json", browserDownloadEnvironment());
+            if (target?.requestId === reply.requestId) setCopyable({ ...target.request, json: received.download.json });
             updateExports(() => received.state);
           } catch (error: unknown) {
             reportError("sidepanel", error);
             updateExports((state) => downloadFailed(state, origin));
           }
         },
-        onExportFailed: (reply) => updateExports((state) => receiveExportFailed(state, reply)),
+        onExportFailed: (reply) => {
+          if (pendingCopyRequest.current?.requestId === reply.requestId) pendingCopyRequest.current = null;
+          updateExports((state) => receiveExportFailed(state, reply));
+        },
       }),
     [],
   );
 
   const onExport = (exportRequest: ExportRequest): void => {
+    setCopyable(null);
+    setCopyNotice(null);
     const begun = beginExport(exportsRef.current, exportRequest.origin, exportRequest.documentId);
+    pendingCopyRequest.current = { requestId: begun.requestId, request: exportRequest };
     updateExports(() => begun.state);
     connection.send({
       type: "export.create",
@@ -145,6 +157,18 @@ function Root(): ReactElement {
       }
       onExport={onExport}
       exportNotice={exports.notice}
+      copyableExport={copyable}
+      copyNotice={copyNotice}
+      onCopy={() => {
+        if (copyable === null) return;
+        void navigator.clipboard.writeText(copyable.json).then(
+          () => setCopyNotice("Transcript copied. Open Reader and choose Paste Captions transcript."),
+          (error: unknown) => {
+            reportError("sidepanel", error);
+            setCopyNotice("Could not copy the transcript. Import the downloaded file in Reader instead.");
+          },
+        );
+      }}
       navigationNotice={navigationNotice}
       onNavigateToSource={(sessionId, blockId, origin) => {
         const requestId = nextNavigationId.current;

@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { buttonClassName } from "@accessibility/ui";
 import type { SavedDocumentSummary } from "../storage/reader-library";
 
-export const EMPTY_LIBRARY_TEXT = "No saved documents yet. Open a lesson with the Reader toolbar button, then choose Save document, or choose Import Captions transcript to add a transcript exported by Captions.";
+export const EMPTY_LIBRARY_TEXT = "No saved documents yet. Open a lesson with the Reader toolbar button and save it, or copy a transcript in Captions and choose Paste Captions transcript here.";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 

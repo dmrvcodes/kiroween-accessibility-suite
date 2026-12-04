@@ -124,6 +124,23 @@ describe("Export to Reader controls (C-10, C-11, C-13)", () => {
     await expectNoAxeViolations();
   });
 
+  it("offers the Reader handoff after export without moving focus", async () => {
+    const onCopy = vi.fn();
+    const { rerenderWith } = await renderApp({ onCopy, copyableExport: null });
+    expect(screen.queryByRole("button", { name: "Copy for Reader" })).toBeNull();
+    rerenderWith({ copyableExport: { origin: "live", documentId: "captions-session:s" }, copyNotice: null });
+    const copy = screen.getByRole("button", { name: "Copy for Reader" });
+    copy.focus();
+    fireEvent.click(copy);
+    expect(onCopy).toHaveBeenCalledOnce();
+    rerenderWith({ copyableExport: { origin: "live", documentId: "captions-session:s" }, copyNotice: "Transcript copied. Open Reader and choose Paste Captions transcript." });
+    expect(regionsOf(copy).status.textContent).toContain("Open Reader and choose Paste Captions transcript");
+    expect(document.activeElement).toBe(copy);
+    rerenderWith({ copyableExport: { origin: "live", documentId: "captions-session:older" } });
+    expect(screen.queryByRole("button", { name: "Copy for Reader" })).toBeNull();
+    await expectNoAxeViolations();
+  });
+
   it("is disabled with an explanation when there is no session transcript", async () => {
     const { onExport } = await renderApp({ snapshot: stopped });
     const button = screen.getByRole("button", { name: "Export transcript to Reader" });
@@ -159,13 +176,18 @@ describe("Export to Reader controls (C-10, C-11, C-13)", () => {
 
   it("exports an opened saved transcript and disables export for an empty one", async () => {
     const opened = { document: savedDocument, bookmarks: [], status: "completed" as const };
+    const onCopy = vi.fn();
     const { onExport, rerenderWith } = await renderApp({
       snapshot: stopped,
       library: { openDocumentId: savedDocument.id, opened, notice: null },
+      onCopy,
     });
     const button = screen.getByRole("button", { name: "Export to Reader" });
     fireEvent.click(button);
     expect(onExport).toHaveBeenCalledWith({ origin: "library", documentId: savedDocument.id });
+    rerenderWith({ copyableExport: { origin: "library", documentId: savedDocument.id } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy for Reader" }));
+    expect(onCopy).toHaveBeenCalledOnce();
     rerenderWith({
       snapshot: stopped,
       library: { openDocumentId: savedDocument.id, opened, notice: null },

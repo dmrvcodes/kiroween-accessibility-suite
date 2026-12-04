@@ -175,6 +175,8 @@ Use exponential backoff with jitter, a small maximum attempt count and a total r
 
 The side panel contains a descriptive heading, capture controls, text status, current caption, preferences and transcript/search views. Use a polite live region for session status. The current caption itself is not an assertive live region by default because rapid revisions can overwhelm screen readers.
 
+During capture, compact the session controls and hold the current-caption region at a fixed block size. Long provisional text scrolls inside a keyboard-focusable, labelled region, so its revisions do not move later actions. After an export, the user can explicitly copy the same validated JSON bundle and paste it in Reader. The file download remains available if clipboard access fails; copying does not start without the user's action.
+
 ## Missed-moment recovery
 
 The side panel provides a `Recover missed moment` action during an active session. At activation, it snapshots an end boundary and shows the preceding 45 seconds of finalized blocks and explicit gaps. It does not include provisional text because it can change.

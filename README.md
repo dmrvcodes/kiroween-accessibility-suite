@@ -21,11 +21,12 @@ Each extension installs on its own. Neither imports code from the other. Both ar
 
 ## Install
 
-1. Download the Captions and Reader ZIP files from the [Kiroween judge release](https://github.com/dmrvcodes/kiroween-accessibility-suite/releases/tag/kiroween-2026-judge).
+1. Download the Captions and Reader ZIP files from the [Kiroween judge release](https://github.com/dmrvcodes/kiroween-accessibility-suite/releases/tag/kiroween-2026-judge-v2).
 2. Unzip each file.
-3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select each unzipped folder.
+3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select each unzipped folder. Reader requests clipboard-read permission so its explicit **Paste Captions transcript** action can import a copied transcript.
 4. Open the demo lesson: <https://kiroween-accessibility-demo.onrender.com/> (narrated video for Captions) and <https://kiroween-accessibility-demo.onrender.com/article.html> (article for Reader).
 5. For Captions, play the video, choose the Captions toolbar button, tick the consent box ("I understand that this tab's audio will be sent to the caption service.") and choose **Start captions**. There is no access code: the extension then requests temporary demo access from the caption service by itself.
+6. After selecting a caption in **Recover missed moment**, choose **Export selected moment to Reader**, then **Copy for Reader**. Open Reader and choose **Paste Captions transcript** and **Continue from…**. You can import the downloaded JSON file if clipboard access is unavailable.
 
 Captions requires Chrome 116 or later.
 
@@ -49,6 +50,8 @@ The word error rate in that run was 15.0 % (21 errors in 140 words). This was me
 
 In a 20-minute local run with sample captions from the fake provider, Captions kept 599 final captions with 0 duplicates and 0 gaps ([Task 14 record](docs/verification/2026-11-24-task14.md)).
 
+The compact Captions stage and copy/paste Reader handoff passed a [judge-ZIP hosted browser smoke](docs/verification/2026-12-04-ux-handoff.md). Across four extension views it found zero axe violations and no horizontal overflow at viewport-emulated 200% or 400% zoom. This automated result does not cover screen-reader behavior.
+
 <!-- Chrome 159, 1.22 s (warm), 37, 15.0 %, 21, 140, p50 0.55 s, p95 0.86 s, 25 of 37 matched: docs/verification/2026-12-04-hosted-public-demo-browser.md, "Scope and environment" and "Results". Same recording (89.9 s, reading 2), two readings, vocabulary hints (keyterm) tried on reading 2 and reverted: docs/verification/2026-12-04-deepgram-human-voice.md. Held-out status ("No held-out WER or latency result exists yet"): docs/verification/2026-12-04-held-out-eval-protocol.md. 20 minutes (1,200 s), 599, 0 duplicates, 0 gaps: docs/verification/2026-11-24-task14.md, "Soak (fake provider)". CC0: apps/demo/CONTENT-RIGHTS.md, lesson-narrated.webm (commits ff5c3cb, e27b269). -->
 
 ## Privacy and processing
@@ -56,6 +59,7 @@ In a 20-minute local run with sample captions from the fake provider, Captions k
 - **Captions** captures tab audio only after you tick the consent checkbox and choose **Start captions**, and stops when you choose **Stop captions**.
 - The audio goes through the project gateway (the caption service, hosted on Render) to Deepgram (model `nova-3`) for speech recognition. Deepgram processes it under its own data-handling terms. The gateway forwards audio and discards it; it stores no raw audio and no transcripts, and its logs hold only codes and counts.
 - Transcripts, bookmarks and preferences stay in your browser, in each app's own IndexedDB database. Captions keeps only a short-lived demo credential for the browser session, and the judge build asks for it only after you choose Start.
+- When you choose **Copy for Reader**, the exported transcript remains in your operating system clipboard until another copy replaces it. Reader reads the clipboard only when you choose **Paste Captions transcript**; file import is still available.
 - When the Captions panel opens it sends one `GET /health` request with no user data to the caption service, so a sleeping service starts waking. Reconnects of the panel do not repeat it.
 - Local and staging builds use a fake provider that returns **sample captions** and does not recognize speech. The panel says so.
 - **Reader** reads a page only after you choose its toolbar button, and extraction, cleaning and storage happen in your browser. It picks on-device voices by itself; network voices offered by the browser are labelled and are used only if you choose one.
@@ -93,6 +97,7 @@ In a 20-minute local run with sample captions from the fake provider, Captions k
 - [docs/kiro.md](docs/kiro.md): how Kiro specs and steering drove the work.
 - [docs/development.md](docs/development.md): local setup, commands, quality gate, CI and judge build preparation.
 - [docs/judging/deployment.md](docs/judging/deployment.md): the hosted judge deployment.
+- [docs/judging/readiness-gates.md](docs/judging/readiness-gates.md): confirmed judging evidence and remaining submission gates.
 - Verification records in [docs/verification/](docs/verification/).
 - Specs in [`.kiro/specs/`](.kiro/specs/) and steering in [`.kiro/steering/`](.kiro/steering/).
 

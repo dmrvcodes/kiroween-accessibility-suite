@@ -20,9 +20,11 @@ export interface ExportControlProps {
   readonly notice: Pick<ExportNotice, "severity" | "text"> | null;
   /** Button emphasis; quiet by default. */
   readonly variant?: ButtonVariant;
+  readonly onCopy?: () => void;
+  readonly copyNotice?: string | null;
 }
 
-export function ExportControl({ id, label, disabledReason, onExport, notice, variant = "quiet" }: ExportControlProps): ReactElement {
+export function ExportControl({ id, label, disabledReason, onExport, notice, variant = "quiet", onCopy, copyNotice }: ExportControlProps): ReactElement {
   const disabled = disabledReason !== null;
   return (
     <div className="export">
@@ -38,13 +40,14 @@ export function ExportControl({ id, label, disabledReason, onExport, notice, var
         >
           {label}
         </button>
+        {onCopy === undefined ? null : <button type="button" className={buttonClassName("primary", { size: "sm" })} onClick={onCopy}>Copy for Reader</button>}
       </div>
       {disabled ? (
         <p id={`${id}-hint`} className="hint">
           {disabledReason}
         </p>
       ) : null}
-      <StatusMessage>{notice?.severity === "info" ? notice.text : ""}</StatusMessage>
+      <StatusMessage>{copyNotice ?? (notice?.severity === "info" ? notice.text : "")}</StatusMessage>
       <ErrorMessage message={notice?.severity === "error" ? notice.text : null} />
     </div>
   );

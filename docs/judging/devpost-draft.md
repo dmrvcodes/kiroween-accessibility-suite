@@ -10,7 +10,7 @@ Mia, our demo learner, is an illustrative persona, not a research participant. W
 
 ## What it does
 
-**Recover missed moment** in Captions shows the last 45 seconds of finalized captions, frozen while new captions keep arriving and are counted; **Return to live captions** goes back. The transcript stays in your browser, searchable, with bookmarks. **Export selected moment to Reader** saves that moment in a validated file, and Reader continues from it in larger text or reads it aloud.
+**Recover missed moment** in Captions shows the last 45 seconds of finalized captions, frozen while new captions keep arriving and are counted; **Return to live captions** goes back. The transcript stays in your browser, searchable, with bookmarks. **Export selected moment to Reader** saves that moment in a validated file. Choose **Copy for Reader**, then **Paste Captions transcript** in Reader to continue from the selected caption in larger text or read it aloud. The downloaded file remains an import option.
 
 Captions hears only the tab you choose, after consent and Start, and labels provisional text. On the demo video, a caption can move the video to its moment. Reader also turns lesson pages into an adjustable reading view. The extensions install independently.
 
@@ -41,9 +41,9 @@ Deployment, Render configuration and browser verification were driven from Claud
 - **Hosted, service awake, new Chrome profile:** Start to "Active" in 1.22 s; finals 0.55 s after speech at the median, 0.86 s at p95 (25 of 37 finals matched).
 - **Word error rate 15.0 %** (21 errors / 140 words) on the owner's narration of the lesson script also used while tuning (two readings, vocabulary-hint experiments); not a held-out result. <!-- HELD-OUT: insert WER x/59 and final-caption latency p50/p95 (n) from docs/verification/<file> when the run exists -->
 - **20 minutes with sample captions:** 599 finals, 0 duplicates, 0 gaps.
-- **Hand-off from the released ZIPs:** a scripted hosted run passed Recover, export, Reader import and Continue from, with 0 axe-core violations in four views and no horizontal overflow at 200 % or 400 %.
+- **Hand-off from the judge ZIPs:** a scripted hosted run passed Recover, export, explicit copy/paste into Reader and Continue from, with 0 axe-core violations in four views and no horizontal overflow at emulated 200 % or 400 %.
 
-<!-- 1.22 s (warm), 37, 15.0 %, 21/140, p50 0.55 s, p95 0.86 s, 25 of 37 matched: docs/verification/2026-12-04-hosted-public-demo-browser.md. Tuning set (two readings, keyterm hints tried on reading 2, the demo recording): docs/verification/2026-12-04-deepgram-human-voice.md. 20 min, 599, 0, 0: docs/verification/2026-11-24-task14.md. Release ZIP hand-off, 4 views, 0 violations, 200 %/400 %: docs/verification/2026-12-04-release-zip-hosted-smoke.md -->
+<!-- 1.22 s (warm), 37, 15.0 %, 21/140, p50 0.55 s, p95 0.86 s, 25 of 37 matched: docs/verification/2026-12-04-hosted-public-demo-browser.md. Tuning set (two readings, keyterm hints tried on reading 2, the demo recording): docs/verification/2026-12-04-deepgram-human-voice.md. 20 min, 599, 0, 0: docs/verification/2026-11-24-task14.md. ZIP clipboard hand-off, 4 views, 0 violations, 200 %/400 % viewport emulation: docs/verification/2026-12-04-ux-handoff.md -->
 
 ## What we learned
 
@@ -65,7 +65,7 @@ TypeScript, React, WXT, Chrome extension APIs (tabCapture, offscreen, sidePanel,
 
 ## Testing instructions
 
-**Install.** Download both ZIPs from the [Kiroween judge release](https://github.com/dmrvcodes/kiroween-accessibility-suite/releases/tag/kiroween-2026-judge) and unzip them. In `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select each folder. Captions needs Chrome 116 or later.
+**Install.** Download both ZIPs from the [Kiroween judge release](https://github.com/dmrvcodes/kiroween-accessibility-suite/releases/tag/kiroween-2026-judge-v2) and unzip them. In `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select each folder. Captions needs Chrome 116 or later. Reader asks for clipboard-read permission for the explicit Paste action.
 
 **Privacy.** Audio goes through our gateway to Deepgram only after consent and Start. The gateway stores no audio or transcripts.
 
@@ -80,11 +80,11 @@ TypeScript, React, WXT, Chrome extension APIs (tabCapture, offscreen, sidePanel,
 1. Play the demo video and choose the Captions toolbar button.
 2. Tick the consent box and choose **Start captions**; the extension requests temporary access itself.
 3. Choose **Recover missed moment**.
-4. Select a caption, choose **Export selected moment to Reader**, then **Return to live captions**.
+4. Select a caption, choose **Export selected moment to Reader**, then **Copy for Reader** and **Return to live captions**.
 
 **Reader**
 
-1. Open `/article.html` and choose the Reader toolbar button. Read the article, or choose **Import Captions transcript**, pick the exported file and choose **Continue from…**.
+1. Open `/article.html` and choose the Reader toolbar button. Read the article, or choose **Paste Captions transcript** and **Continue from…**. If clipboard access fails, choose **Import Captions transcript** and pick the downloaded file.
 2. In **Reading preferences**, change **Text size** and **Theme**.
 3. Choose **Play**.
 

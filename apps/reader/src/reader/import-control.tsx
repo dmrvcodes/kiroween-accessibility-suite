@@ -9,7 +9,7 @@ import { buttonClassName } from "@accessibility/ui";
 import { MAX_IMPORT_FILE_BYTES } from "../import/bundle-file";
 
 export const IMPORT_BUTTON_NAME = "Import Captions transcript";
-export const IMPORT_HINT = `A transcript file (.json) exported by Captions, up to ${MAX_IMPORT_FILE_BYTES / (1024 * 1024)} MB.`;
+export const IMPORT_HINT = `Copy in Captions and paste here, or import an exported JSON file (up to ${MAX_IMPORT_FILE_BYTES / (1024 * 1024)} MB).`;
 const HINT_ID = "reader-import-hint";
 const QUESTION_ID = "reader-import-question";
 
@@ -19,12 +19,13 @@ export interface ImportControlProps {
   /** Title of the saved document the chosen file would replace, while asking. */
   readonly replaceTitle: string | null;
   readonly onFile: (file: File) => void;
+  readonly onPaste?: () => void;
   readonly onReplace: () => void;
   readonly onCancel: () => void;
   readonly triggerRef: Ref<HTMLButtonElement>;
 }
 
-export function ImportControl({ busy, replaceTitle, onFile, onReplace, onCancel, triggerRef }: ImportControlProps): ReactElement {
+export function ImportControl({ busy, replaceTitle, onFile, onPaste, onReplace, onCancel, triggerRef }: ImportControlProps): ReactElement {
   const input = useRef<HTMLInputElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const asking = replaceTitle !== null;
@@ -46,6 +47,7 @@ export function ImportControl({ busy, replaceTitle, onFile, onReplace, onCancel,
       >
         {IMPORT_BUTTON_NAME}
       </button>
+      {onPaste === undefined ? null : <button type="button" className={buttonClassName("primary", { size: "sm" })} aria-disabled={busy || asking ? "true" : undefined} onClick={() => { if (!busy && !asking) onPaste(); }}>Paste Captions transcript</button>}
       <p id={HINT_ID} className="reader-import__hint">
         {IMPORT_HINT}
       </p>

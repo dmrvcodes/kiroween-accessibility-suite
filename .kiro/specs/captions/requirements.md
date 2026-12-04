@@ -92,6 +92,9 @@ THE SYSTEM SHALL wait for stream readiness on the client for longer than the gat
 WHEN transcript results arrive
 THE SYSTEM SHALL render provisional and final captions in logical reading order without moving keyboard focus.
 
+WHILE provisional text changes during an active session
+THE SYSTEM SHALL keep the current-caption region at a stable height and allow long text to be read without moving the rest of the panel.
+
 THE SYSTEM SHALL visually distinguish provisional text from final text using more than color alone.
 
 THE SYSTEM SHALL allow users to configure caption text size, foreground, background and reduced motion.
@@ -136,6 +139,9 @@ THEN THE SYSTEM SHALL retain the transcript result and disable navigation with a
 
 WHEN the user exports a completed or active transcript
 THE SYSTEM SHALL produce a valid shared transfer bundle containing finalized caption blocks, gaps, source references, eligible bookmarks and no credentials or raw audio.
+
+WHEN the user explicitly copies an exported bundle for Reader
+THE SYSTEM SHALL copy the same validated bundle with its selected resume target, report success or failure, and keep the downloaded file available as a fallback.
 
 IF provisional text is visible
 THEN THE SYSTEM SHALL exclude it from the portable document until it becomes final.

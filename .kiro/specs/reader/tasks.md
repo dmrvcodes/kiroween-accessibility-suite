@@ -67,6 +67,7 @@
   - Add installation, permissions, privacy and known-limitations documentation.
   - Verify the build in a clean browser profile.
   - 10.a Judge-ready visual design: restyle the Reader page with the shared `@accessibility/ui` design system (app bar, document card, Read aloud player, tools column, library and import cards) without changing accessible names, live regions or focus behaviour; record screenshots and real-browser axe.
+  - 10.b Allow an explicit Paste Captions transcript action through the same validated, size-limited and atomic import path as the file picker. Keep file import as fallback. Local typecheck, focused tests and browser handoff passed on 2026-12-04; the rebuilt judge ZIP also passed the hosted Deepgram handoff, axe and reflow smoke (`docs/verification/2026-12-04-ux-handoff.md`). Human screen-reader and user checks remain open (R-8, R-9, R-10).
   - _Requirements: R-1, R-3, R-9, R-10_
 
 ## Implementation notes

@@ -105,7 +105,7 @@ describe("panel export requests", () => {
     expect(applied.state.notice).toEqual({
       origin: "recovery",
       severity: "info",
-      text: "Exported “captions-2026-11-25-lesson.kiro.json” to your downloads. In Reader, choose Import Captions transcript and select this file. Reader will offer to continue from the caption you selected.",
+      text: "Exported “captions-2026-11-25-lesson.kiro.json” to your downloads. Choose Copy for Reader, then Paste Captions transcript in Reader. You can also import the downloaded file. Reader will offer to continue from the caption you selected.",
     });
     const unavailable = receiveExportReady(second.state, { ...ready, requestId: second.requestId, resume: "unavailable" });
     expect(unavailable.state.notice?.text).toMatch(/was not in the saved transcript, so the file has no resume point\.$/u);

@@ -98,6 +98,9 @@ THE SYSTEM SHALL navigate to its block or report that the source block is unavai
 WHEN the user imports a valid Captions transfer bundle
 THE SYSTEM SHALL display caption blocks in chronological order with their time ranges available as source information.
 
+WHEN the user explicitly pastes a Captions bundle copied to the clipboard
+THE SYSTEM SHALL apply the same size limit, schema validation, duplicate handling and atomic import as the file path.
+
 WHEN the imported bundle contains a valid resume target
 THE SYSTEM SHALL offer to open the corresponding caption block as the initial reading position and preserve its source time range.
 

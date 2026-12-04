@@ -71,6 +71,8 @@ export interface TranscriptLibraryProps {
   readonly onExport?: (documentId: string) => void;
   /** The latest export notice from this section. */
   readonly exportNotice?: Pick<ExportNotice, "severity" | "text"> | null;
+  readonly onCopy?: () => void;
+  readonly copyNotice?: string | null;
 }
 
 type FocusTarget =
@@ -264,6 +266,8 @@ export function TranscriptLibrary(props: TranscriptLibraryProps): ReactElement {
               navigation={sourceNavigation?.documentId === shown.document.id ? sourceNavigation : null}
               onExport={props.onExport === undefined ? null : () => props.onExport?.(shown.document.id)}
               exportNotice={props.exportNotice ?? null}
+              onCopy={props.onCopy ?? null}
+              copyNotice={props.copyNotice ?? null}
             />
           )}
         </div>
@@ -293,6 +297,8 @@ interface OpenedTranscriptViewProps {
   readonly navigation: LibraryNavigation | null;
   readonly onExport: (() => void) | null;
   readonly exportNotice: Pick<ExportNotice, "severity" | "text"> | null;
+  readonly onCopy: (() => void) | null;
+  readonly copyNotice: string | null;
 }
 
 function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
@@ -337,6 +343,8 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
           disabledReason={document.blocks.length === 0 ? "There are no final captions or gaps to export." : null}
           onExport={props.onExport}
           notice={props.exportNotice}
+          {...(props.onCopy === null ? {} : { onCopy: props.onCopy })}
+          copyNotice={props.copyNotice}
         />
       )}
       {navigation === null ? null : <StatusMessage>{navigation.status}</StatusMessage>}

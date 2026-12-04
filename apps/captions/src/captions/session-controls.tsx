@@ -87,7 +87,7 @@ export function SessionControls({
           captions below (it has no controls, so hiding it never moves focus). */}
       {stopDominant ? null : disclosure}
       <form onSubmit={handleStart} noValidate className="session-form">
-        <CheckboxField
+        {stopDominant ? null : <CheckboxField
           ref={consentRef}
           id={`${ids}-consent`}
           className="consent"
@@ -98,15 +98,16 @@ export function SessionControls({
             setConsented(event.currentTarget.checked);
             if (event.currentTarget.checked) setConsentError(false);
           }}
-        />
+        />}
         <div className="controls session-actions" role="group" aria-label="Capture controls">
           <button
             type="submit"
+            aria-label="Start captions"
             aria-disabled={!startAllowed}
             className={buttonClassName(stopDominant ? "secondary" : "primary", { size: stopDominant ? "md" : "lg", className: "session-start" })}
           >
             <PlayIcon />
-            Start captions
+            {stopDominant ? "Start" : "Start captions"}
           </button>
           <button
             type="button"

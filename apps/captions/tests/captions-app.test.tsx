@@ -149,12 +149,13 @@ describe("Captions side panel (C-1, C-6, C-11)", () => {
     expect(onStart).toHaveBeenCalledTimes(1);
   });
 
-  it("asks consent for sending audio to the caption service and shows a waking Start in text (Task 15.c)", async () => {
-    await renderApp({ snapshot: { ...stoppedSnapshot, state: { phase: "requesting", sessionId: "s", tabId: 1, waking: true } } });
-    // The e2e suite matches the "I understand that this tab's audio" prefix; only the end changed.
+  it("asks consent before capture and keeps the waking session compact (Task 15.c)", async () => {
+    const { rerenderWith } = await renderApp();
     expect(screen.getByRole("checkbox", { name: "I understand that this tab's audio will be sent to the caption service." })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /gateway/i })).toBeNull();
+    rerenderWith({ snapshot: { ...stoppedSnapshot, state: { phase: "requesting", sessionId: "s", tabId: 1, waking: true } } });
     const session = screen.getByRole("region", { name: "Session" });
+    expect(within(session).queryByRole("checkbox", { name: /audio will be sent/u })).toBeNull();
     expect(within(session).getByRole("status").textContent).toBe("Status: Starting the caption service. This can take up to a minute.");
     expect(screen.getByRole("button", { name: "Stop captions" }).getAttribute("aria-disabled")).toBe("false");
     await expectNoAxeViolations();

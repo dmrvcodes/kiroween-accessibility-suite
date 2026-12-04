@@ -12,8 +12,10 @@ export default defineConfig({
     //   it without host permissions and only after the user asked.
     // - scripting: injects entrypoints/extract.ts into that tab with scripting.executeScript.
     //   There is no persistent content script and no host permission.
+    // - clipboardRead: reads only after the user chooses Paste Captions transcript, so Reader can
+    //   import the copied bundle without a browser permission prompt. Chrome warns at install.
     // - no storage permission: documents, bookmarks and preferences use IndexedDB and the page's
     //   localStorage, which need none.
-    permissions: ["activeTab", "scripting"],
+    permissions: ["activeTab", "scripting", "clipboardRead"],
   },
 });

@@ -33,7 +33,7 @@ export function LiveCaption({ interim, finalizedCount, announce, listening = fal
   return (
     <div className="caption-surface caption-stage">
       <h3 className="caption-stage__label">Current caption</h3>
-      <div aria-live="off" className="interim-region">
+      <div aria-live="off" className="interim-region" role="region" aria-label="Current caption text" tabIndex={0}>
         {interim.length === 0 ? (
           <p className="empty caption-stage__empty">{listening ? CAPTION_STAGE_LISTENING_TEXT : CAPTION_STAGE_IDLE_TEXT}</p>
         ) : (

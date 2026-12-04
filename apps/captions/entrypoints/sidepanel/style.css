@@ -182,6 +182,22 @@ button {
 .session-actions > .a11y-button:not(.a11y-button--lg) {
   flex: 0 1 auto;
 }
+.session-card[data-active="true"] {
+  padding-block: var(--a11y-space-2);
+}
+.session-card[data-active="true"] .session-form,
+.session-card[data-active="true"] .session-actions {
+  margin-block: var(--a11y-space-1) 0;
+}
+.session-card[data-active="true"] .session-status {
+  margin-bottom: 0;
+  padding-block: var(--a11y-space-1);
+}
+.session-card[data-active="true"] .session-actions > .a11y-button--lg {
+  min-height: var(--a11y-target-size);
+  padding-block: var(--a11y-space-1);
+  font-size: var(--a11y-font-size-md);
+}
 
 /* ------------------------------------------------------------------ live captions */
 .live-card .a11y-section-header {
@@ -240,9 +256,18 @@ button {
 }
 /* The visual centre of the panel: room for two lines of large caption text. */
 .caption-stage {
-  min-height: 8rem;
-  padding: var(--a11y-space-4);
+  padding: var(--a11y-space-3);
   border-width: var(--a11y-border-width);
+}
+.interim-region {
+  block-size: 8rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.interim-region:focus-visible {
+  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
+  outline-offset: calc(var(--a11y-focus-offset) * -1);
 }
 .caption-stage__empty {
   margin: 0;
