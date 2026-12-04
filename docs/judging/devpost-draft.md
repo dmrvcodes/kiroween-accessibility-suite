@@ -69,9 +69,9 @@ TypeScript, React, WXT, Chrome extension APIs (tabCapture, offscreen, sidePanel,
 
 **Privacy.** Audio goes through our gateway to Deepgram only after consent and Start. The gateway stores no raw audio or transcripts; transcripts stay in your browser.
 
-**Limits.** All judges share one stream at a time (15 minutes each) and 10 hours of audio, reset when the server restarts. If Start says someone else is captioning, try again later. The free server sleeps after 15 minutes idle; opening the panel starts waking it (13–18 s in our tests), and Start waits up to 90 s.
+**Limits.** All judges share up to two streams at a time (15 minutes each) and 10 hours of audio, reset when the server restarts. If both streams are occupied, try again later. The free server sleeps after 15 minutes idle; opening the panel starts waking it (13–18 s in our tests), and Start waits up to 90 s.
 
-<!-- 116: apps/captions/wxt.config.ts. 1 stream, 15 min (900 s), 10 h (36,000 s), reset on restart: render.yaml and docs/verification/2026-12-04-hosted-public-demo-browser.md, "Gateway probes". Message wording: apps/captions/src/captions/session-view.ts. 15 min sleep: docs/deployment/render.md. 13–18 s: docs/verification/2026-12-02-hosted-staging-smoke.md (fake provider); 17.9 s: docs/verification/2026-12-04-hosted-deepgram-browser.md. 90 s: apps/captions/tests/gateway-wake.test.ts -->
+<!-- 116: apps/captions/wxt.config.ts. 2 streams: render.yaml and docs/verification/2026-12-04-hosted-parallel-streams.md. 15 min (900 s), 10 h (36,000 s), reset on restart: render.yaml, apps/speech-gateway/README.md. Message wording: apps/captions/src/captions/session-view.ts. 15 min sleep: docs/deployment/render.md. 13–18 s: docs/verification/2026-12-02-hosted-staging-smoke.md (fake provider); 17.9 s: docs/verification/2026-12-04-hosted-deepgram-browser.md. 90 s: apps/captions/tests/gateway-wake.test.ts -->
 
 **Demo:** <https://kiroween-accessibility-demo.onrender.com/> (narrated by the project owner, CC0)
 

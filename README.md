@@ -54,7 +54,7 @@ On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions
 
 ## Known limitations
 
-- All judges share one public demo allowance on the hosted service: one caption stream at a time and 36,000 s (10 hours) of audio in total. The caption service counts this in memory, so the count starts again whenever the free instance restarts. If another judge is captioning, the judge build asks you to try again later; a stream lasts at most 15 minutes. When the audio allowance is used up, the panel says so. Neither limit message has been seen in a browser yet.
+- All judges share one public demo allowance on the hosted service: up to two caption streams at a time and 36,000 s (10 hours) of audio in total. The caption service counts this in memory, so the count starts again whenever the free instance restarts. If both slots are occupied, the judge build asks you to try again later; a stream lasts at most 15 minutes. When the audio allowance is used up, the panel says so. The capacity limit was verified over hosted WebSockets, but neither limit message has been seen in the browser panel yet.
 - Each caption stream is limited to 15 minutes. Start again to continue.
 - The free instance sleeps after 15 minutes without traffic and needs time to wake (see [First run](#first-run-the-caption-service-may-be-asleep)).
 - Desktop Chrome only. Edge is intended but has not been tried (see below). Mobile browsers, Safari and Firefox are out of scope. English speech and English interface only.
@@ -62,7 +62,7 @@ On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions
 - Video-time links work only for the video on the demo page.
 - Reader limitations (lists, tables, iframes, speech pause) are listed in [apps/reader/README.md](apps/reader/README.md).
 
-<!-- Shared allowance: render.yaml SPEECH_GATEWAY_PUBLIC_DEMO=true (one "public-demo" grant for every judge-build user, apps/speech-gateway/src/auth/create-access.ts), SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS=1, SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS=1, SPEECH_GATEWAY_GRANT_AUDIO_SECONDS=36000; in memory and reset on restart: docs/verification/2026-12-04-hosted-public-demo-browser.md, "Gateway probes", and apps/speech-gateway/README.md "Restart semantics". Shared concurrency and quota tested in apps/speech-gateway/tests/access.test.ts "public demo grant". Message wording: apps/captions/src/captions/session-view.ts (concurrency_limit, quota_exhausted) and apps/captions/src/captions/captions-app.tsx (public demo quota_exhausted); two parallel streams are not verified in a browser. 15 minutes per stream: render.yaml SPEECH_GATEWAY_MAX_SESSION_SECONDS=900, checked by apps/speech-gateway/tests/units.test.ts "render.yaml judging profile". 15 minutes sleep: docs/deployment/render.md. 15.0 %: docs/verification/2026-12-04-hosted-public-demo-browser.md. 9.3 %, one speaker, one room, refraction/reflection: docs/verification/2026-12-04-deepgram-human-voice.md (also in the hosted record's Result). -->
+<!-- Shared allowance: render.yaml SPEECH_GATEWAY_PUBLIC_DEMO=true (one "public-demo" grant for every judge-build user, apps/speech-gateway/src/auth/create-access.ts), SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS=2, SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS=2, SPEECH_GATEWAY_GRANT_AUDIO_SECONDS=36000; hosted admission: docs/verification/2026-12-04-hosted-parallel-streams.md. In-memory reset: apps/speech-gateway/README.md "Restart semantics". Message wording: apps/captions/src/captions/session-view.ts and captions-app.tsx. 15 minutes per stream: render.yaml SPEECH_GATEWAY_MAX_SESSION_SECONDS=900, checked by apps/speech-gateway/tests/units.test.ts. 15 minutes sleep: docs/deployment/render.md. Accuracy: docs/verification/2026-12-04-hosted-public-demo-browser.md and 2026-12-04-deepgram-human-voice.md. -->
 
 ## Not yet verified
 
@@ -71,7 +71,7 @@ On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions
 - Listening to the captured tab audio and Reader's speech output. A scripted hosted run loaded both extensions from the Release ZIP contents and verified export, import, resume focus and a speech-controller state change ([record](docs/verification/2026-12-04-release-zip-hosted-smoke.md)).
 - A Start on a sleeping caption service with the no-code flow, and the "Starting the caption service…" text in a real panel.
 - Video-time links with Deepgram captions on the hosted service. Links were checked with sample captions on 2026-12-02; export with Deepgram captions passed in the [Release ZIP hosted smoke](docs/verification/2026-12-04-release-zip-hosted-smoke.md).
-- Two judges captioning at the same time (the hosted service allows one stream).
+- Two simultaneous browser audio sessions. The hosted gateway admitted two protocol sessions, refused a third and reused a freed slot; simultaneous transcription quality and latency have not been measured.
 - Chrome's own zoom setting (200 % and 400 % were checked only by viewport emulation), and listening to the captured tab audio and Reader's speech output.
 - Testing with learners who have low vision or hearing loss. None has taken place yet.
 
