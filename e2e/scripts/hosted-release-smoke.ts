@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchSuite, type Suite } from "../src/browser.ts";
+import { checkReflow, runAxe, type AxeSummary } from "../src/evidence.ts";
 import { ROOT } from "../src/services.ts";
 
 const DEMO = "https://kiroween-accessibility-demo.onrender.com/";
@@ -18,6 +19,15 @@ const extracted = mkdtempSync(join(tmpdir(), "kiroween-release-smoke-"));
 const captionsBuild = join(extracted, "captions");
 const readerBuild = join(extracted, "reader");
 let suite: Suite | undefined;
+const accessibility: AxeSummary[] = [];
+
+async function scan(page: Parameters<typeof runAxe>[0], view: string): Promise<void> {
+  const result = await runAxe(page, view);
+  accessibility.push(result);
+  assert.deepEqual(result.violations, [], `${view} has axe violations`);
+  const reflow = await checkReflow(page, view);
+  assert.ok(reflow.every((item) => !item.horizontalOverflow), `${view} overflows at 200% or 400%`);
+}
 
 try {
   mkdirSync(captionsBuild);
@@ -39,6 +49,7 @@ try {
   const panel = await suite.sidePanel();
   await panel.getByRole("heading", { name: "Captions", level: 1 }).waitFor();
   assert.equal(await panel.getByRole("textbox", { name: "Access code" }).count(), 0, "Judge build still asks for a code");
+  await scan(panel, "judge-captions-stopped");
   await panel.getByRole("checkbox", { name: /I understand that this tab's audio/u }).check();
   const startedAt = Date.now();
   await panel.getByRole("button", { name: "Start captions" }).click();
@@ -47,10 +58,12 @@ try {
   const finals = panel.getByRole("log", { name: "Final captions" }).locator("li");
   await finals.nth(1).waitFor({ timeout: 100_000 });
   const finalCount = await finals.count();
+  await scan(panel, "judge-captions-active");
 
   await panel.getByRole("button", { name: "Recover missed moment" }).click();
   const recoveryHeading = panel.getByRole("heading", { name: /Missed moment:/u });
   await recoveryHeading.waitFor();
+  await scan(panel, "judge-captions-recovery");
   const firstMoment = panel.locator(".recovery").getByRole("radio").first();
   await firstMoment.check();
   const downloadEvent = panel.waitForEvent("download", { timeout: 15_000 });
@@ -74,6 +87,7 @@ try {
   });
   const resume = reader.getByRole("region", { name: "Resume point" }).getByRole("button", { name: /^Continue from/u });
   await resume.waitFor();
+  await scan(reader, "judge-reader-imported");
   await resume.click();
   const focused = await reader.evaluate(() => document.activeElement?.getAttribute("data-block-id"));
   assert.equal(focused, bundle.resumeTarget.blockId, "Reader did not focus the selected caption");
@@ -97,6 +111,9 @@ try {
     resumeFocused: true,
     readerSpeechStateChanged: true,
     stopClosedOffscreen: true,
+    axeViews: accessibility.length,
+    axeViolations: accessibility.reduce((count, result) => count + result.violations.length, 0),
+    reflow: "200% and 400% passed in four extension views",
   }, null, 2) + "\n");
 } finally {
   try {

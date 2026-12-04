@@ -40,7 +40,7 @@ Deployment, Render configuration and browser verification were driven from Claud
 
 - On the hosted service, from a new Chrome profile with an already-awake gateway: Start to "Active" in 1.22 s, then 37 final captions of the owner's narration at 15.0 % word error rate (21 errors / 140 words). Final text appeared 0.55 s after speech at the median of 25 matched captions; p95 was 0.86 s.
 - A 20-minute run with sample captions: 599 final captions, 0 duplicates, 0 gaps.
-- axe-core: 0 violations on 10 Captions and Reader views in a real browser.
+- axe-core: 0 violations on 10 Captions and Reader views in the deterministic browser test; a separate release-ZIP hosted run found 0 violations in four judge-build views and no horizontal overflow at 200% or 400% in those views.
 - 702 automated tests, including fast-check properties, passed on 2026-12-03.
 
 <!-- 1.22 s, 37, 15.0 %, 0.55 s (p50 of the 25 finals matched to speech times): docs/verification/2026-12-04-hosted-public-demo-browser.md. 20 min, 599, 0, 0, 10: docs/verification/2026-11-24-task14.md. 702: .kiro/specs/captions/tasks.md, 2026-12-03 note -->

@@ -23,3 +23,7 @@
 | Stop | Captions showed Stopped and the offscreen document was gone. |
 
 The 24.706 s Start timing includes service readiness and must not be substituted for the prior 1.22 s warm Start from [the hosted public-demo run](2026-12-04-hosted-public-demo-browser.md). This run does not establish a cold-wake distribution. A screenshot/video review and a human screen-reader pass remain outstanding.
+
+## Repeat on the same release assets: accessibility pass
+
+The script was extended to run axe-core and viewport-emulated reflow checks after loading the same two released ZIPs (the SHA-256 values above did not change). The repeat passed the same handoff with a warm Start → Active of **1.333 s**. Axe found **0 violations** across four judge-build states: Captions stopped, active, recovery, and Reader imported. Each state passed 200% and 400% reflow checks with no horizontal overflow (8 checks). This is an automated layout check; it does not establish VoiceOver behavior or audible output.
