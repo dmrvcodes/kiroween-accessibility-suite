@@ -1,0 +1,318 @@
+/*
+ * Demo lesson page (`/`). A calm light lesson page with a light Kiroween touch: a deep-indigo
+ * header band and pumpkin accents. Self-contained (the demo has no package dependencies).
+ *
+ * - Relative units only; one column that reflows to 320 CSS px (400% zoom of 1280 px) without
+ *   horizontal scrolling. The video scales with its card.
+ * - Text pairs (≥ 4.5:1) and focus/boundary colours (≥ 3:1), measured with the WCAG formula:
+ *   text #1b1f27 on #ffffff 16.5, on #f7f5fb 15.3; muted #4b5263 on #ffffff 7.8, on #f7f5fb 7.2;
+ *   link #a53f00 on #ffffff 6.3, on #f7f5fb 5.9, on #fff0e3 5.7; tag #8a3400 on #fff0e3 7.3;
+ *   header text #f4f1fb on #16122b 16.3, header link #ffb070 on #16122b 10.1;
+ *   focus #b34700 on #ffffff 5.5, on #f7f5fb 5.1; header focus #ffb070 10.1;
+ *   card boundary #8f86a8 on #ffffff 3.4. Pumpkin #ff8b3d is decorative only (2.3:1 on white).
+ * - Links are underlined, so they never depend on colour alone. No animation.
+ */
+:root {
+  color-scheme: light;
+  --demo-fg: #1b1f27;
+  --demo-muted: #4b5263;
+  --demo-bg: #f7f5fb;
+  --demo-surface: #ffffff;
+  --demo-night: #16122b;
+  --demo-night-fg: #f4f1fb;
+  --demo-night-link: #ffb070;
+  --demo-link: #a53f00;
+  --demo-link-hover: #7a2e00;
+  --demo-pumpkin: #ff8b3d;
+  --demo-pumpkin-soft: #fff0e3;
+  --demo-tag: #8a3400;
+  --demo-focus: #b34700;
+  --demo-boundary: #8f86a8;
+  --demo-hairline: #e3deec;
+  --demo-radius: 0.75rem;
+  --demo-measure: 46rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--demo-bg);
+}
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--demo-fg);
+  background: var(--demo-bg);
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+}
+p,
+ol,
+ul {
+  margin: 0 0 1rem;
+}
+a {
+  color: var(--demo-link);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+}
+a:hover {
+  color: var(--demo-link-hover);
+  text-decoration-thickness: 0.14em;
+}
+:focus-visible {
+  outline: 0.1875rem solid var(--demo-focus);
+  outline-offset: 0.125rem;
+  border-radius: 0.125rem;
+}
+
+/* ------------------------------------------------------------------ header band */
+.site-header {
+  color: var(--demo-night-fg);
+  background: var(--demo-night);
+  border-bottom: 0.25rem solid var(--demo-pumpkin);
+}
+.site-header__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  max-width: var(--demo-measure);
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.brand__mark {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.site-header ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.site-header a {
+  color: var(--demo-night-link);
+}
+.site-header a[aria-current="page"] {
+  color: var(--demo-night-fg);
+  font-weight: 650;
+  text-decoration-color: var(--demo-pumpkin);
+  text-decoration-thickness: 0.16em;
+}
+.site-header :focus-visible {
+  outline-color: var(--demo-night-link);
+}
+
+/* ------------------------------------------------------------------ lesson */
+main {
+  display: block;
+  max-width: var(--demo-measure);
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+.hero {
+  margin-bottom: 1.5rem;
+}
+.eyebrow,
+.tag {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.eyebrow {
+  color: var(--demo-muted);
+}
+.hero h1 {
+  margin: 0 0 0.75rem;
+  font-size: 2.25rem;
+  letter-spacing: -0.01em;
+}
+.lede {
+  max-width: 40rem;
+  font-size: 1.1875rem;
+  color: var(--demo-muted);
+}
+/* The two scenarios as large link rows: name first, then what it does. */
+.scenario-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.scenario-list a {
+  display: block;
+  height: 100%;
+  padding: 0.75rem 1rem;
+  color: var(--demo-fg);
+  text-decoration: none;
+  background: var(--demo-surface);
+  border: 0.0625rem solid var(--demo-boundary);
+  border-inline-start: 0.3125rem solid var(--demo-pumpkin);
+  border-radius: var(--demo-radius);
+}
+.scenario-list a:hover {
+  background: var(--demo-pumpkin-soft);
+  text-decoration: underline;
+}
+.scenario-list__app {
+  display: block;
+  font-weight: 700;
+  color: var(--demo-link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* ------------------------------------------------------------------ cards */
+.card {
+  margin: 0 0 1.5rem;
+  padding: 1.5rem;
+  background: var(--demo-surface);
+  border: 0.0625rem solid var(--demo-hairline);
+  border-radius: var(--demo-radius);
+  box-shadow:
+    0 0.0625rem 0.125rem rgb(22 18 43 / 0.06),
+    0 0.25rem 0.75rem rgb(22 18 43 / 0.06);
+}
+.card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.625rem;
+}
+.card h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.1875rem;
+}
+.card > :last-child {
+  margin-bottom: 0;
+}
+.tag {
+  display: inline-block;
+  padding: 0.125rem 0.625rem;
+  color: var(--demo-tag);
+  background: var(--demo-pumpkin-soft);
+  border: 0.0625rem solid var(--demo-tag);
+  border-radius: 999rem;
+  letter-spacing: 0.04em;
+}
+
+/* The video sits on a dark "screen" so its letterboxing looks intentional. */
+.video-frame {
+  margin: 1rem 0 1.25rem;
+  overflow: hidden;
+  background: var(--demo-night);
+  border-radius: var(--demo-radius);
+}
+.video-frame video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--demo-night);
+}
+.video-frame figcaption {
+  padding: 0.625rem 1rem;
+  color: var(--demo-fg);
+  background: var(--demo-pumpkin-soft);
+  border-top: 0.25rem solid var(--demo-pumpkin);
+}
+
+.steps {
+  padding-inline-start: 1.5rem;
+}
+.steps li + li {
+  margin-top: 0.375rem;
+}
+.steps li::marker {
+  font-weight: 700;
+  color: var(--demo-tag);
+}
+
+/* A whole-card link to the Reader article. */
+.link-card {
+  display: block;
+  margin: 1.25rem 0 1rem;
+  padding: 1rem 1.25rem;
+  color: var(--demo-fg);
+  text-decoration: none;
+  background: #fffaf5;
+  border: 0.0625rem solid var(--demo-boundary);
+  border-inline-start: 0.3125rem solid var(--demo-pumpkin);
+  border-radius: var(--demo-radius);
+}
+.link-card:hover {
+  background: var(--demo-pumpkin-soft);
+}
+.link-card__title {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.link-card__text {
+  display: block;
+  margin: 0.25rem 0 0.5rem;
+  color: var(--demo-muted);
+}
+.link-card__action {
+  display: inline-block;
+  font-weight: 700;
+  color: var(--demo-link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.link-card:hover .link-card__action {
+  color: var(--demo-link-hover);
+}
+.note {
+  color: var(--demo-muted);
+}
+
+.site-footer {
+  color: var(--demo-night-fg);
+  background: var(--demo-night);
+}
+.site-footer p {
+  max-width: var(--demo-measure);
+  margin: 0 auto;
+  padding: 1rem;
+  font-size: 0.9375rem;
+}
+
+/* Narrow viewports and 400% zoom: tighter padding, smaller display type. */
+@media (max-width: 30rem) {
+  main {
+    padding: 1.25rem 0.75rem 2rem;
+  }
+  .hero h1 {
+    font-size: 1.75rem;
+  }
+  .card {
+    padding: 1rem;
+  }
+  .card h2 {
+    font-size: 1.375rem;
+  }
+}

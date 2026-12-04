@@ -39,6 +39,18 @@ describe("demo lesson page", () => {
     }
   });
 
+  it("names the page, both scenarios and the Reader article link, with one observed video (Task 15.d)", async () => {
+    const video = await renderLessonPage("");
+    expect(document.querySelectorAll("main")).toHaveLength(1);
+    expect(document.querySelector("h1")?.textContent).toBe("Accessibility Suite Demo Lesson");
+    expect([...document.querySelectorAll("main h2")].map((heading) => heading.textContent)).toEqual(["Captions scenario", "Reader scenario"]);
+    expect(document.querySelectorAll("[data-captions-demo-media]")).toHaveLength(1);
+    expect(video.getAttribute("aria-labelledby")).toBe("video-title");
+    expect(document.querySelector("nav[aria-label='Demo pages'] a[aria-current='page']")?.getAttribute("href")).toBe("/");
+    const articleLinks = [...document.querySelectorAll<HTMLAnchorElement>("main a[href='/article.html']")];
+    expect(articleLinks.some((link) => link.textContent?.includes("Open the article"))).toBe(true);
+  });
+
   it("says a speech provider can caption the default audio, and that the tone copy is not speech", async () => {
     await renderLessonPage("");
     expect(document.querySelector("#video-note")?.textContent).toMatch(/spoken lesson/);
