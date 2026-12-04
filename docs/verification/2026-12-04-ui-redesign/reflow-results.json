@@ -1,0 +1,114 @@
+[
+  {
+    "view": "demo-lesson",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 640,
+    "scrollWidth": 640,
+    "clientWidth": 640,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/demo-lesson-200pct.png"
+  },
+  {
+    "view": "demo-lesson",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "cssViewportWidth": 320,
+    "scrollWidth": 320,
+    "clientWidth": 320,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/demo-lesson-400pct.png"
+  },
+  {
+    "view": "recovery-light",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 360,
+      "height": 720
+    },
+    "cssViewportWidth": 180,
+    "scrollWidth": 180,
+    "clientWidth": 180,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/recovery-light-200pct.png"
+  },
+  {
+    "view": "recovery-light",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 360,
+      "height": 720
+    },
+    "cssViewportWidth": 90,
+    "scrollWidth": 90,
+    "clientWidth": 90,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/recovery-light-400pct.png"
+  },
+  {
+    "view": "active-light",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 360,
+      "height": 622
+    },
+    "cssViewportWidth": 180,
+    "scrollWidth": 180,
+    "clientWidth": 180,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/active-light-200pct.png"
+  },
+  {
+    "view": "active-light",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 360,
+      "height": 622
+    },
+    "cssViewportWidth": 90,
+    "scrollWidth": 90,
+    "clientWidth": 90,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/active-light-400pct.png"
+  },
+  {
+    "view": "stopped-after-session-light",
+    "zoom": 2,
+    "baseViewport": {
+      "width": 360,
+      "height": 622
+    },
+    "cssViewportWidth": 180,
+    "scrollWidth": 180,
+    "clientWidth": 180,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/stopped-after-session-light-200pct.png"
+  },
+  {
+    "view": "stopped-after-session-light",
+    "zoom": 4,
+    "baseViewport": {
+      "width": 360,
+      "height": 622
+    },
+    "cssViewportWidth": 90,
+    "scrollWidth": 90,
+    "clientWidth": 90,
+    "horizontalOverflow": false,
+    "overflowingElements": [],
+    "screenshot": "screenshots/stopped-after-session-light-400pct.png"
+  }
+]

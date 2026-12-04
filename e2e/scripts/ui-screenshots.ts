@@ -47,6 +47,14 @@ try {
     video.loop = true;
     return video.play();
   });
+  // The demo lesson page judges see first: 100 % (viewport and full page), axe, 200 %/400 % reflow.
+  await demo.waitForTimeout(500);
+  await demo.screenshot({ path: join(EVIDENCE_DIR, "screenshots", "demo-lesson.png") });
+  shots.push("screenshots/demo-lesson.png");
+  await demo.screenshot({ path: join(EVIDENCE_DIR, "screenshots", "demo-lesson-page.png"), fullPage: true });
+  shots.push("screenshots/demo-lesson-page.png");
+  axe.push(await runAxe(demo, "demo-lesson"));
+  reflow.push(...(await checkReflow(demo, "demo-lesson")));
   await suite.triggerAction(suite.captionsId, demo);
   const panel = await suite.sidePanel();
   await panel.getByRole("heading", { level: 1, name: "Captions" }).waitFor();
@@ -115,6 +123,8 @@ try {
   await panel.getByRole("button", { name: "Stop captions" }).click();
   await panel.getByRole("region", { name: "Session" }).getByText(/Stopped\./u).waitFor({ timeout: 10_000 });
   await panel.evaluate(() => window.scrollTo(0, 0));
+  // Let the ≤ 150 ms button colour transitions finish; axe otherwise samples a mid-transition colour.
+  await panel.waitForTimeout(500);
   axe.push(await runAxe(panel, "stopped-after-session-light"));
   reflow.push(...(await checkReflow(panel, "stopped-after-session-light")));
 } finally {

@@ -1,0 +1,81 @@
+[
+  {
+    "view": "demo-lesson",
+    "url": "http://127.0.0.1:5173/",
+    "violations": [],
+    "passes": 32,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 1
+      },
+      {
+        "id": "video-caption",
+        "nodes": 1
+      }
+    ]
+  },
+  {
+    "view": "stopped-light",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  },
+  {
+    "view": "stopped-dark",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  },
+  {
+    "view": "stopped-high-contrast",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  },
+  {
+    "view": "active-light",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  },
+  {
+    "view": "active-dark",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  },
+  {
+    "view": "saved-transcript-light",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 40,
+    "incomplete": []
+  },
+  {
+    "view": "recovery-dark",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  },
+  {
+    "view": "recovery-light",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  },
+  {
+    "view": "stopped-after-session-light",
+    "url": "chrome-extension://lbegamlcegocegeegklcaebcoobeppjc/sidepanel.html",
+    "violations": [],
+    "passes": 38,
+    "incomplete": []
+  }
+]
