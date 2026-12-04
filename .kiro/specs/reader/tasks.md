@@ -62,7 +62,7 @@
   - Complete keyboard-only, VoiceOver and NVDA checklists and record results.
   - _Requirements: R-1, R-2, R-3, R-4, R-5, R-6, R-7, R-8, R-9, R-10_
 
-- [~] 10. Package the Reader judging build
+- [-] 10. Package the Reader judging build
   - Produce an installable Chrome/Edge build from a clean checkout.
   - Add installation, permissions, privacy and known-limitations documentation.
   - Verify the build in a clean browser profile.
