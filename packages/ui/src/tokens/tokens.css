@@ -4,6 +4,10 @@
  *
  * - Relative units only, so text reflows at 200–400% browser zoom.
  * - Themes follow the core `Theme` values through `data-theme` (default: light).
+ *   light: calm neutral surfaces with one indigo accent.
+ *   dark ("Kiroween night"): deep indigo surfaces with a pumpkin-orange accent. Orange is used
+ *     for fills, borders, badges and focus on dark surfaces only, with dark text on orange fills.
+ *   high-contrast: black surfaces, white text and boundaries, yellow accent and focus.
  * - `--a11y-font-scale` and `--a11y-line-height` come from core preferences through
  *   `preferencesToStyle`; the derived size tokens are declared on every `[data-theme]`
  *   element so a scale set on a nested container takes effect there.
@@ -11,6 +15,7 @@
  *
  * Every colour pair used for text, controls and focus is checked by
  * `src/tokens/contrast.test.ts`, which parses this file. Ratios are listed in that test.
+ * `hairline` is decorative (card edges next to an already distinct surface) and has no minimum.
  */
 :root {
   --a11y-font-scale: 1;
@@ -18,12 +23,18 @@
 }
 :root,
 [data-theme] {
-  --a11y-font-family: system-ui, sans-serif;
+  --a11y-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Type scale (about 1.125 steps). */
+  --a11y-font-size-xs: calc(0.8125rem * var(--a11y-font-scale));
   --a11y-font-size-sm: calc(0.875rem * var(--a11y-font-scale));
   --a11y-font-size-md: calc(1rem * var(--a11y-font-scale));
   --a11y-font-size-lg: calc(1.125rem * var(--a11y-font-scale));
   --a11y-font-size-xl: calc(1.25rem * var(--a11y-font-scale));
   --a11y-font-size-2xl: calc(1.5rem * var(--a11y-font-scale));
+  --a11y-font-size-3xl: calc(1.875rem * var(--a11y-font-scale));
+  --a11y-font-weight-medium: 500;
+  --a11y-font-weight-strong: 650;
+  --a11y-line-height-tight: 1.25;
 
   --a11y-space-1: 0.25rem;
   --a11y-space-2: 0.5rem;
@@ -31,10 +42,16 @@
   --a11y-space-4: 1rem;
   --a11y-space-5: 1.25rem;
   --a11y-space-6: 1.5rem;
+  --a11y-space-8: 2rem;
 
   --a11y-radius: 0.375rem;
+  --a11y-radius-sm: 0.25rem;
+  --a11y-radius-lg: 0.75rem;
+  --a11y-radius-pill: 999rem;
   --a11y-border-width: 0.125rem;
+  --a11y-hairline-width: 0.0625rem;
   --a11y-target-size: 2.75rem;
+  --a11y-target-size-sm: 2.25rem;
   --a11y-focus-width: 0.1875rem;
   --a11y-focus-offset: 0.125rem;
   --a11y-motion-duration: 150ms;
@@ -44,47 +61,91 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --a11y-color-fg: #1a1a1a;
-  --a11y-color-bg: #ffffff;
-  --a11y-color-muted: #4d4d4d;
-  --a11y-color-border: #4d4d4d;
-  --a11y-color-accent: #0b57d0;
+  --a11y-color-fg: #1b1f27;
+  --a11y-color-bg: #f4f5f8;
+  --a11y-color-surface: #ffffff;
+  --a11y-color-surface-raised: #ffffff;
+  --a11y-color-muted: #4b5263;
+  --a11y-color-border: #646b7a;
+  --a11y-color-hairline: #dadee6;
+  --a11y-color-accent: #3b4cc0;
+  --a11y-color-accent-hover: #2f3d9e;
   --a11y-color-on-accent: #ffffff;
-  --a11y-color-status-bg: #eef3fc;
-  --a11y-color-error-fg: #8c1d18;
+  --a11y-color-accent-soft: #e9ecfb;
+  --a11y-color-status-bg: #eef1fb;
+  --a11y-color-success-fg: #14663f;
+  --a11y-color-success-bg: #e2f3e9;
+  --a11y-color-warning-fg: #8a4600;
+  --a11y-color-warning-bg: #fdf0dc;
+  --a11y-color-error-fg: #a3241c;
   --a11y-color-error-bg: #fdecea;
-  --a11y-color-disabled-bg: #f1f1f1;
-  --a11y-color-focus: #0b57d0;
+  --a11y-color-danger: #b42318;
+  --a11y-color-danger-hover: #931b12;
+  --a11y-color-on-danger: #ffffff;
+  --a11y-color-disabled-bg: #eceef2;
+  --a11y-color-focus: #3b4cc0;
+  --a11y-shadow-sm: 0 0.0625rem 0.125rem rgb(27 31 39 / 0.06), 0 0.0625rem 0.1875rem rgb(27 31 39 / 0.08);
+  --a11y-shadow-md: 0 0.25rem 0.75rem rgb(27 31 39 / 0.08), 0 0.0625rem 0.1875rem rgb(27 31 39 / 0.08);
 }
 
+/* "Kiroween night". */
 [data-theme="dark"] {
   color-scheme: dark;
-  --a11y-color-fg: #f1f1f1;
-  --a11y-color-bg: #121212;
-  --a11y-color-muted: #bdbdbd;
-  --a11y-color-border: #bdbdbd;
-  --a11y-color-accent: #8ab4f8;
-  --a11y-color-on-accent: #0b1d3a;
-  --a11y-color-status-bg: #1b2a41;
+  --a11y-color-fg: #f4f1fb;
+  --a11y-color-bg: #0f0d1c;
+  --a11y-color-surface: #18152b;
+  --a11y-color-surface-raised: #221e3a;
+  --a11y-color-muted: #c4bed8;
+  --a11y-color-border: #9a92b8;
+  --a11y-color-hairline: #3a345a;
+  --a11y-color-accent: #ff8b3d;
+  --a11y-color-accent-hover: #ffa766;
+  --a11y-color-on-accent: #1c0f05;
+  --a11y-color-accent-soft: #3a2417;
+  --a11y-color-status-bg: #24203f;
+  --a11y-color-success-fg: #86e3ae;
+  --a11y-color-success-bg: #10291e;
+  --a11y-color-warning-fg: #ffd27a;
+  --a11y-color-warning-bg: #33250c;
   --a11y-color-error-fg: #ffb4ab;
-  --a11y-color-error-bg: #3b1210;
-  --a11y-color-disabled-bg: #2a2a2a;
-  --a11y-color-focus: #8ab4f8;
+  --a11y-color-error-bg: #3d1418;
+  --a11y-color-danger: #ff8a80;
+  --a11y-color-danger-hover: #ffaaa2;
+  --a11y-color-on-danger: #2a0806;
+  --a11y-color-disabled-bg: #26223d;
+  --a11y-color-focus: #ffb070;
+  --a11y-shadow-sm: 0 0.0625rem 0.125rem rgb(0 0 0 / 0.4);
+  --a11y-shadow-md: 0 0.25rem 0.875rem rgb(0 0 0 / 0.45), 0 0 0 0.0625rem rgb(255 139 61 / 0.08);
 }
 
 [data-theme="high-contrast"] {
   color-scheme: dark;
   --a11y-color-fg: #ffffff;
   --a11y-color-bg: #000000;
+  --a11y-color-surface: #000000;
+  --a11y-color-surface-raised: #000000;
   --a11y-color-muted: #e6e6e6;
   --a11y-color-border: #ffffff;
+  --a11y-color-hairline: #ffffff;
   --a11y-color-accent: #ffff00;
+  --a11y-color-accent-hover: #ffffff;
   --a11y-color-on-accent: #000000;
+  --a11y-color-accent-soft: #000000;
   --a11y-color-status-bg: #000000;
+  --a11y-color-success-fg: #7dff9b;
+  --a11y-color-success-bg: #000000;
+  --a11y-color-warning-fg: #ffff00;
+  --a11y-color-warning-bg: #000000;
   --a11y-color-error-fg: #ffffff;
   --a11y-color-error-bg: #5c0000;
+  --a11y-color-danger: #ff8080;
+  --a11y-color-danger-hover: #ffffff;
+  --a11y-color-on-danger: #000000;
   --a11y-color-disabled-bg: #000000;
   --a11y-color-focus: #ffff00;
+  /* No shadows: every surface edge is a visible white hairline instead. */
+  --a11y-shadow-sm: none;
+  --a11y-shadow-md: none;
 }
 
 /* A visible focus ring at least as strong as the browser default (≥ 3:1 on every theme surface). */

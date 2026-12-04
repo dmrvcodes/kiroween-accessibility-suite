@@ -1,6 +1,10 @@
+/// <reference types="node" />
 import { cleanup, render, screen } from "@testing-library/react";
 import axe from "axe-core";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { buttonClassName } from "./button";
 import { CheckboxField, NumberField, SelectField, TextField } from "./fields";
 import { ErrorMessage, StatusMessage } from "./messages";
 
@@ -56,7 +60,7 @@ describe("ErrorMessage", () => {
 
 describe("CheckboxField", () => {
   it("names the checkbox by its label and links the error only while invalid", () => {
-    const label = "I understand that this tab's audio will be sent to the caption gateway.";
+    const label = "I understand that this tab's audio will be sent to the caption service.";
     const { rerender } = render(<CheckboxField label={label} checked={false} onChange={() => undefined} />);
     const checkbox = screen.getByRole("checkbox", { name: label });
     expect(checkbox.hasAttribute("aria-invalid")).toBe(false);
@@ -116,6 +120,26 @@ describe("TextField", () => {
     const describedText = (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent);
     expect(describedText).toEqual(["From your invitation.", "The access code is not valid."]);
     expect(input.getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("buttonClassName", () => {
+  it("builds the base, variant, size and block classes that primitives.css styles", () => {
+    expect(buttonClassName()).toBe("a11y-button a11y-button--secondary");
+    expect(buttonClassName("primary", { size: "lg", block: true })).toBe("a11y-button a11y-button--primary a11y-button--lg a11y-button--block");
+    expect(buttonClassName("danger", { size: "sm", className: "stop" })).toBe("a11y-button a11y-button--danger a11y-button--sm stop");
+  });
+
+  it("styles every class it can produce", () => {
+    const css = readFileSync(join(import.meta.dirname, "primitives.css"), "utf8").replace(/\/\*[\s\S]*?\*\//gu, "");
+    for (const name of ["primary", "secondary", "quiet", "danger", "sm", "lg", "block"]) {
+      expect(css).toContain(`.a11y-button--${name} {`);
+    }
+    // Unavailable buttons keep a solid border; a dashed one looked broken.
+    const disabled = /\.a11y-button\[aria-disabled="true"\]\s*\{([^}]*)\}/u.exec(css)?.[1] ?? "";
+    expect(disabled).toMatch(/border-style:\s*solid/u);
+    expect(disabled).toMatch(/cursor:\s*not-allowed/u);
+    expect(css).not.toMatch(/dashed/u);
   });
 });
 

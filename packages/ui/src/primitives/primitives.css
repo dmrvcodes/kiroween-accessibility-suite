@@ -1,8 +1,26 @@
-/* Styles for @accessibility/ui primitives. Requires tokens.css. Relative units only. */
+/*
+ * Styles for @accessibility/ui primitives. Requires tokens.css. Relative units only.
+ *
+ * Everything here is class-based (`.a11y-*`), so importing this file never restyles an
+ * application's own elements. Available building blocks:
+ * - status and alert messages, form fields (used by the React primitives);
+ * - buttons: `.a11y-button` + `--primary | --secondary | --quiet | --danger`, sizes `--sm | --lg`,
+ *   `--block`; `buttonClassName()` in `button.ts` builds the class list;
+ * - surfaces: `.a11y-card`, `.a11y-section-header`, `.a11y-callout`, `.a11y-empty`;
+ * - `.a11y-badge` status pills with a tone and an icon slot;
+ * - `.a11y-disclosure` for a native `<details>`/`<summary>` with a visible chevron;
+ * - `.a11y-toolbar` button groups that wrap; `.a11y-focus-target` for headings that receive
+ *   focus from script; `.a11y-visually-hidden`.
+ * Transitions are at most `--a11y-motion-duration` (150 ms) and are removed under reduced motion
+ * by tokens.css. No information depends on them.
+ */
+
+/* ------------------------------------------------------------------ status and alert */
 .a11y-status {
   margin: 0 0 var(--a11y-space-2);
   padding: var(--a11y-space-2) var(--a11y-space-3);
   border-left: calc(var(--a11y-border-width) * 2) solid var(--a11y-color-accent);
+  border-radius: var(--a11y-radius-sm);
   background: var(--a11y-color-status-bg);
   color: var(--a11y-color-fg);
 }
@@ -26,23 +44,29 @@
   overflow-wrap: anywhere;
 }
 
+/* ------------------------------------------------------------------ fields */
 .a11y-field {
-  margin: var(--a11y-space-2) 0;
+  margin: var(--a11y-space-3) 0;
 }
 .a11y-field > label {
   display: block;
-  font-weight: 600;
+  font-weight: var(--a11y-font-weight-strong);
+  margin-bottom: var(--a11y-space-1);
 }
 .a11y-field__row {
   display: flex;
-  gap: var(--a11y-space-2);
+  gap: var(--a11y-space-3);
   align-items: flex-start;
 }
+.a11y-field__row > label {
+  font-weight: var(--a11y-font-weight-medium);
+}
 .a11y-field__row > input[type="checkbox"] {
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-top: 0.15rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0.1rem 0 0;
   flex: none;
+  accent-color: var(--a11y-color-accent);
 }
 .a11y-field > input,
 .a11y-field > select {
@@ -51,21 +75,334 @@
   min-height: var(--a11y-target-size);
   padding: var(--a11y-space-1) var(--a11y-space-2);
   color: var(--a11y-color-fg);
-  background: var(--a11y-color-bg);
+  background: var(--a11y-color-surface);
   border: var(--a11y-border-width) solid var(--a11y-color-border);
   border-radius: var(--a11y-radius);
+}
+.a11y-field > input:hover,
+.a11y-field > select:hover {
+  border-color: var(--a11y-color-fg);
 }
 .a11y-field__description {
   margin: 0 0 var(--a11y-space-2);
   color: var(--a11y-color-muted);
 }
+.a11y-field--checkbox .a11y-field__description,
+.a11y-field--checkbox .a11y-field__error {
+  /* Aligned with the label text, not under the checkbox. */
+  margin-inline-start: calc(1.375rem + var(--a11y-space-3));
+}
 .a11y-field__error {
   margin: 0 0 var(--a11y-space-2);
   color: var(--a11y-color-error-fg);
-  font-weight: 600;
+  font-weight: var(--a11y-font-weight-strong);
 }
 /* Invalid state is not colour-only: the error text is shown and the border thickens. */
 .a11y-field [aria-invalid="true"] {
   border-width: calc(var(--a11y-border-width) * 2);
   border-color: var(--a11y-color-error-fg);
+}
+
+/* ------------------------------------------------------------------ buttons */
+.a11y-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--a11y-space-2);
+  max-width: 100%;
+  min-height: var(--a11y-target-size);
+  padding: var(--a11y-space-2) var(--a11y-space-4);
+  font: inherit;
+  font-weight: var(--a11y-font-weight-strong);
+  line-height: var(--a11y-line-height-tight);
+  text-align: center;
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-surface);
+  border: var(--a11y-border-width) solid var(--a11y-color-border);
+  border-radius: var(--a11y-radius);
+  cursor: pointer;
+  transition:
+    background-color var(--a11y-motion-duration) ease,
+    border-color var(--a11y-motion-duration) ease,
+    color var(--a11y-motion-duration) ease;
+}
+.a11y-button > svg {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+.a11y-button--primary {
+  color: var(--a11y-color-on-accent);
+  background: var(--a11y-color-accent);
+  border-color: var(--a11y-color-accent);
+}
+.a11y-button--secondary {
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-surface);
+  border-color: var(--a11y-color-border);
+}
+/* Quiet: accent text with a visible boundary, for frequent low-emphasis actions. */
+.a11y-button--quiet {
+  color: var(--a11y-color-accent);
+  background: transparent;
+  border-color: var(--a11y-color-border);
+}
+.a11y-button--danger {
+  color: var(--a11y-color-on-danger);
+  background: var(--a11y-color-danger);
+  border-color: var(--a11y-color-danger);
+}
+.a11y-button--sm {
+  min-height: var(--a11y-target-size-sm);
+  padding: var(--a11y-space-1) var(--a11y-space-3);
+  font-size: var(--a11y-font-size-sm);
+}
+.a11y-button--lg {
+  min-height: 3.25rem;
+  padding: var(--a11y-space-3) var(--a11y-space-6);
+  font-size: var(--a11y-font-size-lg);
+  border-radius: var(--a11y-radius-lg);
+}
+.a11y-button--block {
+  display: flex;
+  width: 100%;
+}
+.a11y-button:not([aria-disabled="true"]):hover {
+  border-color: var(--a11y-color-fg);
+  background: var(--a11y-color-accent-soft);
+}
+.a11y-button--primary:not([aria-disabled="true"]):hover {
+  color: var(--a11y-color-on-accent);
+  background: var(--a11y-color-accent-hover);
+  border-color: var(--a11y-color-accent-hover);
+}
+.a11y-button--danger:not([aria-disabled="true"]):hover {
+  color: var(--a11y-color-on-danger);
+  background: var(--a11y-color-danger-hover);
+  border-color: var(--a11y-color-danger-hover);
+}
+.a11y-button:not([aria-disabled="true"]):active {
+  box-shadow: inset 0 0.125rem 0.25rem rgb(0 0 0 / 0.18);
+}
+/*
+ * Unavailable (`aria-disabled="true"`, which keeps the button focusable): muted fill and text,
+ * an ordinary solid border, and a not-allowed cursor. Never dashed, so it does not look broken.
+ * The reason is visible text linked with aria-describedby by the caller, so the state does not
+ * depend on colour.
+ */
+.a11y-button[aria-disabled="true"] {
+  color: var(--a11y-color-muted);
+  background: var(--a11y-color-disabled-bg);
+  border-color: var(--a11y-color-hairline);
+  border-style: solid;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+[data-theme="high-contrast"] .a11y-button[aria-disabled="true"] {
+  border-color: var(--a11y-color-muted);
+}
+
+/* ------------------------------------------------------------------ surfaces */
+.a11y-card {
+  margin: 0 0 var(--a11y-space-4);
+  padding: var(--a11y-space-4);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-surface);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+  border-radius: var(--a11y-radius-lg);
+  box-shadow: var(--a11y-shadow-sm);
+  /* Allows flex/grid children to shrink below their content width at 400% zoom. */
+  min-inline-size: 0;
+}
+.a11y-card--raised {
+  background: var(--a11y-color-surface-raised);
+  box-shadow: var(--a11y-shadow-md);
+}
+.a11y-card > :first-child {
+  margin-top: 0;
+}
+.a11y-card > :last-child {
+  margin-bottom: 0;
+}
+.a11y-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--a11y-space-2) var(--a11y-space-3);
+  margin: 0 0 var(--a11y-space-3);
+}
+.a11y-section-header > h2,
+.a11y-section-header > h3 {
+  margin: 0;
+}
+/* A note inside a card: tinted, with an accent edge. */
+.a11y-callout {
+  margin: var(--a11y-space-3) 0;
+  padding: var(--a11y-space-3);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-status-bg);
+  border-inline-start: calc(var(--a11y-border-width) * 2) solid var(--a11y-color-accent);
+  border-radius: var(--a11y-radius);
+}
+[data-theme="high-contrast"] .a11y-callout {
+  border: var(--a11y-hairline-width) solid var(--a11y-color-border);
+  border-inline-start-width: calc(var(--a11y-border-width) * 2);
+}
+.a11y-callout > :first-child {
+  margin-top: 0;
+}
+.a11y-callout > :last-child {
+  margin-bottom: 0;
+}
+.a11y-empty {
+  margin: 0;
+  color: var(--a11y-color-muted);
+}
+
+/* ------------------------------------------------------------------ badges */
+.a11y-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375em;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.125rem 0.625rem;
+  font-size: var(--a11y-font-size-sm);
+  font-weight: var(--a11y-font-weight-strong);
+  line-height: var(--a11y-line-height-tight);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-surface-raised);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-border);
+  border-radius: var(--a11y-radius-pill);
+  white-space: normal;
+}
+.a11y-badge__icon {
+  flex: none;
+  width: 0.875em;
+  height: 0.875em;
+}
+.a11y-badge--accent {
+  background: var(--a11y-color-accent-soft);
+  border-color: var(--a11y-color-accent);
+}
+.a11y-badge--info {
+  background: var(--a11y-color-status-bg);
+  border-color: var(--a11y-color-accent);
+}
+.a11y-badge--success {
+  color: var(--a11y-color-success-fg);
+  background: var(--a11y-color-success-bg);
+  border-color: var(--a11y-color-success-fg);
+}
+.a11y-badge--warning {
+  color: var(--a11y-color-warning-fg);
+  background: var(--a11y-color-warning-bg);
+  border-color: var(--a11y-color-warning-fg);
+}
+.a11y-badge--danger {
+  color: var(--a11y-color-error-fg);
+  background: var(--a11y-color-error-bg);
+  border-color: var(--a11y-color-error-fg);
+}
+
+/* ------------------------------------------------------------------ disclosure */
+.a11y-disclosure {
+  margin: 0 0 var(--a11y-space-4);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-surface);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+  border-radius: var(--a11y-radius-lg);
+  box-shadow: var(--a11y-shadow-sm);
+  min-inline-size: 0;
+}
+.a11y-disclosure > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--a11y-space-2) var(--a11y-space-3);
+  min-height: var(--a11y-target-size);
+  padding: var(--a11y-space-3) var(--a11y-space-4);
+  border-radius: var(--a11y-radius-lg);
+  cursor: pointer;
+  list-style: none;
+}
+.a11y-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+/* The chevron is a shape (points right when closed, down when open), not a colour. */
+.a11y-disclosure > summary::before {
+  content: "";
+  flex: none;
+  width: 0.55em;
+  height: 0.55em;
+  margin-inline-end: 0.15em;
+  border-inline-end: 0.15em solid currentColor;
+  border-block-end: 0.15em solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--a11y-motion-duration) ease;
+}
+.a11y-disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+.a11y-disclosure > summary:hover {
+  background: var(--a11y-color-accent-soft);
+}
+.a11y-disclosure > summary > h2,
+.a11y-disclosure > summary > h3 {
+  margin: 0;
+  font-size: var(--a11y-font-size-lg);
+}
+.a11y-disclosure[open] > summary {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  border-block-end: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+}
+.a11y-disclosure__body {
+  padding: var(--a11y-space-3) var(--a11y-space-4) var(--a11y-space-4);
+}
+.a11y-disclosure__body > :first-child {
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------------------ layout utilities */
+.a11y-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-2);
+}
+.a11y-toolbar > * {
+  max-width: 100%;
+}
+
+/*
+ * Headings (and other non-interactive elements) that receive focus from script with
+ * tabindex="-1", e.g. the application heading when a view opens. The global box outline drawn
+ * around a large heading looked like a broken frame and could be clipped at the top of the
+ * panel. They are not in the tab order and not operable, so a thick accent underline under the
+ * text is used instead: still clearly visible (focus colour ≥ 3:1 on every surface), no layout
+ * shift, nothing outside the element's box. Interactive controls keep the full ring.
+ */
+.a11y-focus-target:focus {
+  outline: none;
+}
+.a11y-focus-target:focus-visible {
+  outline: none;
+  text-decoration-line: underline;
+  text-decoration-color: var(--a11y-color-focus);
+  text-decoration-thickness: 0.18em;
+  text-underline-offset: 0.22em;
+}
+
+.a11y-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
