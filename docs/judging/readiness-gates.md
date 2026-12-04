@@ -12,7 +12,7 @@ This records what can be claimed and what is still needed for the Kiroween 2026 
 
 ## Submission gates
 
-1. Publish the tested ZIPs and matching public source revision, then verify their SHA-256 values against `docs/verification/2026-12-04-ux-handoff.md`.
+1. **Done:** tested ZIPs and matching public source revision are published in [judge build v2](https://github.com/dmrvcodes/kiroween-accessibility-suite/releases/tag/kiroween-2026-judge-v2); GitHub asset hashes match `docs/verification/2026-12-04-ux-handoff.md`.
 2. Enter accurate Devpost story, category, repository, tested release and hosted demo links. Keep the held-out result absent until the recording has been scored.
 3. The project owner reviews, records and publishes the required public YouTube video under three minutes. The video was not edited during this work.
 4. Complete the Devpost submission before the deadline. A saved draft is not a submitted entry.
