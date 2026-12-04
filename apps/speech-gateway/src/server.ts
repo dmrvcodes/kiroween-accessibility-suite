@@ -87,7 +87,7 @@ export async function buildServer(options: GatewayServerOptions): Promise<Fastif
       if (!allowedTtsOrigin(origin)) return ttsError(reply, 403, "origin_not_allowed");
       return reply.code(204).header("access-control-allow-origin", origin)
         .header("access-control-allow-methods", "POST, OPTIONS")
-        .header("access-control-allow-headers", "content-type")
+        .header("access-control-allow-headers", "content-type, authorization")
         .header("access-control-max-age", "600").send();
     });
     app.post(TTS_GATEWAY_PATH, { logLevel: "silent", bodyLimit: 1024 }, async (request, reply) => {
