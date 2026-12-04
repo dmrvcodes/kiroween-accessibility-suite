@@ -14,7 +14,7 @@ import { ROOT } from "../src/services.ts";
 
 const DEMO = "https://kiroween-accessibility-demo.onrender.com/";
 const captionsZip = join(ROOT, "apps/captions/.output/accessibilitycaptions-0.0.0-chrome-judge.zip");
-const readerZip = join(ROOT, "apps/reader/.output/accessibilityreader-0.0.0-chrome.zip");
+const readerZip = join(ROOT, "apps/reader/.output/accessibilityreader-0.0.0-chrome-judge.zip");
 const extracted = mkdtempSync(join(tmpdir(), "kiroween-release-smoke-"));
 const captionsBuild = join(extracted, "captions");
 const readerBuild = join(extracted, "reader");
@@ -100,6 +100,19 @@ try {
   await panel.getByText("Transcript copied. Open Reader and choose Paste Captions transcript.").waitFor();
 
   const reader = await suite.context.newPage();
+  await reader.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      const started = play.call(this);
+      if (this instanceof HTMLAudioElement) {
+        void started.then(
+          () => { document.documentElement.dataset.hostedTtsPlayback = "started"; },
+          () => undefined,
+        );
+      }
+      return started;
+    };
+  });
   await reader.goto(`chrome-extension://${suite.readerId}/reader.html`);
   await reader.getByRole("button", { name: "Paste Captions transcript" }).click();
   await reader.getByRole("heading", { level: 1, name: /^Reader: Captions/u }).waitFor();
@@ -114,6 +127,15 @@ try {
   await reader.waitForFunction((before) => document.querySelector("#reader-speech-state")?.textContent !== before, beforeSpeech, {
     timeout: 10_000,
   });
+  await reader.getByRole("button", { name: "Stop" }).click();
+
+  await reader.getByLabel("Voice").selectOption("kiroween:cloud:aura-2-helena-en");
+  const ttsResponsePromise = reader.waitForResponse((response) => response.url().endsWith("/v1/tts") && response.request().method() === "POST", { timeout: 30_000 });
+  await reader.getByRole("button", { name: "Play" }).click();
+  const ttsResponse = await ttsResponsePromise;
+  assert.equal(ttsResponse.status(), 200, "Hosted TTS request failed");
+  assert.match(ttsResponse.headers()["content-type"] ?? "", /audio\/mpeg/u, "Hosted TTS did not return MP3 audio");
+  await reader.waitForFunction(() => document.documentElement.dataset.hostedTtsPlayback === "started", null, { timeout: 15_000 });
   await reader.getByRole("button", { name: "Stop" }).click();
   await panel.getByRole("button", { name: "Stop captions" }).click();
   await panel.getByText("Stopped. Captions is not capturing audio.").waitFor({ timeout: 10_000 });
@@ -132,6 +154,9 @@ try {
     clipboardHandoff: true,
     resumeFocused: true,
     readerSpeechStateChanged: true,
+    hostedTtsStatus: ttsResponse.status(),
+    hostedTtsContentType: ttsResponse.headers()["content-type"],
+    hostedTtsPlaybackStarted: true,
     stopClosedOffscreen: true,
     axeViews: accessibility.length,
     axeViolations: accessibility.reduce((count, result) => count + result.violations.length, 0),
