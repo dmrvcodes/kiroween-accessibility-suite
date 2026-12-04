@@ -6,7 +6,7 @@
  * Layout (Task 15.d), top to bottom: a compact header (h1, decorative mark, phase badge in text),
  * caption access (non-judge builds), the Session card (status, the audio disclosure, consent,
  * Start/Stop), the Live captions card (Recover missed moment, the large current-caption stage,
- * export, final captions or the recovery review), then Saved transcripts and Caption display as
+ * then final captions followed by their export, or the recovery review), then Saved transcripts and Caption display as
  * native disclosures that start closed. DOM order is reading and tab order; nothing is
  * reordered with CSS.
  *
@@ -411,6 +411,13 @@ export function CaptionsApp({
         />
         {recovery === null ? (
           <>
+            {mediaStatus === "none" ? null : <StatusMessage>{noticeFor("live")}</StatusMessage>}
+            <TranscriptView
+              entries={entries}
+              omittedEntryCount={transcript?.omittedEntryCount ?? 0}
+              navigation={navigationFor("live")}
+            />
+            {/* Export follows the captions it exports, so the stage and the final captions stay together. */}
             {onExport === undefined ? null : (
               <ExportControl
                 id={`${ids}-export-live`}
@@ -426,12 +433,6 @@ export function CaptionsApp({
                 notice={exportNoticeFor("live")}
               />
             )}
-            {mediaStatus === "none" ? null : <StatusMessage>{noticeFor("live")}</StatusMessage>}
-            <TranscriptView
-              entries={entries}
-              omittedEntryCount={transcript?.omittedEntryCount ?? 0}
-              navigation={navigationFor("live")}
-            />
           </>
         ) : (
           <RecoveryView

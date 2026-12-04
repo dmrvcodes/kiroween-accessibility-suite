@@ -517,3 +517,30 @@ mark {
     padding-inline: var(--a11y-space-2);
   }
 }
+
+/* 400% zoom in a side panel (about 90 CSS px): a smaller mark and title, so "Captions" fits one line. */
+@media (max-width: 10rem) {
+  .captions-mark {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .captions-header {
+    padding-inline: 0;
+  }
+  .captions-header h1 {
+    font-size: var(--a11y-font-size-md);
+  }
+  .captions-header__title {
+    gap: var(--a11y-space-1);
+  }
+  .a11y-card {
+    padding-inline: var(--a11y-space-1);
+  }
+  /* Uppercase, letter-spaced labels break mid-word at this width; plain bold text fits. */
+  .card-eyebrow,
+  .caption-stage__label,
+  .caption-log__label {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
