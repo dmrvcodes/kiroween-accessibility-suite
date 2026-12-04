@@ -1,0 +1,107 @@
+/**
+ * One live, read-only judge-flow smoke against the hosted demo and gateway.
+ * Builds are extracted from the two release ZIPs before Chrome loads them. No transcript,
+ * credential, audio or browser profile is retained. This spends one short Deepgram session.
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launchSuite, type Suite } from "../src/browser.ts";
+import { ROOT } from "../src/services.ts";
+
+const DEMO = "https://kiroween-accessibility-demo.onrender.com/";
+const captionsZip = join(ROOT, "apps/captions/.output/accessibilitycaptions-0.0.0-chrome-judge.zip");
+const readerZip = join(ROOT, "apps/reader/.output/accessibilityreader-0.0.0-chrome.zip");
+const extracted = mkdtempSync(join(tmpdir(), "kiroween-release-smoke-"));
+const captionsBuild = join(extracted, "captions");
+const readerBuild = join(extracted, "reader");
+let suite: Suite | undefined;
+
+try {
+  mkdirSync(captionsBuild);
+  mkdirSync(readerBuild);
+  execFileSync("unzip", ["-q", captionsZip, "-d", captionsBuild]);
+  execFileSync("unzip", ["-q", readerZip, "-d", readerBuild]);
+  suite = await launchSuite({ captionsBuild, readerBuild, viewport: { width: 1280, height: 800 } });
+  assert.equal(suite.captionsId, "glhfgejoljbmglaffgpjhgkpgpmenimc", "Captions ID differs from the gateway allowlist");
+
+  const demo = await suite.context.newPage();
+  await demo.goto(DEMO, { waitUntil: "domcontentloaded" });
+  await demo.evaluate(async () => {
+    const video = document.querySelector<HTMLVideoElement>("video[data-captions-demo-media]");
+    if (video === null) throw new Error("Narrated demo video is missing");
+    video.loop = true;
+    await video.play();
+  });
+  await suite.triggerAction(suite.captionsId, demo);
+  const panel = await suite.sidePanel();
+  await panel.getByRole("heading", { name: "Captions", level: 1 }).waitFor();
+  assert.equal(await panel.getByRole("textbox", { name: "Access code" }).count(), 0, "Judge build still asks for a code");
+  await panel.getByRole("checkbox", { name: /I understand that this tab's audio/u }).check();
+  const startedAt = Date.now();
+  await panel.getByRole("button", { name: "Start captions" }).click();
+  await panel.getByText("Active: capturing this tab's audio and showing captions.").waitFor({ timeout: 100_000 });
+  const activeMs = Date.now() - startedAt;
+  const finals = panel.getByRole("log", { name: "Final captions" }).locator("li");
+  await finals.nth(1).waitFor({ timeout: 100_000 });
+  const finalCount = await finals.count();
+
+  await panel.getByRole("button", { name: "Recover missed moment" }).click();
+  const recoveryHeading = panel.getByRole("heading", { name: /Missed moment:/u });
+  await recoveryHeading.waitFor();
+  const firstMoment = panel.locator(".recovery").getByRole("radio").first();
+  await firstMoment.check();
+  const downloadEvent = panel.waitForEvent("download", { timeout: 15_000 });
+  await panel.getByRole("button", { name: "Export selected moment to Reader" }).click();
+  const download = await downloadEvent;
+  const downloadPath = await download.path();
+  assert.ok(downloadPath, "Export did not produce a file");
+  const exported = readFileSync(downloadPath, "utf8");
+  const bundle = JSON.parse(exported) as { sourceApp: string; resumeTarget?: { blockId: string }; document?: { blocks?: unknown[] } };
+  assert.equal(bundle.sourceApp, "captions");
+  assert.ok(bundle.resumeTarget?.blockId, "Export omitted the selected resume point");
+  assert.ok((bundle.document?.blocks?.length ?? 0) > 0, "Export has no finalized captions");
+  assert.ok(!exported.includes("sc1."), "Export contains a credential");
+
+  const reader = await suite.context.newPage();
+  await reader.goto(`chrome-extension://${suite.readerId}/reader.html`);
+  await reader.locator('input[type="file"]').setInputFiles({
+    name: "captions-export.kiro.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(exported, "utf8"),
+  });
+  const resume = reader.getByRole("region", { name: "Resume point" }).getByRole("button", { name: /^Continue from/u });
+  await resume.waitFor();
+  await resume.click();
+  const focused = await reader.evaluate(() => document.activeElement?.getAttribute("data-block-id"));
+  assert.equal(focused, bundle.resumeTarget.blockId, "Reader did not focus the selected caption");
+  const beforeSpeech = await reader.locator("#reader-speech-state").textContent();
+  await reader.getByRole("button", { name: "Play" }).click();
+  await reader.waitForFunction((before) => document.querySelector("#reader-speech-state")?.textContent !== before, beforeSpeech, {
+    timeout: 10_000,
+  });
+  await reader.getByRole("button", { name: "Stop" }).click();
+  await panel.getByRole("button", { name: "Stop captions" }).click();
+  await panel.getByText("Stopped. Captions is not capturing audio.").waitFor({ timeout: 10_000 });
+  assert.equal(await suite.offscreenTargetId(), null, "Stop left the offscreen document open");
+
+  process.stdout.write(JSON.stringify({
+    result: "passed",
+    browser: suite.browserVersion,
+    captionsId: suite.captionsId,
+    startToActiveMs: activeMs,
+    finalsAtRecovery: finalCount,
+    exportedBlocks: bundle.document?.blocks?.length,
+    resumeFocused: true,
+    readerSpeechStateChanged: true,
+    stopClosedOffscreen: true,
+  }, null, 2) + "\n");
+} finally {
+  try {
+    await suite?.close();
+  } finally {
+    rmSync(extracted, { recursive: true, force: true });
+  }
+}

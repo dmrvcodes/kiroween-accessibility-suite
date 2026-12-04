@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:e2e": "playwright test",
+    "smoke:hosted-release": "node --experimental-strip-types scripts/hosted-release-smoke.ts",
     "soak": "node --experimental-strip-types scripts/soak.ts",
     "typecheck": "tsc --noEmit"
   },

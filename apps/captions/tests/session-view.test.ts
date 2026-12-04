@@ -53,6 +53,10 @@ describe("session view (C-1, C-6)", () => {
     );
     expect(terminalNotice({ kind: "user_stop" })).toBeNull();
     expect(terminalNotice({ kind: "tab_closed" })?.severity).toBe("info");
+    expect(terminalNotice({ kind: "error", failure: { code: "concurrency_limit", diagnostic: "" } }, true)?.text)
+      .toMatch(/Another person is captioning/);
+    expect(terminalNotice({ kind: "error", failure: { code: "quota_exhausted", diagnostic: "" } }, true)?.text)
+      .not.toMatch(/access code/i);
   });
 
   it("tells a hosted user to wait and start again after a lost or unopened connection (C-3, C-5)", () => {

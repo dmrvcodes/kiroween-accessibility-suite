@@ -60,7 +60,14 @@ const FAILURE_TEXT: Readonly<Record<CaptionFailureCode, string>> = {
     "Captions lost the connection to the caption service and could not restore it, so capture was stopped. Your finalized captions are kept. Check your network, then choose Start captions to begin a new session.",
 };
 
-export function terminalNotice(reason: TerminalReason | null): Notice | null {
+const PUBLIC_DEMO_FAILURE_TEXT: Partial<Record<CaptionFailureCode, string>> = {
+  credential_required: "Captions could not get demo access. Choose Start captions to try again.",
+  unauthorized: "The caption service did not accept demo access. Choose Start captions to try again.",
+  quota_exhausted: "The caption demo has reached its usage limit. Please try again later.",
+  concurrency_limit: "Another person is captioning right now. Please try again in a few minutes.",
+};
+
+export function terminalNotice(reason: TerminalReason | null, publicDemo = false): Notice | null {
   if (reason === null) return null;
   switch (reason.kind) {
     case "user_stop":
@@ -73,7 +80,10 @@ export function terminalNotice(reason: TerminalReason | null): Notice | null {
         text: "Captions stopped because the browser ended tab capture. Choose Start captions to begin a new session.",
       };
     case "error":
-      return { severity: "error", text: FAILURE_TEXT[reason.failure.code] };
+      return {
+        severity: "error",
+        text: (publicDemo ? PUBLIC_DEMO_FAILURE_TEXT[reason.failure.code] : undefined) ?? FAILURE_TEXT[reason.failure.code],
+      };
   }
 }
 

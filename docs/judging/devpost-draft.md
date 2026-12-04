@@ -4,7 +4,7 @@
 
 ## Inspiration
 
-A learner with hearing loss who misses a sentence cannot rewind a live lesson without losing it. A learner with low vision fights small text and clutter. We built a tool for each, on one shared base.
+Imagine Mia, a student with both mild hearing loss and low vision, following a web lesson. When she misses a sentence, she needs to find it without losing the live explanation; later she needs the same material in larger, calmer text. Mia is an illustrative persona, not a research participant: we have not yet tested this with learners who have disabilities.
 
 ## What it does
 
@@ -12,34 +12,38 @@ A learner with hearing loss who misses a sentence cannot rewind a live lesson wi
 
 **Reader** turns a lesson page or selection into a clean reading view with adjustable text size, spacing, line length and theme, a table of contents, search, bookmarks and read-aloud. It imports a Captions export and offers to continue from the selected caption.
 
+In one flow, Mia captions a lesson, recovers the sentence she missed, exports that moment and continues in Reader at the same place. The two extensions install independently and exchange only a validated file.
+
 <!-- 45 s: .kiro/specs/captions/requirements.md C-13 -->
 
 ## How we built it
 
-A pnpm monorepo in strict TypeScript. Three shared packages: `core` (document model, transfer bundle, search, bookmarks, preferences, speech protocol; no browser APIs), `browser` (per-app IndexedDB storage) and `ui` (accessible React primitives and tokens). Two WXT extensions sit on top; neither imports the other.
+We used Kiro steering and three specs to define the shared foundation, Reader and Captions: 110 EARS criteria became 33 top-level tasks with requirement IDs and verification notes. One concrete cycle was the sleeping caption service: C-3/C-5 specified the visible waiting state and timer order (provider 10 s < gateway 12 s < client 18 s); hosted smoke found repeated warm-up requests, and the fix reduced them from four to one in a 100 s check. The specs and the test evidence remain in the repository ([Kiro record](../kiro.md)).
 
-In Captions, the service worker owns the session, an offscreen document owns capture and the WebSocket, and the side panel is only a view. A Fastify gateway keeps the Deepgram key server-side, issues a quota-bound temporary demo credential, enforces limits and streams to Deepgram `nova-3`.
+The implementation is a pnpm monorepo in strict TypeScript. Three shared packages: `core` (document model, transfer bundle, search, speech protocol; no browser APIs), `browser` (per-app IndexedDB storage) and `ui` (accessible React primitives and tokens). Two WXT extensions sit on top; neither imports the other.
 
-Kiro specs and steering drove the work: 3 specs, 110 EARS criteria, 33 tasks ([details](../kiro.md)). Deployment, Render configuration and browser verification were driven from Claude Code.
+In Captions, the service worker owns the session, an offscreen document owns capture and the WebSocket, and the side panel is only a view. A Fastify gateway keeps the Deepgram key server-side, issues quota-bound public demo credentials and streams to Deepgram `nova-3`.
 
-<!-- 3, 110, 33: docs/kiro.md. nova-3: render.yaml, deepgram-provider.ts default -->
+Deployment, Render configuration and browser verification were driven from Claude Code. We do not claim that hooks or MCP were used in Kiro.
+
+<!-- 3, 110, 33: docs/kiro.md. nova-3: render.yaml, deepgram-provider.ts default. Public demo grant: render.yaml SPEECH_GATEWAY_PUBLIC_DEMO=true; docs/verification/2026-12-04-hosted-public-demo-browser.md -->
 
 ## Challenges we ran into
 
-- **A sleeping free server.** Waking took 13–18 s. We specified the timers, then built a wake loop with plain status text. The hosted smoke showed the warm-up request repeating on every service-worker restart; after the fix an open panel sends 1 request instead of 4.
-- **Extension lifecycles.** In hosted retests the panel stuck at "Checking caption access" three times (missing startup handshake, reconnect loop, React StrictMode) before the fourth retest passed.
+- **A sleeping free server.** Waking took 13–18 s, so we built a wake loop with plain status text and stopped the warm-up request repeating on every service-worker restart.
+- **Similar words.** Deepgram hears "refraction" as "reflection" in our narration, which reverses the lesson. Vocabulary hints traded one error for another.
 - **Video time.** The video can pause, seek or change speed, so only captions inside one stretch of steady playback get a video link.
 
-<!-- 13–18 s, 1 vs 4: docs/verification/2026-12-02-hosted-staging-smoke.md. Retests: docs/verification/2026-12-01-hosted-staging-smoke.md -->
+<!-- 13–18 s and the repeated warm-up request: docs/verification/2026-12-02-hosted-staging-smoke.md (17.9 s on 2026-12-04: docs/verification/2026-12-04-hosted-deepgram-browser.md). Refraction/reflection and vocabulary hints: docs/verification/2026-12-04-deepgram-human-voice.md -->
 
 ## Accomplishments that we're proud of
 
+- On the hosted service, from a new Chrome profile with an already-awake gateway: Start to "Active" in 1.22 s, then 37 final captions of the owner's narration at 15.0 % word error rate (21 errors / 140 words). Final text appeared 0.55 s after speech at the median of 25 matched captions; p95 was 0.86 s.
 - A 20-minute run with sample captions: 599 final captions, 0 duplicates, 0 gaps.
 - axe-core: 0 violations on 10 Captions and Reader views in a real browser.
 - 702 automated tests, including fast-check properties, passed on 2026-12-03.
-- Through a local gateway, Deepgram transcribed a 140-word synthetic narration with 0.7 % word error rate; finals arrived 0.22 s (median) after each phrase.
 
-<!-- 20 min, 599, 0, 0, 10: docs/verification/2026-11-24-task14.md. 702: .kiro/specs/captions/tasks.md, 2026-12-03 note. 140, 0.7 %, 0.22 s: docs/verification/2026-12-03-deepgram-local.md -->
+<!-- 1.22 s, 37, 15.0 %, 0.55 s (p50 of the 25 finals matched to speech times): docs/verification/2026-12-04-hosted-public-demo-browser.md. 20 min, 599, 0, 0, 10: docs/verification/2026-11-24-task14.md. 702: .kiro/specs/captions/tasks.md, 2026-12-03 note -->
 
 ## What we learned
 
@@ -51,8 +55,7 @@ Kiro specs and steering drove the work: 3 specs, 110 EARS criteria, 33 tasks ([d
 
 ## What's next
 
-- A narrated demo video with licensed speech.
-- Live Deepgram through the browser on the hosted service.
+- More voices, microphones and rooms, and a lesson script without the refraction/reflection pair.
 - VoiceOver and NVDA checks, Edge and Windows.
 - Sessions with learners who have low vision or hearing loss.
 
@@ -64,21 +67,21 @@ TypeScript, React, WXT, Chrome extension APIs (tabCapture, offscreen, sidePanel,
 
 **Install.** Download the Captions and Reader ZIPs from [RELEASE_URL](RELEASE_URL) and unzip both. Open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select each folder. Captions needs Chrome 116 or later.
 
-**Access:** the judging build requests temporary demo access when you choose Start captions.
+**Privacy.** Audio goes through our gateway to Deepgram only after consent and Start. The gateway stores no raw audio or transcripts; transcripts stay in your browser.
 
-**First run.** The caption service sleeps after 15 minutes without traffic. Opening the Captions panel starts waking it (13–18 s in our test). If you choose Start sooner, Captions keeps checking for up to 90 s and shows "Starting the caption service. This can take up to a minute." The new automatic access path still needs a hosted browser check.
+**Limits.** All judges share one stream at a time (15 minutes each) and 10 hours of audio, reset when the server restarts. If Start says captions are running elsewhere (the message mentions an access code), try again later. The free server sleeps after 15 minutes idle; opening the panel starts waking it (13–18 s in our tests), and Start waits up to 90 s.
 
-<!-- 15 min: docs/deployment/render.md. 13–18 s: 2026-12-02 smoke. 90 s: apps/captions/tests/gateway-wake.test.ts. 116: apps/captions/wxt.config.ts -->
+<!-- 116: apps/captions/wxt.config.ts. 1 stream, 15 min (900 s), 10 h (36,000 s), reset on restart: render.yaml and docs/verification/2026-12-04-hosted-public-demo-browser.md, "Gateway probes". Message wording: apps/captions/src/captions/session-view.ts. 15 min sleep: docs/deployment/render.md. 13–18 s: docs/verification/2026-12-02-hosted-staging-smoke.md (fake provider); 17.9 s: docs/verification/2026-12-04-hosted-deepgram-browser.md. 90 s: apps/captions/tests/gateway-wake.test.ts -->
 
-**Demo:** <https://kiroween-accessibility-demo.onrender.com/>
+**Demo:** <https://kiroween-accessibility-demo.onrender.com/> (narrated by the project owner, CC0)
 
-**Captions in 60 seconds**
+**Captions in 60 seconds** (no access code)
 
 1. Open the demo page and play the video.
 2. Choose the Captions toolbar button to open the side panel.
-3. Tick the consent box and choose **Start captions**. Temporary demo access is requested automatically. Captions appear as the video speaks (see the note below).
-5. Choose **Recover missed moment**, read the frozen captions, then **Return to live captions**.
-6. Choose **Export transcript to Reader** (or, in the recovery view, select a caption and choose **Export selected moment to Reader**).
+3. Tick the consent box and choose **Start captions**. The extension requests temporary access itself. Deepgram captions appear as the narrator speaks.
+4. Choose **Recover missed moment**, read the frozen captions, then **Return to live captions**.
+5. Choose **Export transcript to Reader** (or, in the recovery view, select a caption and choose **Export selected moment to Reader**).
 
 **Reader in 60 seconds**
 
@@ -86,6 +89,8 @@ TypeScript, React, WXT, Chrome extension APIs (tabCapture, offscreen, sidePanel,
 2. Open **Reading preferences** and change **Text size** and **Theme**.
 3. Choose **Play**.
 
-**Not yet verified:** live Deepgram through the browser on the hosted service (hosted runs used sample captions), screen readers, Edge and Windows. The demo video currently has a test tone instead of speech, so Deepgram has nothing to recognize until the narrated version is published. No testing with learners who have disabilities has taken place yet.
+<!-- 60 seconds: a target for each walkthrough, not a measured time. CC0 narration: apps/demo/CONTENT-RIGHTS.md (commits ff5c3cb, e27b269); served by the hosted demo page, and the no-code flow: docs/verification/2026-12-04-hosted-public-demo-browser.md -->
 
-<!-- Part 2: update this note and step 4 when the narrated video is live. -->
+**Not yet verified:** screen readers, Edge, Windows, the Release ZIPs, a no-code Start on a sleeping service, the waking message in a real panel, and video links and export with Deepgram captions. Accuracy comes from one recording of one speaker. No testing with learners who have disabilities has taken place yet.
+
+<!-- Not verified: docs/verification/2026-12-04-hosted-public-demo-browser.md "Not verified"; sample-caption checks: docs/verification/2026-12-02-hosted-staging-smoke.md (video links), docs/verification/2026-11-24-task14.md (export); one speaker: docs/verification/2026-12-04-deepgram-human-voice.md -->

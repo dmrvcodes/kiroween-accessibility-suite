@@ -11,6 +11,7 @@
 import { CheckboxField, ErrorMessage, StatusMessage } from "@accessibility/ui";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import type { SessionState } from "../session/session-state";
+import { CAPTIONS_PUBLIC_DEMO } from "../config";
 import { canStart, statusText, stoppableSessionId, terminalNotice } from "./session-view";
 
 export interface SessionControlsProps {
@@ -40,7 +41,7 @@ export function SessionControls({
 
   const startAllowed = state !== null && canStart(state);
   const stopSessionId = state === null ? null : stoppableSessionId(state);
-  const notice = state?.phase === "stopped" || state?.phase === "failed" ? terminalNotice(state.reason) : null;
+  const notice = state?.phase === "stopped" || state?.phase === "failed" ? terminalNotice(state.reason, CAPTIONS_PUBLIC_DEMO) : null;
   const errorText = localError ?? (notice?.severity === "error" ? notice.text : null);
   const infoText = localError === null && notice?.severity === "info" ? notice.text : null;
 
