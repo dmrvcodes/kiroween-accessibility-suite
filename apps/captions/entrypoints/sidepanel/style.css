@@ -485,10 +485,17 @@ mark {
 /* Very narrow panel (high zoom): keep more of the width for text. */
 @media (max-width: 20rem) {
   main {
-    padding: var(--a11y-space-2);
+    padding: var(--a11y-space-2) var(--a11y-space-1);
   }
   .a11y-card {
-    padding: var(--a11y-space-3);
+    padding: var(--a11y-space-3) var(--a11y-space-2);
+  }
+  /* Nested surfaces (an opened transcript inside the disclosure) must not stack wide padding. */
+  .a11y-disclosure__body {
+    padding-inline: var(--a11y-space-1);
+  }
+  .a11y-button {
+    padding-inline: var(--a11y-space-2);
   }
   .review-card {
     padding: var(--a11y-space-2);
@@ -501,11 +508,10 @@ mark {
   }
   .caption-surface,
   .caption-stage {
-    padding: var(--a11y-space-2) var(--a11y-space-3);
+    padding: var(--a11y-space-2);
   }
-  .a11y-disclosure > summary,
-  .a11y-disclosure__body {
-    padding-inline: var(--a11y-space-3);
+  .a11y-disclosure > summary {
+    padding-inline: var(--a11y-space-2);
   }
   button {
     padding-inline: var(--a11y-space-2);

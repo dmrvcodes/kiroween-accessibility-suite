@@ -101,7 +101,7 @@
   - Document test setup and any missed target honestly.
   - _Requirements: C-1, C-2, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, C-13_
 
-- [-] 15. Package Captions and gateway for judging
+- [ ] 15. Package Captions and gateway for judging
   - Produce an installable Chrome/Edge build and deploy the gateway with constrained demo grants.
   - Document installation, disclosure, permissions, provider processing and known limitations.
   - Verify the full scenario from a clean browser profile and a fresh grant.
