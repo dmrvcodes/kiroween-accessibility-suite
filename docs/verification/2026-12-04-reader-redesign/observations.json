@@ -1,0 +1,20 @@
+{
+  "headingFocused": "H1",
+  "headingOutline": {
+    "outlineStyle": "none",
+    "textDecorationLine": "underline"
+  },
+  "playerAtTop": {
+    "position": "static",
+    "top": 234,
+    "bottom": 461,
+    "windowHeight": 800
+  },
+  "playerScrolled": {
+    "position": "static",
+    "top": -466,
+    "bottom": -268,
+    "windowHeight": 800
+  },
+  "resumeFocus": "session-1:caption:c1:seg-1"
+}

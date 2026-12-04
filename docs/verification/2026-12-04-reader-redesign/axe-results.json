@@ -1,0 +1,93 @@
+[
+  {
+    "view": "library-empty-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 37,
+    "incomplete": []
+  },
+  {
+    "view": "article-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "article-light-active-block",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "article-preferences-open",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "article-search-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "article-dark",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "article-high-contrast",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "article-saved-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html?document=5cee8e75-0c55-4ca8-b95b-03360f32c4cb",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "library-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 39,
+    "incomplete": []
+  },
+  {
+    "view": "library-delete-confirm-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html",
+    "violations": [],
+    "passes": 39,
+    "incomplete": []
+  },
+  {
+    "view": "import-resume-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html?document=captions-session%3Asession-1",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "import-resume-continued-light",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html?document=captions-session%3Asession-1",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  },
+  {
+    "view": "import-resume-dark",
+    "url": "chrome-extension://pfhkfnpgimhklcmmbldkijnocnagibdo/reader.html?document=captions-session%3Asession-1",
+    "violations": [],
+    "passes": 45,
+    "incomplete": []
+  }
+]
