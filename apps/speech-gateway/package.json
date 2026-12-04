@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "hash-code": "tsx src/cli/hash-code.ts",
     "probe:hosted-parallel": "node --experimental-strip-types scripts/parallel-hosted-probe.ts",
+    "probe:hosted-parallel-audio": "node --experimental-strip-types scripts/parallel-hosted-probe.ts --audio",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

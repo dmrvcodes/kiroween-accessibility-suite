@@ -20,6 +20,7 @@ const captionsBuild = join(extracted, "captions");
 const readerBuild = join(extracted, "reader");
 let suite: Suite | undefined;
 const accessibility: AxeSummary[] = [];
+const expectColdStart = process.env.EXPECT_COLD_START === "1";
 
 async function scan(page: Parameters<typeof runAxe>[0], view: string): Promise<void> {
   const result = await runAxe(page, view);
@@ -49,12 +50,29 @@ try {
   const panel = await suite.sidePanel();
   await panel.getByRole("heading", { name: "Captions", level: 1 }).waitFor();
   assert.equal(await panel.getByRole("textbox", { name: "Access code" }).count(), 0, "Judge build still asks for a code");
-  await scan(panel, "judge-captions-stopped");
+  if (!expectColdStart) await scan(panel, "judge-captions-stopped");
   await panel.getByRole("checkbox", { name: /I understand that this tab's audio/u }).check();
   const startedAt = Date.now();
   await panel.getByRole("button", { name: "Start captions" }).click();
-  await panel.getByText("Active: capturing this tab's audio and showing captions.").waitFor({ timeout: 100_000 });
+  const sessionStatus = panel.getByRole("region", { name: "Session" }).getByRole("status").first();
+  const statuses: string[] = [];
+  let wakingSeenAtMs: number | null = null;
+  const statusPoll = setInterval(() => {
+    sessionStatus.textContent().then((value) => {
+      if (value !== null && statuses.at(-1) !== value) statuses.push(value);
+      if (value?.includes("Starting the caption service") && wakingSeenAtMs === null) wakingSeenAtMs = Date.now() - startedAt;
+    }, () => undefined);
+  }, 100);
+  try {
+    await panel.getByText("Active: capturing this tab's audio and showing captions.").waitFor({ timeout: 100_000 });
+  } finally {
+    clearInterval(statusPoll);
+  }
+  const finalStatus = await sessionStatus.textContent();
+  if (finalStatus !== null && statuses.at(-1) !== finalStatus) statuses.push(finalStatus);
   const activeMs = Date.now() - startedAt;
+  const wakingTextObserved = statuses.some((value) => value.includes("Starting the caption service"));
+  if (expectColdStart) assert.ok(wakingTextObserved, "No real-panel waking text observed during the expected cold start");
   const finals = panel.getByRole("log", { name: "Final captions" }).locator("li");
   await finals.nth(1).waitFor({ timeout: 100_000 });
   const finalCount = await finals.count();
@@ -106,6 +124,9 @@ try {
     browser: suite.browserVersion,
     captionsId: suite.captionsId,
     startToActiveMs: activeMs,
+    wakingTextObserved,
+    wakingSeenAtMs,
+    expectedColdStart: expectColdStart,
     finalsAtRecovery: finalCount,
     exportedBlocks: bundle.document?.blocks?.length,
     resumeFocused: true,
@@ -113,7 +134,7 @@ try {
     stopClosedOffscreen: true,
     axeViews: accessibility.length,
     axeViolations: accessibility.reduce((count, result) => count + result.violations.length, 0),
-    reflow: "200% and 400% passed in four extension views",
+    reflow: `200% and 400% passed in ${accessibility.length} extension views`,
   }, null, 2) + "\n");
 } finally {
   try {

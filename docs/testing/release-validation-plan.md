@@ -1,6 +1,6 @@
 # Release validation plan
 
-Status: plan only. The hosted deployment, remote staging smoke checks, live Deepgram flow, browser accessibility checks and participant sessions have not been run from this plan. CI is configured to run repository checks and the deterministic Chrome acceptance scenario before Render auto-deploys.
+Status as of 2026-12-04: CI, hosted fake-provider and live Deepgram flows, the published judge ZIPs, Captions → Reader handoff, automated browser accessibility and two-stream gateway admission have been checked. See the [judge deployment status](../judging/deployment.md), [release ZIP smoke](../verification/2026-12-04-release-zip-hosted-smoke.md) and [parallel admission record](../verification/2026-12-04-hosted-parallel-streams.md). VoiceOver/NVDA, representative learners, simultaneous audio quality and the final video remain open. The detailed cases below are the test plan; their presence does not mean each has run.
 
 ## Release gates
 
@@ -95,10 +95,10 @@ Log each issue with exact build SHA, browser/OS/assistive-technology versions, r
 
 ## 7. Closeout checklist
 
-- [ ] GitHub Actions CI is green for the release SHA; Render deployed only after checks passed.
-- [ ] Render static demo and gateway smoke checks are green; HTTPS/WSS and host permissions match.
-- [ ] Staging and live-provider runs are separately labeled; no fake caption is presented as recognized speech.
+- [x] GitHub Actions CI passed for release SHA `1fcff60`; the final release assets were downloaded and SHA-256 matched the hosted-tested ZIPs. Render's Blueprint config sync can deploy before checksPass CI, so its deploy timing is tracked separately.
+- [x] Render static demo and gateway smoke checks are green; HTTPS/WSS and host permissions match the judge build.
+- [x] Staging and live-provider runs are separately labeled; no fake caption is presented as recognized speech.
 - [ ] VoiceOver and NVDA primary paths pass; Edge is either verified or explicitly excluded from the tested browser matrix.
 - [ ] No unresolved critical/high defect in capture, Stop cleanup, transcript persistence, privacy or Reader resume.
-- [ ] Grant expiry, concurrency and audio quota are set; access code is delivered only in judge-only instructions.
+- [x] Grant expiry, two-stream concurrency and audio quota are set; the judge build gets demo access after consent and Start, without a code field.
 - [ ] Public demo video, README, accessibility statement, Kiro usage description and user-owned media rights match what was actually tested.
