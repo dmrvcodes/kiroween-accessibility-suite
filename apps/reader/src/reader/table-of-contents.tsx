@@ -45,7 +45,7 @@ export interface TableOfContentsProps {
 export function TableOfContents({ entries, onNavigate }: TableOfContentsProps): ReactElement | null {
   if (entries.length === 0) return null;
   return (
-    <nav className="reader-toc" aria-labelledby="reader-toc-heading">
+    <nav className="reader-toc reader-tool" aria-labelledby="reader-toc-heading">
       <h2 id="reader-toc-heading">Table of contents</h2>
       <EntryList entries={entries} onNavigate={onNavigate} />
     </nav>

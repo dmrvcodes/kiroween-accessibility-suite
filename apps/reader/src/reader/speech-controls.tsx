@@ -9,8 +9,8 @@
  * itself; choosing one is explicit and its description warns that the text is sent to an online
  * speech service.
  */
-import type { ReactElement } from "react";
-import { SelectField, type SelectOption } from "@accessibility/ui";
+import type { ReactElement, ReactNode } from "react";
+import { buttonClassName, SelectField, type SelectOption } from "@accessibility/ui";
 import type { SpeechFailure, SpeechSnapshot } from "../speech/speech-controller";
 import type { SpeechVoice } from "../speech/speech-port";
 import { resolvedVoice, voicePreferenceOf, type VoiceResolution } from "../speech/voice-selection";
@@ -83,21 +83,33 @@ export interface SpeechControlsProps {
   readonly onChangePreferences: (patch: Partial<SpeechPreferences>) => boolean;
   /** Called with a polite status message (unavailable control, voice or speed changed). */
   readonly announce: (message: string) => void;
+  /** Block navigation, shown inside the player next to the speech buttons. */
+  readonly children?: ReactNode;
 }
 
-export function SpeechControls({ speech, position, preferences, onChangePreferences, announce }: SpeechControlsProps): ReactElement {
+/** The player: one region "Read aloud" with the speech buttons, block navigation, state and settings. */
+
+export function SpeechControls({ speech, position, preferences, onChangePreferences, announce, children }: SpeechControlsProps): ReactElement {
   if (!speech.available) {
     return (
-      <section className="reader-speech" aria-labelledby="reader-speech-heading">
-        <h2 id="reader-speech-heading">Read aloud</h2>
-        <p>Reading aloud is not available in this browser.</p>
+      <section className="reader-speech reader-player" aria-labelledby="reader-speech-heading">
+        <div className="reader-player__inner">
+          <div className="reader-player__row">
+            <h2 id="reader-speech-heading" className="reader-player__title">
+              Read aloud
+            </h2>
+            <p className="reader-speech__state">Reading aloud is not available in this browser.</p>
+            {children}
+          </div>
+        </div>
       </section>
     );
   }
   const { status } = speech.snapshot;
-  const button = (label: string, available: boolean, onActivate: () => void, unavailableMessage: string): ReactElement => (
+  const button = (label: string, available: boolean, onActivate: () => void, unavailableMessage: string, variant: "primary" | "secondary" = "secondary"): ReactElement => (
     <button
       type="button"
+      className={buttonClassName(variant, { size: "sm" })}
       aria-disabled={available ? undefined : "true"}
       aria-describedby={available ? undefined : STATE_ID}
       onClick={() => (available ? onActivate() : announce(unavailableMessage))}
@@ -110,40 +122,47 @@ export function SpeechControls({ speech, position, preferences, onChangePreferen
   if (voice === null) voiceOptions.unshift({ value: "", label: "Choose a voice" });
   const rates = SPEECH_RATES.includes(preferences.rate) ? SPEECH_RATES : [...SPEECH_RATES, preferences.rate].sort((a, b) => a - b);
   return (
-    <section className="reader-speech" aria-labelledby="reader-speech-heading">
-      <h2 id="reader-speech-heading">Read aloud</h2>
-      <div className="reader-speech__buttons">
-        {button("Play", status !== "speaking" && status !== "paused", () => speech.play(position.activeBlockId), status === "paused" ? "Speech is paused. Use Resume." : "Already reading.")}
-        {button("Pause", status === "speaking", () => speech.pause(), "Speech is not playing.")}
-        {button("Resume", status === "paused", () => speech.resume(), "Speech is not paused.")}
-        {button("Stop", status === "speaking" || status === "paused", () => speech.stop(), "Speech is not playing.")}
-      </div>
-      <p id={STATE_ID} className="reader-speech__state">
-        {stateText(speech.snapshot, position)}
-      </p>
-      <div className="reader-speech__settings">
-        <SelectField
-          label="Reading speed"
-          options={rates.map((rate) => ({ value: String(rate), label: rateLabel(rate) }))}
-          value={String(preferences.rate)}
-          onChange={(event) => {
-            const rate = Number(event.currentTarget.value);
-            if (onChangePreferences({ rate })) announce(`Reading speed ${rateLabel(rate)}.`);
-          }}
-        />
-        <SelectField
-          label="Voice"
-          description={voiceDescription(speech.resolution)}
-          options={voiceOptions}
-          value={voice?.voiceURI ?? ""}
-          onChange={(event) => {
-            const chosen = speech.voices.find((candidate) => candidate.voiceURI === event.currentTarget.value);
-            if (chosen === undefined) return;
-            if (onChangePreferences({ voice: voicePreferenceOf(chosen) })) {
-              announce(`Voice changed to ${chosen.name}.${chosen.localService ? "" : " This network voice sends the text being read to an online speech service."}`);
-            }
-          }}
-        />
+    <section className="reader-speech reader-player" aria-labelledby="reader-speech-heading">
+      <div className="reader-player__inner">
+        <div className="reader-player__row">
+          <h2 id="reader-speech-heading" className="reader-player__title">
+            Read aloud
+          </h2>
+          <div className="reader-speech__buttons">
+            {button("Play", status !== "speaking" && status !== "paused", () => speech.play(position.activeBlockId), status === "paused" ? "Speech is paused. Use Resume." : "Already reading.", "primary")}
+            {button("Pause", status === "speaking", () => speech.pause(), "Speech is not playing.")}
+            {button("Resume", status === "paused", () => speech.resume(), "Speech is not paused.", "primary")}
+            {button("Stop", status === "speaking" || status === "paused", () => speech.stop(), "Speech is not playing.")}
+          </div>
+          {children}
+          <p id={STATE_ID} className="reader-speech__state">
+            {stateText(speech.snapshot, position)}
+          </p>
+        </div>
+        <div className="reader-speech__settings">
+          <SelectField
+            label="Reading speed"
+            options={rates.map((rate) => ({ value: String(rate), label: rateLabel(rate) }))}
+            value={String(preferences.rate)}
+            onChange={(event) => {
+              const rate = Number(event.currentTarget.value);
+              if (onChangePreferences({ rate })) announce(`Reading speed ${rateLabel(rate)}.`);
+            }}
+          />
+          <SelectField
+            label="Voice"
+            description={voiceDescription(speech.resolution)}
+            options={voiceOptions}
+            value={voice?.voiceURI ?? ""}
+            onChange={(event) => {
+              const chosen = speech.voices.find((candidate) => candidate.voiceURI === event.currentTarget.value);
+              if (chosen === undefined) return;
+              if (onChangePreferences({ voice: voicePreferenceOf(chosen) })) {
+                announce(`Voice changed to ${chosen.name}.${chosen.localService ? "" : " This network voice sends the text being read to an online speech service."}`);
+              }
+            }}
+          />
+        </div>
       </div>
     </section>
   );

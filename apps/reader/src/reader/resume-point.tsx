@@ -7,6 +7,7 @@
  */
 import type { ReactElement } from "react";
 import type { AccessibleDocument, DocumentBlock } from "@accessibility/core";
+import { buttonClassName } from "@accessibility/ui";
 import { formatMediaTime } from "./block-dom";
 import { sourceTime, sourceTimeText } from "./source-time";
 
@@ -40,10 +41,12 @@ export interface ResumePointProps {
 
 export function ResumePoint({ document: doc, block, onContinue }: ResumePointProps): ReactElement {
   return (
-    <section className="reader-resume" aria-labelledby="reader-resume-heading">
-      <h2 id="reader-resume-heading">Resume point</h2>
+    <section className="a11y-card a11y-card--raised reader-resume" aria-labelledby="reader-resume-heading">
+      <h2 id="reader-resume-heading" className="reader-eyebrow">
+        Resume point
+      </h2>
       <p id={DESCRIPTION_ID}>The transcript marks where to continue reading. {resumeLocationText(doc, block)}</p>
-      <button type="button" aria-describedby={DESCRIPTION_ID} onClick={() => onContinue(block.id)}>
+      <button type="button" className={buttonClassName("primary", { size: "lg", className: "reader-resume__action" })} aria-describedby={DESCRIPTION_ID} onClick={() => onContinue(block.id)}>
         {resumeActionName(doc, block)}
       </button>
     </section>

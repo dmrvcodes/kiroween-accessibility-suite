@@ -4,6 +4,7 @@
  * (a native `disabled` button would drop focus) and is described by the position text.
  */
 import type { ReactElement } from "react";
+import { buttonClassName } from "@accessibility/ui";
 import { activeBlockIndex, canStep, type ReadingPosition, type StepDirection } from "./reading-position";
 
 export const FIRST_BLOCK_MESSAGE = "This is the first block.";
@@ -32,6 +33,7 @@ export function BlockNavigation({ position, onStep, onUnavailable }: BlockNaviga
     return (
       <button
         type="button"
+        className={buttonClassName("secondary", { size: "sm" })}
         aria-disabled={available ? undefined : "true"}
         aria-describedby={available ? undefined : DESCRIPTION_ID}
         onClick={() => {
@@ -45,8 +47,10 @@ export function BlockNavigation({ position, onStep, onUnavailable }: BlockNaviga
   };
   return (
     <nav className="reader-block-nav" aria-label="Block navigation">
-      {button("previous", "Previous block")}
-      {button("next", "Next block")}
+      <div className="reader-block-nav__buttons">
+        {button("previous", "Previous block")}
+        {button("next", "Next block")}
+      </div>
       <p id={DESCRIPTION_ID} className="reader-block-nav__position">
         {positionDescription(position)}
       </p>

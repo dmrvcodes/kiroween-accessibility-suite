@@ -5,6 +5,7 @@
  * (Cancel), like the delete confirmation in the saved-documents list.
  */
 import { useEffect, useRef, type ReactElement, type Ref } from "react";
+import { buttonClassName } from "@accessibility/ui";
 import { MAX_IMPORT_FILE_BYTES } from "../import/bundle-file";
 
 export const IMPORT_BUTTON_NAME = "Import Captions transcript";
@@ -35,6 +36,7 @@ export function ImportControl({ busy, replaceTitle, onFile, onReplace, onCancel,
     <div className="reader-import">
       <button
         type="button"
+        className={buttonClassName("secondary", { size: "sm" })}
         ref={triggerRef}
         aria-describedby={HINT_ID}
         aria-disabled={busy || asking ? "true" : undefined}
@@ -44,7 +46,7 @@ export function ImportControl({ busy, replaceTitle, onFile, onReplace, onCancel,
       >
         {IMPORT_BUTTON_NAME}
       </button>
-      <p id={HINT_ID} className="reader-actions__note">
+      <p id={HINT_ID} className="reader-import__hint">
         {IMPORT_HINT}
       </p>
       {/* Opened only by the button above, so it is not a second tab stop. */}
@@ -63,17 +65,19 @@ export function ImportControl({ busy, replaceTitle, onFile, onReplace, onCancel,
         }}
       />
       {asking ? (
-        <div role="group" aria-labelledby={QUESTION_ID} className="reader-library__actions">
+        <div role="group" aria-labelledby={QUESTION_ID} className="a11y-callout reader-confirm">
           <p id={QUESTION_ID} className="reader-library__question">
             “{replaceTitle}” is already saved in Reader. Replace the saved copy with this transcript? Bookmarks on parts that are not in the
             transcript will be removed.
           </p>
-          <button type="button" disabled={busy} onClick={onReplace}>
-            Replace saved copy
-          </button>
-          <button type="button" ref={cancel} disabled={busy} onClick={onCancel}>
-            Cancel import
-          </button>
+          <div className="a11y-toolbar">
+            <button type="button" className={buttonClassName("danger", { size: "sm" })} disabled={busy} onClick={onReplace}>
+              Replace saved copy
+            </button>
+            <button type="button" className={buttonClassName("secondary", { size: "sm" })} ref={cancel} disabled={busy} onClick={onCancel}>
+              Cancel import
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

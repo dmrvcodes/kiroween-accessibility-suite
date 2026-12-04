@@ -6,6 +6,7 @@
  * becomes empty (`onListEmptied`).
  */
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { buttonClassName } from "@accessibility/ui";
 import type { SavedDocumentSummary } from "../storage/reader-library";
 
 export const EMPTY_LIBRARY_TEXT = "No saved documents yet. Open a lesson with the Reader toolbar button, then choose Save document, or choose Import Captions transcript to add a transcript exported by Captions.";
@@ -40,8 +41,20 @@ export function LibraryView({ documents, loading, onOpen, onDelete, onListEmptie
     setFocusTarget(null);
   }, [focusTarget]);
 
-  if (documents === null) return <p>{loading ? "Loading saved documents…" : "Saved documents could not be listed."}</p>;
-  if (documents.length === 0) return <p>{EMPTY_LIBRARY_TEXT}</p>;
+  if (documents === null) {
+    return (
+      <div className="a11y-card reader-library-empty">
+        <p className="a11y-empty">{loading ? "Loading saved documents…" : "Saved documents could not be listed."}</p>
+      </div>
+    );
+  }
+  if (documents.length === 0) {
+    return (
+      <div className="a11y-card reader-library-empty">
+        <p className="a11y-empty">{EMPTY_LIBRARY_TEXT}</p>
+      </div>
+    );
+  }
 
   const register = (key: string) => (element: HTMLButtonElement | null) => {
     if (element === null) buttons.current.delete(key);
@@ -64,7 +77,7 @@ export function LibraryView({ documents, loading, onOpen, onDelete, onListEmptie
 
   return (
     <>
-      <p>
+      <p className="reader-library__count">
         {documents.length} saved {documents.length === 1 ? "document" : "documents"}, most recently saved first.
       </p>
       <ul className="reader-library" aria-label="Saved documents">
@@ -72,7 +85,7 @@ export function LibraryView({ documents, loading, onOpen, onDelete, onListEmptie
           const titleId = `reader-library-title-${index}`;
           const questionId = `reader-library-question-${index}`;
           return (
-            <li key={summary.id} className="reader-library__item">
+            <li key={summary.id} className="a11y-card reader-library__item">
               <h2 id={titleId} className="reader-library__title">
                 {summary.title}
               </h2>
@@ -82,15 +95,16 @@ export function LibraryView({ documents, loading, onOpen, onDelete, onListEmptie
                 {summary.blockCount === 1 ? "block" : "blocks"}.
               </p>
               {confirming === summary.id ? (
-                <div role="group" aria-labelledby={questionId} className="reader-library__actions">
+                <div role="group" aria-labelledby={questionId} className="a11y-callout reader-library__actions reader-confirm">
                   <p id={questionId} className="reader-library__question">
                     Delete “{summary.title}” and its bookmarks? This cannot be undone.
                   </p>
-                  <button type="button" disabled={busy} onClick={() => void confirmDelete(summary, index)}>
+                  <button type="button" className={buttonClassName("danger", { size: "sm" })} disabled={busy} onClick={() => void confirmDelete(summary, index)}>
                     Delete permanently
                   </button>
                   <button
                     type="button"
+                    className={buttonClassName("secondary", { size: "sm" })}
                     ref={register(`cancel:${summary.id}`)}
                     disabled={busy}
                     onClick={() => {
@@ -103,11 +117,12 @@ export function LibraryView({ documents, loading, onOpen, onDelete, onListEmptie
                 </div>
               ) : (
                 <div className="reader-library__actions">
-                  <button type="button" ref={register(`open:${summary.id}`)} onClick={() => onOpen(summary.id)}>
+                  <button type="button" className={buttonClassName("primary", { size: "sm" })} ref={register(`open:${summary.id}`)} onClick={() => onOpen(summary.id)}>
                     Open<span className="visually-hidden"> {summary.title}</span>
                   </button>
                   <button
                     type="button"
+                    className={buttonClassName("quiet", { size: "sm" })}
                     ref={register(`delete:${summary.id}`)}
                     onClick={() => {
                       setConfirming(summary.id);
