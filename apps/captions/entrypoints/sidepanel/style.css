@@ -565,6 +565,12 @@ mark {
   .a11y-card {
     padding-inline: var(--a11y-space-1);
   }
+  .search,
+  .search form {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overflow-x: clip;
+  }
   /* Uppercase, letter-spaced labels break mid-word at this width; plain bold text fits. */
   .card-eyebrow,
   .caption-stage__label,
