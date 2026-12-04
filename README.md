@@ -1,5 +1,7 @@
 # Kiroween Accessibility Suite
 
+**Illustrative scenario:** Mia, a student with mild hearing loss and low vision, misses a sentence during a web lesson. Captions lets her recover that moment while the lesson continues; she exports it to Reader and resumes in larger, calmer text. Mia is a persona for the demo, not a research participant.
+
 Two Chrome extensions for learners who miss part of a web lesson. **Captions** is for deaf and hard-of-hearing learners: it turns the audio of the tab you choose into live captions, keeps a searchable transcript in your browser, and lets you look back at the last 45 seconds of finalized captions while the live captions keep running. **Reader** is for learners who need text-to-speech and control over layout: it turns a lesson page into a clean reading view with adjustable text size, spacing, line length and theme, and reads it aloud block by block. A Captions transcript can be exported and opened in Reader at the moment you selected.
 
 <!-- 45 seconds: .kiro/specs/captions/requirements.md C-13 -->
@@ -15,7 +17,7 @@ Each extension installs on its own. Neither imports code from the other. Both ar
 
 ## Install
 
-1. Download the Captions and Reader ZIP files from the GitHub Release: [RELEASE_URL](RELEASE_URL).
+1. Download the Captions and Reader ZIP files from the [Kiroween judge release](https://github.com/dmrvcodes/kiroween-accessibility-suite/releases/tag/kiroween-2026-judge).
 2. Unzip each file.
 3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select each unzipped folder.
 4. Open the demo lesson: <https://kiroween-accessibility-demo.onrender.com/> (narrated video for Captions) and <https://kiroween-accessibility-demo.onrender.com/article.html> (article for Reader).
@@ -52,7 +54,7 @@ On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions
 
 ## Known limitations
 
-- All judges share one public demo allowance on the hosted service: one caption stream at a time and 36,000 s (10 hours) of audio in total. The caption service counts this in memory, so the count starts again whenever the free instance restarts. If another judge is captioning, Start is refused with a message that still mentions an access code; choose Start again later, since a stream lasts at most 15 minutes. When the audio allowance is used up, the panel says so; neither message has been seen in a browser yet.
+- All judges share one public demo allowance on the hosted service: one caption stream at a time and 36,000 s (10 hours) of audio in total. The caption service counts this in memory, so the count starts again whenever the free instance restarts. If another judge is captioning, the judge build asks you to try again later; a stream lasts at most 15 minutes. When the audio allowance is used up, the panel says so. Neither limit message has been seen in a browser yet.
 - Each caption stream is limited to 15 minutes. Start again to continue.
 - The free instance sleeps after 15 minutes without traffic and needs time to wake (see [First run](#first-run-the-caption-service-may-be-asleep)).
 - Desktop Chrome only. Edge is intended but has not been tried (see below). Mobile browsers, Safari and Firefox are out of scope. English speech and English interface only.
@@ -66,9 +68,9 @@ On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions
 
 - Screen readers (VoiceOver, NVDA) on this build.
 - Windows and Edge. The recorded browser runs used Google Chrome 158 and 159 on macOS.
-- Installing from the Release ZIP files. The hosted runs loaded the built extension folder.
+- Listening to the captured tab audio and Reader's speech output. A scripted hosted run loaded both extensions from the Release ZIP contents and verified export, import, resume focus and a speech-controller state change ([record](docs/verification/2026-12-04-release-zip-hosted-smoke.md)).
 - A Start on a sleeping caption service with the no-code flow, and the "Starting the caption service…" text in a real panel.
-- Video-time links and Export to Reader with Deepgram captions on the hosted service. Both were checked with sample captions: video-time links on the hosted service on 2026-12-02, export locally on 2026-11-24.
+- Video-time links with Deepgram captions on the hosted service. Links were checked with sample captions on 2026-12-02; export with Deepgram captions passed in the [Release ZIP hosted smoke](docs/verification/2026-12-04-release-zip-hosted-smoke.md).
 - Two judges captioning at the same time (the hosted service allows one stream).
 - Chrome's own zoom setting (200 % and 400 % were checked only by viewport emulation), and listening to the captured tab audio and Reader's speech output.
 - Testing with learners who have low vision or hearing loss. None has taken place yet.

@@ -4,8 +4,8 @@
 
 ## Build and environment
 
-- Source: `013a76b` plus the pending no-code error-copy and test-runner changes in the working tree. Record the release SHA after commit; do not present this as a test of a different commit.
-- Command: `pnpm package:judge`, then `node --experimental-strip-types scripts/hosted-release-smoke.ts` from `e2e/`.
+- Source code and judge packages: `db1a1a1`. The same ZIP SHA-256 values were reproduced after that commit. The later release-link documentation change does not alter extension code.
+- Command: `pnpm package:judge`, then `pnpm --filter @accessibility/e2e smoke:hosted-release`.
 - Captions ZIP SHA-256: `e8068138a55349d41cb5b9cd78ddbaf1188511763009f724053c32d379962c4a`.
 - Reader ZIP SHA-256: `60b03cddcb9b008df378b9cc63422a4d603b80a90c8d94dc988521a03dd8d501`.
 - Browser: Google Chrome 159.0.8154.59 on macOS in a temporary profile; `Extensions.loadUnpacked` loaded directories extracted from the ZIPs. Captions ID matched the hosted allowlist: `glhfgejoljbmglaffgpjhgkpgpmenimc`.
