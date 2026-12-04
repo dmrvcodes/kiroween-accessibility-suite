@@ -43,6 +43,8 @@ services:
         value: deepgram
       - key: SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER
         value: "false"
+      - key: SPEECH_GATEWAY_PUBLIC_DEMO
+        value: "true"
       - key: DEEPGRAM_API_KEY
         sync: false
       - key: SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS

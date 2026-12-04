@@ -120,6 +120,9 @@ export async function buildServer(options: GatewayServerOptions): Promise<Fastif
           // Browsers always send Origin on a cross-origin POST, so this keeps web pages out. A
           // missing Origin (curl, scripts) is allowed: the access code is the authentication.
           const origin = request.headers.origin;
+          if (credentials.publicDemo && origin === undefined) {
+            return replyError(reply, 403, "origin_not_allowed", "A browser extension origin is required.");
+          }
           if (origin !== undefined && !isAllowedOrigin(origin)) {
             return replyError(reply, 403, "origin_not_allowed", "Only allowed browser-extension origins may request credentials.");
           }

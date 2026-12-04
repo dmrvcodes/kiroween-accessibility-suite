@@ -46,7 +46,7 @@ import type { ArchiveView } from "../transcript/archive-view";
 import type { ArchiveClientState } from "./archive-requests";
 import { TranscriptLibrary } from "./transcript-library";
 import { navigationAvailability } from "./source-navigation";
-import { CAPTIONS_SPEECH_PROVIDER } from "../config";
+import { CAPTIONS_PUBLIC_DEMO, CAPTIONS_SPEECH_PROVIDER } from "../config";
 import type { TranscriptNavigation } from "./transcript-view";
 import { transcriptDocumentId } from "../transcript/transcript-reducer";
 import { ExportControl } from "./export-control";
@@ -291,27 +291,21 @@ export function CaptionsApp({
 
   return (
     <main data-reduce-motion={preferences.reduceMotion ? "true" : "false"} style={surfaceStyle}>
-      <h1 ref={titleRef} tabIndex={-1}>
-        Captions
-      </h1>
-      <section aria-labelledby={`${ids}-about`}>
-        <h2 id={`${ids}-about`}>Before you start</h2>
-        <p>
-          When you choose <strong>Start captions</strong>, Captions captures the audio of the tab you are viewing and sends
-          it through the project gateway (the caption service) to the configured speech provider to create captions. You
-          keep hearing the tab while it is captured. The project does not store a raw audio recording.
-        </p>
+      <header className="captions-hero">
+        <span className="captions-hero__label">Your tab, in words</span>
+        <h1 ref={titleRef} tabIndex={-1}>Captions</h1>
+        <p>Follow along with live captions. When you miss a moment, come back to it here.</p>
+      </header>
+      <section className="captions-intro" aria-labelledby={`${ids}-about`}>
+        <h2 id={`${ids}-about`}>Ready when you are</h2>
+        <p>Open the tab you want to caption, then choose Start captions below. Its sound will keep playing.</p>
         <p>
           {CAPTIONS_SPEECH_PROVIDER === "deepgram"
-            ? "This build sends captured audio through the project gateway to Deepgram for live speech recognition. Deepgram processes it under its own data-handling terms."
-            : "This build uses a deterministic sample provider. It does not recognize spoken words and returns sample captions so you can explore the workflow."}
-        </p>
-        <p>
-          Capture continues until you choose <strong>Stop captions</strong> or close the tab. To caption a tab, click the
-          Captions button in the browser toolbar while viewing that tab, then start here.
+            ? "With your consent, this tab’s audio goes through the caption service to Deepgram. The project does not save a raw recording. Stop ends capture."
+            : "This demo shows sample captions. It does not recognize speech. Stop ends capture."}
         </p>
       </section>
-      <section aria-labelledby={`${ids}-access`}>
+      {CAPTIONS_PUBLIC_DEMO ? null : <section aria-labelledby={`${ids}-access`}>
         <h2 id={`${ids}-access`}>Caption access</h2>
         <StatusMessage>{accessStatusText(access, now, formatTime)}</StatusMessage>
         {accessReady ? null : (
@@ -336,10 +330,20 @@ export function CaptionsApp({
             </button>
           </form>
         )}
-      </section>
+      </section>}
+      {CAPTIONS_PUBLIC_DEMO && access?.status === "exchanging" ? (
+        <StatusMessage>Connecting to the caption service…</StatusMessage>
+      ) : null}
+      {CAPTIONS_PUBLIC_DEMO && access?.status === "none" && access.reason !== null ? (
+        <p role="alert" className="info">
+          {access.reason === "quota_exhausted"
+            ? "The caption demo has reached its usage limit. Please try again later."
+            : "The caption service is unavailable right now. Choose Start captions to try again."}
+        </p>
+      ) : null}
       <SessionControls
         state={state}
-        accessReady={accessReady}
+        accessReady={accessReady || CAPTIONS_PUBLIC_DEMO}
         focusConsentRequest={consentFocusRequest}
         onAccessMissing={() => focusAccessField("Enter your access code and choose Unlock captions before starting.")}
         onStart={onStart}

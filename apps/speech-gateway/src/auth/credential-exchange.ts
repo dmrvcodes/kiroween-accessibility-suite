@@ -18,6 +18,7 @@ export interface ConfiguredAccessCode {
 
 export interface CredentialExchangeDeps {
   readonly codes: readonly ConfiguredAccessCode[];
+  readonly publicGrantId?: string | null;
   readonly grants: GrantStore;
   readonly signer: CredentialSigner;
   readonly credentialTtlMs: number;
@@ -38,8 +39,9 @@ export interface CredentialExchange {
 export function createCredentialExchange(deps: CredentialExchangeDeps): CredentialExchange {
   return {
     async exchange(accessCode) {
-      const matches = await Promise.all(deps.codes.map((entry) => verifyAccessCode(accessCode, entry.hash)));
-      const match = deps.codes.find((_, index) => matches[index] === true);
+      const publicRequest = accessCode === "public-demo" && deps.publicGrantId !== undefined && deps.publicGrantId !== null;
+      const matches = publicRequest ? [] : await Promise.all(deps.codes.map((entry) => verifyAccessCode(accessCode, entry.hash)));
+      const match = publicRequest ? { grantId: deps.publicGrantId! } : deps.codes.find((_, index) => matches[index] === true);
       if (match === undefined) return { ok: false, code: "invalid_access_code" };
       const now = deps.now();
       const status = deps.grants.status(match.grantId, now);

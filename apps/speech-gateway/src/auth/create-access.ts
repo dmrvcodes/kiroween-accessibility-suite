@@ -20,6 +20,7 @@ import { createCredentialSigner, MIN_CREDENTIAL_SECRET_BYTES } from "./stream-cr
 export interface CredentialEndpoint {
   readonly exchange: CredentialExchange;
   readonly rateLimiter: RateLimiter;
+  readonly publicDemo?: boolean;
 }
 
 export interface GatewayAccess {
@@ -51,7 +52,11 @@ export function createGatewayAccess(config: GatewayConfig, now: () => number): G
     if (hash === null) throw new Error("An access-code hash is malformed.");
     return { grantId: grantIdFor(encoded), hash };
   });
-  const grants = createInMemoryGrantStore(codes.map(({ grantId }) => ({ id: grantId, ...access.grant })));
+  const publicGrantId = access.publicDemo ? "public-demo" : null;
+  const grants = createInMemoryGrantStore([
+    ...codes.map(({ grantId }) => ({ id: grantId, ...access.grant })),
+    ...(publicGrantId === null ? [] : [{ id: publicGrantId, ...access.grant }]),
+  ]);
   const secret =
     access.credentialSecret === null ? randomBytes(MIN_CREDENTIAL_SECRET_BYTES) : Buffer.from(access.credentialSecret, "utf8");
   const signer = createCredentialSigner(secret);
@@ -59,8 +64,9 @@ export function createGatewayAccess(config: GatewayConfig, now: () => number): G
     mode: access.mode,
     authorizer: createGrantAuthorizer({ signer, grants, now }),
     credentials: {
-      exchange: createCredentialExchange({ codes, grants, signer, credentialTtlMs: access.credentialTtlMs, now }),
+      exchange: createCredentialExchange({ codes, publicGrantId, grants, signer, credentialTtlMs: access.credentialTtlMs, now }),
       rateLimiter: createRateLimiter({ perMinute: access.exchangeAttemptsPerMinute, burst: access.exchangeBurst }),
+      publicDemo: access.publicDemo === true,
     },
     grants,
     ephemeralSecret: access.credentialSecret === null,

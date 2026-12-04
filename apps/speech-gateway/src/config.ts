@@ -52,6 +52,8 @@ export interface AccessConfig {
    * `dev-allow-all`: development-only, set by `SPEECH_GATEWAY_DEV_ALLOW_ALL=true`; refused in production.
    */
   readonly mode: "grants" | "dev-allow-all";
+  /** Explicit, quota-bound public demo grant; never enabled by default. */
+  readonly publicDemo?: boolean;
   /** One grant per hash; produced by `pnpm --filter @accessibility/speech-gateway hash-code`. */
   readonly accessCodeHashes: readonly string[];
   /** HMAC key for stream credentials; null means a random key per process (development only). */
@@ -80,6 +82,7 @@ export interface GatewayConfig {
 
 export const DEFAULT_ACCESS: AccessConfig = {
   mode: "grants",
+  publicDemo: false,
   accessCodeHashes: [],
   credentialSecret: null,
   credentialTtlMs: 30 * 60 * 1000,
@@ -131,6 +134,7 @@ const envSchema = z
     SPEECH_GATEWAY_IDLE_TIMEOUT_SECONDS: positiveInt(DEFAULT_LIMITS.idleTimeoutMs / 1000, 600),
     SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS: positiveInt(DEFAULT_LIMITS.maxConcurrentStreams, 1_000),
     SPEECH_GATEWAY_DEV_ALLOW_ALL: z.enum(["true", "false"]).default("false"),
+    SPEECH_GATEWAY_PUBLIC_DEMO: z.enum(["true", "false"]).default("false"),
     SPEECH_GATEWAY_ACCESS_CODE_HASHES: z
       .string()
       .default("")
@@ -173,7 +177,7 @@ const envSchema = z
       if (env.SPEECH_GATEWAY_DEV_ALLOW_ALL === "true") {
         ctx.addIssue({ code: "custom", path: ["SPEECH_GATEWAY_DEV_ALLOW_ALL"], message: "is not allowed when NODE_ENV=production" });
       }
-      if (env.SPEECH_GATEWAY_ACCESS_CODE_HASHES.length === 0) {
+      if (env.SPEECH_GATEWAY_ACCESS_CODE_HASHES.length === 0 && env.SPEECH_GATEWAY_PUBLIC_DEMO !== "true") {
         ctx.addIssue({ code: "custom", path: ["SPEECH_GATEWAY_ACCESS_CODE_HASHES"], message: "is required when NODE_ENV=production" });
       }
       if (env.SPEECH_GATEWAY_CREDENTIAL_SECRET === undefined) {
@@ -219,6 +223,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): G
     },
     access: {
       mode: value.SPEECH_GATEWAY_DEV_ALLOW_ALL === "true" ? "dev-allow-all" : "grants",
+      publicDemo: value.SPEECH_GATEWAY_PUBLIC_DEMO === "true",
       accessCodeHashes: value.SPEECH_GATEWAY_ACCESS_CODE_HASHES,
       credentialSecret: value.SPEECH_GATEWAY_CREDENTIAL_SECRET ?? null,
       credentialTtlMs: value.SPEECH_GATEWAY_CREDENTIAL_TTL_SECONDS * 1000,

@@ -22,6 +22,8 @@ export const GATEWAY_STREAM_URL = gatewayStreamUrl(GATEWAY_BASE_URL);
 export const GATEWAY_HOST_PERMISSION = buildConfig.gatewayHostPermission;
 export const DEMO_MEDIA_ORIGINS = buildConfig.demoMediaOrigins;
 export const CAPTIONS_SPEECH_PROVIDER = buildConfig.speechProvider;
+/** Public demo grants are requested only after the user's explicit Start action. */
+export const CAPTIONS_PUBLIC_DEMO = import.meta.env.MODE === "judge";
 
 export function gatewayStreamUrl(baseUrl: string): string {
   const url = new URL(GATEWAY_STREAM_PATH, baseUrl);

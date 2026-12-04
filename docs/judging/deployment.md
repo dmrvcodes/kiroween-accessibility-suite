@@ -55,7 +55,7 @@ Reader has no gateway dependency. Package it with `pnpm --filter @accessibility/
 
 ## Secrets
 
-Set `DEEPGRAM_API_KEY` and `SPEECH_GATEWAY_ACCESS_CODE_HASHES` in the Render Dashboard, never in the extension build or Git. `WXT_*` values are public build configuration. Share the plaintext access code only in the Devpost judge-only testing instructions. Check Deepgram's current data-processing terms before sharing the code, and describe that processing in the submission.
+Set `DEEPGRAM_API_KEY` in the Render Dashboard, never in the extension build or Git. The judging profile enables `SPEECH_GATEWAY_PUBLIC_DEMO` so the extension requests a quota-bound temporary credential after Start. Keep the audio quota, session duration, rate limit and concurrency limit finite. Public demo grants reset their counters when the free instance restarts. Check Deepgram's current data-processing terms and describe that processing in the submission.
 
 ## Judge access package
 
@@ -63,7 +63,7 @@ Provide on Devpost:
 
 - a link to the public GitHub repository and a release containing both extension ZIPs;
 - the HTTPS demo URL;
-- the judge-only Captions access code and short installation and start instructions;
+- short installation and start instructions; the judging build has no access-code step;
 - a public YouTube demo under three minutes showing the spoken-audio flow, recovery, source navigation, export and Reader resume and text-to-speech;
 - an English description and a factual Kiro-use write-up ([docs/kiro.md](../kiro.md); draft in [devpost-draft.md](devpost-draft.md)).
 

@@ -18,7 +18,7 @@ A learner with hearing loss who misses a sentence cannot rewind a live lesson wi
 
 A pnpm monorepo in strict TypeScript. Three shared packages: `core` (document model, transfer bundle, search, bookmarks, preferences, speech protocol; no browser APIs), `browser` (per-app IndexedDB storage) and `ui` (accessible React primitives and tokens). Two WXT extensions sit on top; neither imports the other.
 
-In Captions, the service worker owns the session, an offscreen document owns capture and the WebSocket, and the side panel is only a view. A Fastify gateway keeps the Deepgram key server-side, exchanges an access code for a short-lived credential, enforces limits and streams to Deepgram `nova-3`.
+In Captions, the service worker owns the session, an offscreen document owns capture and the WebSocket, and the side panel is only a view. A Fastify gateway keeps the Deepgram key server-side, issues a quota-bound temporary demo credential, enforces limits and streams to Deepgram `nova-3`.
 
 Kiro specs and steering drove the work: 3 specs, 110 EARS criteria, 33 tasks ([details](../kiro.md)). Deployment, Render configuration and browser verification were driven from Claude Code.
 
@@ -64,9 +64,9 @@ TypeScript, React, WXT, Chrome extension APIs (tabCapture, offscreen, sidePanel,
 
 **Install.** Download the Captions and Reader ZIPs from [RELEASE_URL](RELEASE_URL) and unzip both. Open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select each folder. Captions needs Chrome 116 or later.
 
-**Access code:** in the private testing-instructions field.
+**Access:** the judging build requests temporary demo access when you choose Start captions.
 
-**First run.** The caption service sleeps after 15 minutes without traffic. Opening the Captions panel starts waking it (13–18 s in our test). If you choose Unlock or Start sooner, Captions keeps checking for up to 90 s, shows "Starting the caption service. This can take up to a minute." and keeps your typed code (tested, not yet seen in a hosted run).
+**First run.** The caption service sleeps after 15 minutes without traffic. Opening the Captions panel starts waking it (13–18 s in our test). If you choose Start sooner, Captions keeps checking for up to 90 s and shows "Starting the caption service. This can take up to a minute." The new automatic access path still needs a hosted browser check.
 
 <!-- 15 min: docs/deployment/render.md. 13–18 s: 2026-12-02 smoke. 90 s: apps/captions/tests/gateway-wake.test.ts. 116: apps/captions/wxt.config.ts -->
 
@@ -76,8 +76,7 @@ TypeScript, React, WXT, Chrome extension APIs (tabCapture, offscreen, sidePanel,
 
 1. Open the demo page and play the video.
 2. Choose the Captions toolbar button to open the side panel.
-3. Enter the access code and choose **Unlock captions**.
-4. Tick the consent box and choose **Start captions**. Captions appear as the video speaks (see the note below).
+3. Tick the consent box and choose **Start captions**. Temporary demo access is requested automatically. Captions appear as the video speaks (see the note below).
 5. Choose **Recover missed moment**, read the frozen captions, then **Return to live captions**.
 6. Choose **Export transcript to Reader** (or, in the recovery view, select a caption and choose **Export selected moment to Reader**).
 

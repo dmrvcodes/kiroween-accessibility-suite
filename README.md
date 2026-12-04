@@ -19,7 +19,7 @@ Each extension installs on its own. Neither imports code from the other. Both ar
 2. Unzip each file.
 3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select each unzipped folder.
 4. Open the demo lesson: <https://kiroween-accessibility-demo.onrender.com/> (video for Captions) and <https://kiroween-accessibility-demo.onrender.com/article.html> (article for Reader).
-5. The Captions access code is in the Devpost **Testing instructions** (private field for judges).
+5. In Captions, confirm audio sharing and choose **Start captions**. The judging build requests temporary demo access automatically.
 
 Captions requires Chrome 116 or later.
 
@@ -29,7 +29,7 @@ Captions requires Chrome 116 or later.
 
 The hosted caption service runs on a free Render instance that goes to sleep after 15 minutes without traffic ([Render setup](docs/deployment/render.md)). Opening the Captions panel sends one request that starts waking it. In the hosted test on 2026-12-02, run while the service still used sample captions, it answered 13–18 s after a cold start (17.4 s and 17.8 s after a panel opened, 13.2 s after Start) ([hosted smoke](docs/verification/2026-12-02-hosted-staging-smoke.md)).
 
-If you choose **Unlock captions** or **Start captions** while the service is still waking, Captions keeps checking for up to 90 s, shows "Starting the caption service. This can take up to a minute." and keeps the code you typed in the field. This waiting text is covered by automated tests ([`apps/captions/tests/captions-app.test.tsx`](apps/captions/tests/captions-app.test.tsx), [`apps/captions/tests/gateway-wake.test.ts`](apps/captions/tests/gateway-wake.test.ts)) but has not yet been seen in a hosted browser run. If the service still does not answer, wait a minute and choose the same button again.
+When you choose **Start captions** while the service is waking, Captions checks for up to 90 s and shows "Starting the caption service. This can take up to a minute." If the service does not answer, choose Start captions again. The public demo access flow still needs a hosted browser verification.
 
 <!-- 15 minutes: docs/deployment/render.md (Render free plan). 13–18 s, 17.4 s, 17.8 s, 13.2 s: docs/verification/2026-12-02-hosted-staging-smoke.md. 90 s: apps/captions/tests/gateway-wake.test.ts ("never waking": unreachable after 90–98 s). -->
 
@@ -37,7 +37,7 @@ If you choose **Unlock captions** or **Start captions** while the service is sti
 
 - **Captions** captures tab audio only after you tick the consent checkbox and choose **Start captions**, and stops when you choose **Stop captions**.
 - The audio goes through the project gateway (the caption service, hosted on Render) to Deepgram (model `nova-3`) for speech recognition. Deepgram processes it under its own data-handling terms. The gateway forwards audio and discards it; it stores no raw audio and no transcripts, and its logs hold only codes and counts.
-- Transcripts, bookmarks and preferences stay in your browser, in each app's own IndexedDB database. The access code is never stored; Captions keeps only a short-lived credential for the browser session.
+- Transcripts, bookmarks and preferences stay in your browser, in each app's own IndexedDB database. Captions keeps only a short-lived demo credential for the browser session.
 - When the Captions panel opens it sends one `GET /health` request with no user data to the caption service, so a sleeping service starts waking. Reconnects of the panel do not repeat it.
 - Local and staging builds use a fake provider that returns **sample captions** and does not recognize speech. The panel says so.
 - **Reader** reads a page only after you choose its toolbar button, and extraction, cleaning and storage happen in your browser. It picks on-device voices by itself; network voices offered by the browser are labelled and are used only if you choose one.
@@ -46,7 +46,7 @@ If you choose **Unlock captions** or **Start captions** while the service is sti
 
 ## Known limitations
 
-- One caption stream at a time on the hosted service. While another session is captioning with the same access code, Start is refused with a message that says so.
+- One caption stream at a time on the hosted service. If another demo session is active, Start shows a capacity message.
 - Each caption stream is limited to 15 minutes. Start again to continue.
 - Desktop Chrome only. Edge is intended but has not been tried (see below). Mobile browsers, Safari and Firefox are out of scope. English speech and English interface only.
 - Recognition accuracy has been measured once, on one synthetic narration (macOS text-to-speech, 54 s, 140 words): word error rate 0.7 % through a local gateway, without the browser ([Deepgram run](docs/verification/2026-12-03-deepgram-local.md)). A human voice in a normal room will likely score lower.

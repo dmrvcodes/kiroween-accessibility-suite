@@ -49,14 +49,15 @@ async function main(): Promise<void> {
       ...(access.mode === "grants"
         ? {
             credentials: CREDENTIAL_EXCHANGE_PATH,
-            grants: config.access.accessCodeHashes.length,
+            grants: config.access.accessCodeHashes.length + (config.access.publicDemo ? 1 : 0),
+            publicDemo: config.access.publicDemo === true,
             credentialSecret: access.ephemeralSecret ? "random-per-process" : "configured",
           }
         : {}),
     },
     "speech gateway ready",
   );
-  if (access.mode === "grants" && config.access.accessCodeHashes.length === 0) {
+  if (access.mode === "grants" && config.access.accessCodeHashes.length === 0 && !config.access.publicDemo) {
     app.log.warn("no access codes configured: every credential exchange will be rejected (see README, hash-code)");
   }
   if (config.production && config.provider === "fake") {

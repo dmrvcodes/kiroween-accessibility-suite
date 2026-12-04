@@ -42,6 +42,7 @@ import {
 } from "../src/access/gateway-wake";
 import {
   CREDENTIAL_EXCHANGE_TIMEOUT_MS,
+  CAPTIONS_PUBLIC_DEMO,
   GATEWAY_CREDENTIALS_URL,
   GATEWAY_HEALTH_URL,
   GATEWAY_PREWARM_MIN_INTERVAL_MS,
@@ -266,7 +267,13 @@ export default defineBackground(() => {
       }
       const work =
         command.type === "session.start"
-          ? coordinator.start(command.tabId)
+          ? (async () => {
+              if (CAPTIONS_PUBLIC_DEMO && (await access.credentialForStream()) === null) {
+                await access.submit("public-demo");
+                if ((await access.credentialForStream()) === null) return;
+              }
+              await coordinator.start(command.tabId);
+            })()
           : command.type === "session.stop"
             ? coordinator.stop(command.sessionId)
             : access.submit(command.accessCode);
