@@ -429,3 +429,63 @@ describe("stream admission with credentials (C-3, C-12)", () => {
     for (const secret of [CODE, "wrong-code-value", hash, credential, SECRET]) expect(logs).not.toContain(secret);
   });
 });
+
+describe("public demo grant (SPEECH_GATEWAY_PUBLIC_DEMO; Captions judge build)", () => {
+  async function publicGateway(access: Partial<AccessConfig> = {}): Promise<Harness> {
+    harness = await startGateway({ access: { publicDemo: true, accessCodeHashes: [], credentialSecret: SECRET, ...access } });
+    return harness;
+  }
+  const EXTENSION = { origin: EXTENSION_ORIGIN };
+
+  it("exchanges the public-demo word for a credential only for an allowed extension origin", async () => {
+    const h = await publicGateway();
+    const ok = await exchange(h, "public-demo", EXTENSION);
+    expect(ok.statusCode).toBe(201);
+    expect(credentialExchangeResponseSchema.parse(ok.json()).credential.length).toBeGreaterThan(20);
+    // No Origin (curl, scripts) and web origins are refused before any grant is touched.
+    expect((await exchange(h, "public-demo")).statusCode).toBe(403);
+    expect((await exchange(h, "public-demo", { origin: "https://evil.example" })).statusCode).toBe(403);
+  });
+
+  it("is off by default: the word is just a wrong code when publicDemo is false", async () => {
+    const { h } = await grantsGateway();
+    const response = await exchange(h, "public-demo", EXTENSION);
+    expect(response.statusCode).toBe(401);
+    expect(credentialExchangeErrorSchema.parse(response.json()).error.code).toBe("invalid_access_code");
+  });
+
+  it("lets a public credential stream, and caps the shared grant by its concurrency and audio quota", async () => {
+    const h = await publicGateway({ grant: { ...DEFAULT_ACCESS.grant, maxConcurrentStreams: 1, audioQuotaMs: 5_000 } });
+    const credential = credentialExchangeResponseSchema.parse((await exchange(h, "public-demo", EXTENSION)).json()).credential;
+    const first = await connect(h.url);
+    await first.ready({ credential });
+    // A second stream on the same shared grant is refused while the first is live.
+    const second = await connect(h.url);
+    second.configure({ credential });
+    expect((await second.end()).reason.code).toBe("concurrency_limit");
+    // The shared audio quota ends the first stream once received audio reaches it.
+    first.frames(Math.ceil((5_000 / 1000) * (RATE / FRAME_SAMPLES)) + 2);
+    expect((await first.end()).reason.code).toBe("quota_exhausted");
+  });
+
+  it("still accepts configured access codes next to the public grant", async () => {
+    const hash = await hashAccessCode(CODE, FAST);
+    const h = await publicGateway({ accessCodeHashes: [hash] });
+    expect((await exchange(h, CODE, EXTENSION)).statusCode).toBe(201);
+    expect((await exchange(h, "public-demo", EXTENSION)).statusCode).toBe(201);
+    expect((await exchange(h, "wrong-code", EXTENSION)).statusCode).toBe(401);
+  });
+
+  it("loads from the environment, and production no longer requires hashes only when it is on", () => {
+    const base = {
+      NODE_ENV: "production",
+      SPEECH_PROVIDER: "fake",
+      SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER: "true",
+      SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS: "abcdefghijklmnopabcdefghijklmnop",
+      SPEECH_GATEWAY_CREDENTIAL_SECRET: SECRET,
+    };
+    expect(() => loadConfig(base)).toThrow(/SPEECH_GATEWAY_ACCESS_CODE_HASHES/);
+    expect(loadConfig({ ...base, SPEECH_GATEWAY_PUBLIC_DEMO: "true" }).access.publicDemo).toBe(true);
+    expect(loadConfig({ SPEECH_GATEWAY_PORT: "" }).access.publicDemo).toBe(false);
+  });
+});
