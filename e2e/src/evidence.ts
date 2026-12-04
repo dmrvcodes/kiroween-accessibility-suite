@@ -96,7 +96,7 @@ async function reflowAt(page: Page, view: string, zoom: number, baseViewport: { 
     const over = [];
     for (const el of document.body.querySelectorAll("*")) {
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.right <= root.clientWidth + 1 || getComputedStyle(el).position === "fixed") continue;
+      if (r.width === 0 || r.right <= root.clientWidth || getComputedStyle(el).position === "fixed") continue;
       if (over.some((outer) => outer.node.contains(el))) continue;
       over.push({ node: el, element: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\\s+/).join(".") : ""), width: Math.round(r.width), text: (el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 60) });
     }
