@@ -11,6 +11,8 @@
  * which applies the configured (lower) frame limit and sends a typed `stream.end` first.
  */
 import websocket from "@fastify/websocket";
+import { TTS_GATEWAY_PATH, isReaderCloudVoiceId } from "@accessibility/core/tts";
+import { z } from "zod";
 import {
   CREDENTIAL_EXCHANGE_PATH,
   GATEWAY_STREAM_PATH,
@@ -24,10 +26,12 @@ import {
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyServerOptions } from "fastify";
 import type { WebSocket } from "ws";
 import type { CredentialEndpoint } from "./auth/create-access";
+import { createRateLimiter } from "./auth/rate-limiter";
 import type { StreamAuthorizer } from "./auth/stream-authorizer";
 import type { GatewayConfig } from "./config";
 import { createOriginPolicy } from "./protocol/origin-policy";
 import type { SpeechProvider } from "./providers/speech-provider";
+import type { TtsSynthesizer } from "./providers/deepgram/tts";
 import { systemScheduler, type Scheduler } from "./sessions/scheduler";
 import { createSessionRegistry } from "./sessions/session-registry";
 import { StreamSession, type GatewayLogger } from "./sessions/stream-session";
@@ -46,6 +50,7 @@ export interface GatewayServerOptions {
   readonly credentials?: CredentialEndpoint | null;
   readonly scheduler?: Scheduler;
   readonly logger?: FastifyServerOptions["logger"];
+  readonly ttsSynthesizer?: TtsSynthesizer | null;
   /** Observes each stream session (tests). */
   readonly onSession?: (session: StreamSession) => void;
 }
@@ -68,6 +73,48 @@ export async function buildServer(options: GatewayServerOptions): Promise<Fastif
     info: (fields, message) => app.log.info(fields, message),
     warn: (fields, message) => app.log.warn(fields, message),
   };
+
+  if (config.tts.enabled) {
+    const tts = options.ttsSynthesizer;
+    if (tts === null || tts === undefined) throw new Error("TTS is enabled without a synthesizer");
+    const limiter = createRateLimiter({ perMinute: config.tts.maxRequestsPerMinute, burst: 5 });
+    let usedCharacters = 0;
+    const allowedTtsOrigin = (origin: string | undefined): origin is string => isAllowedOrigin(origin);
+    const ttsError = (reply: FastifyReply, status: number, code: string) =>
+      reply.code(status).header("cache-control", "no-store").send({ error: { code } });
+    app.options(TTS_GATEWAY_PATH, { logLevel: "silent" }, (request, reply) => {
+      const origin = request.headers.origin;
+      if (!allowedTtsOrigin(origin)) return ttsError(reply, 403, "origin_not_allowed");
+      return reply.code(204).header("access-control-allow-origin", origin)
+        .header("access-control-allow-methods", "POST, OPTIONS")
+        .header("access-control-allow-headers", "content-type, authorization")
+        .header("access-control-max-age", "600").send();
+    });
+    app.post(TTS_GATEWAY_PATH, { logLevel: "silent", bodyLimit: 1024 }, async (request, reply) => {
+      const origin = request.headers.origin;
+      if (!allowedTtsOrigin(origin)) return ttsError(reply, 403, "origin_not_allowed");
+      reply.header("access-control-allow-origin", origin).header("cache-control", "no-store");
+      const verdict = limiter.take(request.ip, scheduler.now());
+      if (!verdict.ok) return reply.header("retry-after", String(Math.ceil(verdict.retryAfterMs / 1000))).code(429).send({ error: { code: "rate_limited" } });
+      const authorization = await authorizer.authorize({ origin, sessionId: crypto.randomUUID(), credential: bearerCredential(request.headers.authorization) });
+      if (!authorization.ok) return ttsError(reply, 401, "unauthorized");
+      authorization.lease.release();
+      const parsed = z.object({
+        text: z.string().min(1).max(config.tts.maxRequestCharacters).refine((value) => value.trim().length > 0),
+        voice: z.string().refine(isReaderCloudVoiceId),
+      }).strict().safeParse(request.body);
+      if (!parsed.success || !isReaderCloudVoiceId(parsed.data.voice)) return ttsError(reply, 400, "invalid_request");
+      if (usedCharacters + parsed.data.text.length > config.tts.maxTotalCharacters) return ttsError(reply, 429, "quota_exhausted");
+      usedCharacters += parsed.data.text.length;
+      try {
+        const bytes = await tts.synthesize(parsed.data.text, parsed.data.voice);
+        return reply.type("audio/mpeg").send(Buffer.from(bytes));
+      } catch (error: unknown) {
+        app.log.warn({ error: error instanceof Error ? error.name : "unknown" }, "TTS provider failed");
+        return ttsError(reply, 502, "provider_unavailable");
+      }
+    });
+  }
 
   await app.register(websocket, {
     options: { maxPayload: MAX_GATEWAY_MESSAGE_BYTES },
@@ -198,6 +245,11 @@ export async function buildServer(options: GatewayServerOptions): Promise<Fastif
   });
 
   return app;
+}
+
+function bearerCredential(value: string | undefined): string | undefined {
+  const match = /^Bearer ([A-Za-z0-9._-]{1,2048})$/.exec(value ?? "");
+  return match?.[1];
 }
 
 function toUint8Array(data: Buffer | ArrayBuffer | Buffer[]): Uint8Array {

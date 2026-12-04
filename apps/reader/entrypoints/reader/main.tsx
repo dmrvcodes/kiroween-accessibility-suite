@@ -6,6 +6,7 @@ import { ReaderApp } from "../../src/reader/reader-app";
 import { createReaderPreferenceStore } from "../../src/reader/reader-preferences";
 import { resolveOpenRequest, type ReaderPageState } from "../../src/reader/open-request";
 import { createWebSpeechPort } from "../../src/speech/web-speech-adapter";
+import { createCloudSpeechPort } from "../../src/speech/cloud-speech-adapter";
 import { createReaderLibrary } from "../../src/storage/reader-library";
 import "@accessibility/ui/tokens.css";
 import "@accessibility/ui/primitives.css";
@@ -47,8 +48,11 @@ const library = createReaderLibrary({
   ids: { next: () => crypto.randomUUID() },
 });
 
-// Local Web Speech engine; `null` when the browser has none (the page then says so).
-const speechPort = createWebSpeechPort(window);
+// Hosted voices are listed only in builds with an explicit gateway URL. The provider key stays on
+// the gateway; text is sent only after the user chooses a cloud voice and presses Play.
+const localSpeechPort = createWebSpeechPort(window);
+const cloudGateway = import.meta.env.WXT_READER_TTS_GATEWAY_URL;
+const speechPort = cloudGateway ? createCloudSpeechPort(localSpeechPort, cloudGateway) : localSpeechPort;
 const container = document.getElementById("root");
 if (container === null) throw new Error("Reader root element is missing.");
 createRoot(container).render(

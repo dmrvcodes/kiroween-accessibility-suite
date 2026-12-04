@@ -78,6 +78,12 @@ export interface GatewayConfig {
   readonly allowedExtensionIds: readonly string[];
   readonly limits: GatewayLimits;
   readonly access: AccessConfig;
+  readonly tts: {
+    readonly enabled: boolean;
+    readonly maxRequestCharacters: number;
+    readonly maxTotalCharacters: number;
+    readonly maxRequestsPerMinute: number;
+  };
 }
 
 export const DEFAULT_ACCESS: AccessConfig = {
@@ -154,6 +160,9 @@ const envSchema = z
     SPEECH_GATEWAY_GRANT_AUDIO_SECONDS: positiveInt(DEFAULT_ACCESS.grant.audioQuotaMs / 1000, 30 * 24 * 60 * 60),
     SPEECH_GATEWAY_GRANT_EXPIRES_AT: z.iso.datetime({ offset: true }).optional(),
     SPEECH_GATEWAY_EXCHANGE_ATTEMPTS_PER_MINUTE: positiveInt(DEFAULT_ACCESS.exchangeAttemptsPerMinute, 600),
+    SPEECH_GATEWAY_TTS_ENABLED: z.enum(["true", "false"]).default("false"),
+    SPEECH_GATEWAY_TTS_MAX_TOTAL_CHARACTERS: positiveInt(50_000, 1_000_000),
+    SPEECH_GATEWAY_TTS_MAX_REQUESTS_PER_MINUTE: positiveInt(20, 120),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && env.SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS.length === 0) {
@@ -165,6 +174,9 @@ const envSchema = z
     }
     if (env.SPEECH_PROVIDER === "deepgram" && env.DEEPGRAM_API_KEY === undefined) {
       ctx.addIssue({ code: "custom", path: ["DEEPGRAM_API_KEY"], message: "is required when SPEECH_PROVIDER=deepgram" });
+    }
+    if (env.SPEECH_GATEWAY_TTS_ENABLED === "true" && (env.SPEECH_PROVIDER !== "deepgram" || env.DEEPGRAM_API_KEY === undefined)) {
+      ctx.addIssue({ code: "custom", path: ["SPEECH_GATEWAY_TTS_ENABLED"], message: "requires the Deepgram provider and API key" });
     }
     if (env.NODE_ENV === "production") {
       if (env.SPEECH_PROVIDER === "fake" && env.SPEECH_GATEWAY_ALLOW_FAKE_PROVIDER !== "true") {
@@ -234,6 +246,12 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): G
       },
       exchangeAttemptsPerMinute: value.SPEECH_GATEWAY_EXCHANGE_ATTEMPTS_PER_MINUTE,
       exchangeBurst: DEFAULT_ACCESS.exchangeBurst,
+    },
+    tts: {
+      enabled: value.SPEECH_GATEWAY_TTS_ENABLED === "true",
+      maxRequestCharacters: 240,
+      maxTotalCharacters: value.SPEECH_GATEWAY_TTS_MAX_TOTAL_CHARACTERS,
+      maxRequestsPerMinute: value.SPEECH_GATEWAY_TTS_MAX_REQUESTS_PER_MINUTE,
     },
   };
 }

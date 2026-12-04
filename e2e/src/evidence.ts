@@ -63,6 +63,7 @@ export interface ReflowResult {
   readonly horizontalOverflow: boolean;
   /** Outermost elements whose box ends past the right edge, with their width and text. */
   readonly overflowingElements: readonly { readonly element: string; readonly width: number; readonly text: string }[];
+  readonly scrollingElements: readonly { readonly element: string; readonly scrollWidth: number; readonly clientWidth: number; readonly left: number; readonly right: number; readonly text: string }[];
   readonly screenshot: string;
 }
 
@@ -94,14 +95,16 @@ async function reflowAt(page: Page, view: string, zoom: number, baseViewport: { 
   const metrics = (await page.evaluate(`(() => {
     const root = document.documentElement;
     const over = [];
+    const scrolling = [];
     for (const el of document.body.querySelectorAll("*")) {
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.right <= root.clientWidth + 1 || getComputedStyle(el).position === "fixed") continue;
+      if (el.scrollWidth > el.clientWidth + 1) scrolling.push({ node: el, element: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\\s+/).join(".") : ""), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, left: Math.round(r.left), right: Math.round(r.right), text: (el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 60) });
+      if (r.width === 0 || r.right <= root.clientWidth || getComputedStyle(el).position === "fixed") continue;
       if (over.some((outer) => outer.node.contains(el))) continue;
       over.push({ node: el, element: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\\s+/).join(".") : ""), width: Math.round(r.width), text: (el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 60) });
     }
-    return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, over: over.slice(0, 12).map(({ node, ...rest }) => rest) };
-  })()`)) as { scrollWidth: number; clientWidth: number; over: { element: string; width: number; text: string }[] };
+    return { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, over: over.slice(0, 12).map(({ node, ...rest }) => rest), scrolling: scrolling.slice(0, 12).map(({ node, ...rest }) => rest) };
+  })()`)) as { scrollWidth: number; clientWidth: number; over: { element: string; width: number; text: string }[]; scrolling: { element: string; scrollWidth: number; clientWidth: number; left: number; right: number; text: string }[] };
   const fileName = `${view}-${zoom * 100}pct.png`;
   const shot = (await session.send("Page.captureScreenshot", { format: "png" })) as { data: string };
   writeFileSync(join(EVIDENCE_DIR, "screenshots", fileName), Buffer.from(shot.data, "base64"));
@@ -116,6 +119,7 @@ async function reflowAt(page: Page, view: string, zoom: number, baseViewport: { 
     clientWidth: metrics.clientWidth,
     horizontalOverflow: metrics.scrollWidth > metrics.clientWidth,
     overflowingElements: metrics.over,
+    scrollingElements: metrics.scrolling,
     screenshot: `screenshots/${fileName}`,
   };
 }

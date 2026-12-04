@@ -22,6 +22,7 @@ describe("loadConfig (C-3, C-12)", () => {
       allowedExtensionIds: [],
       limits: DEFAULT_LIMITS,
       access: DEFAULT_ACCESS,
+      tts: { enabled: false, maxRequestCharacters: 240, maxTotalCharacters: 50_000, maxRequestsPerMinute: 20 },
     });
   });
 
@@ -104,7 +105,7 @@ describe("render.yaml judging profile (Captions Task 15; C-3, C-12)", () => {
     expect(config.production).toBe(true);
     expect(config.provider).toBe("deepgram");
     // The hosted Captions builds' stable ID (JUDGING_EXTENSION_ID in apps/captions/src/build-config.ts).
-    expect(config.allowedExtensionIds).toEqual(["glhfgejoljbmglaffgpjhgkpgpmenimc"]);
+    expect(config.allowedExtensionIds).toEqual(["glhfgejoljbmglaffgpjhgkpgpmenimc", "nlockgfgnhchhfbopdnnfnkfbfoolbnl"]);
     expect(config.limits.maxSessionMs).toBe(900_000);
     expect(config.limits.maxConcurrentStreams).toBe(2);
     expect(config.access.grant.maxConcurrentStreams).toBe(2);

@@ -7,9 +7,9 @@
     "dev": "wxt",
     "build": "wxt build",
     "build:staging": "wxt build",
-    "build:judge": "wxt build",
+    "build:judge": "wxt build --mode judge",
     "zip:staging": "wxt zip",
-    "zip:judge": "wxt zip",
+    "zip:judge": "wxt zip --mode judge",
     "prepare": "wxt prepare",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run"
