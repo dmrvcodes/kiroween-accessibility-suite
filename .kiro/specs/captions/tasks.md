@@ -949,3 +949,16 @@ stopping -> failed -> stopped   (only when cleanup exceeds the local timeout)
 - Still recorded as not verified: a no-code Start on a cold gateway, the waking text in a real panel, the Release ZIP install, two parallel streams, video-time links and export with Deepgram captions on the hosted service, screen readers, Windows, Edge and testing with representative users.
 - Found while writing, not changed here: `apps/captions/README.md`, `apps/speech-gateway/README.md` and `apps/demo/README.md` do not yet describe the public demo grant or the narrated default video, and the judge build's `concurrency_limit` and in-stream `quota_exhausted` texts still mention an access code (`apps/captions/src/captions/session-view.ts`).
 - No code, test, build, deployment, push, Render configuration change, browser run or hosted request.
+
+### 2026-12-04 — Task 14 — judge texts: pain-first framing, tuning-set label, held-out pending
+
+**Status:** documentation only. No checkbox changed.
+
+- Changed: `README.md`, `docs/judging/devpost-draft.md` and `docs/kiro.md`. The README and Devpost now open with the pain (a learner misses a sentence in a live web lesson and cannot get it back without stopping the lesson), then today's workarounds, then the answer: Recover missed moment, the searchable transcript in the browser and the export to Reader. Chrome's built-in Live Caption is described only as showing live text, followed by what Captions adds.
+- The 15.0 % word error rate (21/140) is labelled as measured on the lesson script that was also used while tuning (two readings, vocabulary-hint experiments; `docs/verification/2026-12-04-deepgram-human-voice.md`), not on a held-out set. A `HELD-OUT` HTML comment in both files marks where the held-out WER (x/59) and latency go once `docs/verification/2026-12-04-held-out-eval-protocol.md` has a result. No held-out number is shown.
+- The Devpost Accomplishments no longer list an automated-test count. Kept as results: Start → Active 1.22 s with the service awake, finals p50 0.55 s / p95 0.86 s (25 of 37 matched), 599 finals with 0 duplicates in the 20-minute soak, and the Release ZIP hand-off with axe. The Devpost draft is 891 words excluding HTML comments.
+- `docs/kiro.md` now starts with outcomes of the specs and steering (the 10 s < 12 s < 18 s timer contract, the two hosted-smoke defects and the 4 → 1 fix). The counts table moved below the cycle story, under "Repository counts".
+- Not changed: `docs/judging/video-shot-list.md`, which has another owner; its evidence card still shows the WER without the tuning-set label.
+- No code, test, build, deployment, push, Render configuration change, browser run or hosted request.
+
+<!-- 15.0 %, 21/140, 1.22 s, p50 0.55 s, p95 0.86 s, 25 of 37: docs/verification/2026-12-04-hosted-public-demo-browser.md. Two readings, vocabulary hints: docs/verification/2026-12-04-deepgram-human-voice.md. x/59: docs/verification/2026-12-04-held-out-eval-protocol.md. 20 minutes, 599, 0 duplicates: docs/verification/2026-11-24-task14.md. 10/12/18 s: "2026-12-02 — Task 15.a" note above. 4 → 1: docs/verification/2026-12-02-hosted-staging-smoke.md. 891 words: docs/judging/devpost-draft.md with HTML comments removed, counted with wc -w. -->

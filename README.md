@@ -1,10 +1,14 @@
 # Kiroween Accessibility Suite
 
+A learner with hearing loss misses a sentence in a live web lesson and cannot get it back without stopping the lesson. Today the options are to rewind the video, if it can be rewound, and leave the live explanation; to ask someone what was said; or to rely on a live caption overlay that does not keep what was said. **Captions** answers with **Recover missed moment**, which shows the last 45 seconds of finalized captions, frozen while new captions keep arriving; it also keeps a searchable transcript in the browser and exports the chosen moment to **Reader**, which continues from it in larger text or reads it aloud.
+
+Chrome's built-in Live Caption shows live text, but Captions adds the saved, searchable transcript, the frozen 45-second view and the hand-off to Reader.
+
 **Illustrative scenario:** Mia, a student with mild hearing loss and low vision, misses a sentence during a web lesson. Captions lets her recover that moment while the lesson continues; she exports it to Reader and resumes in larger, calmer text. Mia is a persona for the demo, not a research participant.
 
-Two Chrome extensions for learners who miss part of a web lesson. **Captions** is for deaf and hard-of-hearing learners: it turns the audio of the tab you choose into live captions, keeps a searchable transcript in your browser, and lets you look back at the last 45 seconds of finalized captions while the live captions keep running. **Reader** is for learners who need text-to-speech and control over layout: it turns a lesson page into a clean reading view with adjustable text size, spacing, line length and theme, and reads it aloud block by block. A Captions transcript can be exported and opened in Reader at the moment you selected.
+The suite is two Chrome extensions. **Captions** is for deaf and hard-of-hearing learners: it turns the audio of the tab you choose into live captions in Chrome's side panel. **Reader** is for learners who need text-to-speech and control over layout: it turns a lesson page into a clean reading view with adjustable text size, spacing, line length and theme, and reads it aloud block by block.
 
-<!-- 45 seconds: .kiro/specs/captions/requirements.md C-13 -->
+<!-- 45 seconds: .kiro/specs/captions/requirements.md C-13. Frozen while new captions arrive (list unchanged over 7 s while the newer count rose), saved transcript search, export of the selected moment and Reader "Continue from": docs/verification/2026-11-24-task14.md, Acceptance scenario steps 6, 7, 10 and 13; the same hand-off from the Release ZIPs against the hosted service: docs/verification/2026-12-04-release-zip-hosted-smoke.md. -->
 
 Kiroween 2026 submission, category Skeleton Crew.
 
@@ -37,9 +41,15 @@ When you choose **Start captions** while the service is waking, Captions checks 
 
 ## Checked on the hosted service
 
-On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions ran on the hosted demo page against the hosted caption service with Deepgram ([record](docs/verification/2026-12-04-hosted-public-demo-browser.md)). The video carried the project owner's narration, released under CC0 ([content rights](apps/demo/CONTENT-RIGHTS.md)). No access code was entered: after consent and Start, the extension got its own temporary access and reached "Active" in 1.22 s. The narration produced 37 final captions with a word error rate of 15.0 % (21 errors in 140 words). Finals appeared 0.55 s (median) after their speech, measured on the 25 finals that could be matched to speech times. **Recover missed moment** moved focus to the missed moment, and Stop released the capture. A script drove the browser; no person used it.
+On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions ran on the hosted demo page against the hosted caption service with Deepgram ([record](docs/verification/2026-12-04-hosted-public-demo-browser.md)). The video carried the project owner's narration, released under CC0 ([content rights](apps/demo/CONTENT-RIGHTS.md)). No access code was entered: after consent and Start, the extension got its own temporary access and reached "Active" in 1.22 s, with the service already awake. The narration produced 37 final captions. Finals appeared 0.55 s after their speech at the median and 0.86 s at the 95th percentile, measured on the 25 of 37 finals that could be matched to speech times. **Recover missed moment** moved focus to the missed moment, and Stop released the capture. A script drove the browser; no person used it.
 
-<!-- Chrome 159, 1.22 s, 37, 15.0 %, 21, 140, 0.55 s (p50), 25 of 37 matched: docs/verification/2026-12-04-hosted-public-demo-browser.md, "Scope and environment" and "Results". CC0: apps/demo/CONTENT-RIGHTS.md, lesson-narrated.webm (commits ff5c3cb, e27b269). -->
+The word error rate in that run was 15.0 % (21 errors in 140 words). This was measured on the lesson script that was also used while tuning, not on a held-out set: two readings of the script were compared, and vocabulary hints were tried on the second reading, which is the recording in the demo video ([direct run](docs/verification/2026-12-04-deepgram-human-voice.md)). A held-out passage and its scoring rules are written down, but no held-out result exists yet ([protocol](docs/verification/2026-12-04-held-out-eval-protocol.md)).
+
+<!-- HELD-OUT: insert WER x/59 and final-caption latency p50/p95 (n) from docs/verification/<file> when the run exists -->
+
+In a 20-minute local run with sample captions from the fake provider, Captions kept 599 final captions with 0 duplicates and 0 gaps ([Task 14 record](docs/verification/2026-11-24-task14.md)).
+
+<!-- Chrome 159, 1.22 s (warm), 37, 15.0 %, 21, 140, p50 0.55 s, p95 0.86 s, 25 of 37 matched: docs/verification/2026-12-04-hosted-public-demo-browser.md, "Scope and environment" and "Results". Same recording (89.9 s, reading 2), two readings, vocabulary hints (keyterm) tried on reading 2 and reverted: docs/verification/2026-12-04-deepgram-human-voice.md. Held-out status ("No held-out WER or latency result exists yet"): docs/verification/2026-12-04-held-out-eval-protocol.md. 20 minutes (1,200 s), 599, 0 duplicates, 0 gaps: docs/verification/2026-11-24-task14.md, "Soak (fake provider)". CC0: apps/demo/CONTENT-RIGHTS.md, lesson-narrated.webm (commits ff5c3cb, e27b269). -->
 
 ## Privacy and processing
 
@@ -58,7 +68,7 @@ On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions
 - Each caption stream is limited to 15 minutes. Start again to continue.
 - The free instance sleeps after 15 minutes without traffic and needs time to wake (see [First run](#first-run-the-caption-service-may-be-asleep)).
 - Desktop Chrome only. Edge is intended but has not been tried (see below). Mobile browsers, Safari and Firefox are out of scope. English speech and English interface only.
-- Recognition accuracy has been measured on one recording of one speaker, the project owner, in one room. Through the browser and the hosted service, the word error rate was 15.0 %; the same file sent straight to a local gateway scored 9.3 %, and the cause of the difference is not known ([hosted run](docs/verification/2026-12-04-hosted-public-demo-browser.md), [direct run](docs/verification/2026-12-04-deepgram-human-voice.md)). Deepgram hears "refraction" as "reflection" in this recording, so some captions say the opposite of the lesson. Other voices, microphones and rooms have not been tried.
+- Recognition accuracy has been measured only on the lesson script that was also used while tuning, in one recording of one speaker, the project owner, in one room. Through the browser and the hosted service, the word error rate was 15.0 %; the same file sent straight to a local gateway scored 9.3 %, and the cause of the difference is not known ([hosted run](docs/verification/2026-12-04-hosted-public-demo-browser.md), [direct run](docs/verification/2026-12-04-deepgram-human-voice.md)). Deepgram hears "refraction" as "reflection" in this recording, so some captions say the opposite of the lesson. Other voices, microphones and rooms have not been tried.
 - Video-time links work only for the video on the demo page.
 - Reader limitations (lists, tables, iframes, speech pause) are listed in [apps/reader/README.md](apps/reader/README.md).
 
@@ -72,7 +82,7 @@ On 2026-12-04, in a new Chrome 159 profile on macOS, the judge build of Captions
 - A Start on a sleeping caption service with the no-code flow, and the "Starting the caption service…" text in a real panel.
 - Video-time links with Deepgram captions on the hosted service. Links were checked with sample captions on 2026-12-02; export with Deepgram captions passed in the [Release ZIP hosted smoke](docs/verification/2026-12-04-release-zip-hosted-smoke.md).
 - Two simultaneous browser audio sessions. The hosted gateway admitted two protocol sessions, refused a third and reused a freed slot; simultaneous transcription quality and latency have not been measured.
-- Chrome's own zoom setting (200 % and 400 % were checked only by viewport emulation), and listening to the captured tab audio and Reader's speech output.
+- Chrome's own zoom setting (200 % and 400 % were checked only by viewport emulation).
 - Testing with learners who have low vision or hearing loss. None has taken place yet.
 
 <!-- Chrome 158: docs/verification/2026-11-24-task14.md. Chrome 159: docs/verification/2026-12-02-hosted-staging-smoke.md and both 2026-12-04 hosted records. Release ZIP, cold no-code Start, two parallel streams, screen readers, Windows, Edge: docs/verification/2026-12-04-hosted-public-demo-browser.md, "Not verified". Waking text: docs/verification/2026-12-04-hosted-deepgram-browser.md, "Not verified". Video-time links with sample captions: docs/verification/2026-12-02-hosted-staging-smoke.md. Export: docs/verification/2026-11-24-task14.md. One stream: render.yaml. Zoom emulation (200 %, 400 %): docs/verification/2026-11-24-task14.md. -->
