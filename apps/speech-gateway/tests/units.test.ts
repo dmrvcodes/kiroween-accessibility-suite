@@ -106,8 +106,8 @@ describe("render.yaml judging profile (Captions Task 15; C-3, C-12)", () => {
     // The hosted Captions builds' stable ID (JUDGING_EXTENSION_ID in apps/captions/src/build-config.ts).
     expect(config.allowedExtensionIds).toEqual(["glhfgejoljbmglaffgpjhgkpgpmenimc"]);
     expect(config.limits.maxSessionMs).toBe(900_000);
-    expect(config.limits.maxConcurrentStreams).toBe(1);
-    expect(config.access.grant.maxConcurrentStreams).toBe(1);
+    expect(config.limits.maxConcurrentStreams).toBe(2);
+    expect(config.access.grant.maxConcurrentStreams).toBe(2);
     expect(config.access.grant.audioQuotaMs).toBe(36_000_000);
     expect(config.access.grant.expiresAt).toBe(Date.parse("2027-01-31T23:59:59Z"));
   });

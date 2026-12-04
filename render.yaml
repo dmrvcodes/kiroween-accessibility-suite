@@ -49,11 +49,11 @@ services:
         sync: false
       - key: SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS
         value: glhfgejoljbmglaffgpjhgkpgpmenimc
-      # One stream per process and per grant until two parallel sessions are measured on this plan.
+      # Two simultaneous judge streams; session duration and total audio quota remain bounded.
       - key: SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS
-        value: "1"
+        value: "2"
       - key: SPEECH_GATEWAY_GRANT_MAX_CONCURRENT_STREAMS
-        value: "1"
+        value: "2"
       # 15 minutes per stream. Grant counters are in memory and reset when the free instance
       # restarts, so the provider account's prepaid credit is the hard spending limit.
       - key: SPEECH_GATEWAY_MAX_SESSION_SECONDS
