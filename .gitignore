@@ -16,6 +16,7 @@ e2e/blob-report/
 !**/.env.staging.example
 !**/.env.judge.example
 *.log
+tmp/
 .DS_Store
 
 # Local-only narrated demo media (macOS System Voice output must not be redistributed)
