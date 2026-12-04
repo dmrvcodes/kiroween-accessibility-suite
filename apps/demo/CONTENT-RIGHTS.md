@@ -2,7 +2,7 @@
 
 ## `public/media/lesson-narrated.webm` (committed)
 
-- **Author of the audio:** the project owner (GitHub `dmrvcodes`), who recorded the lesson reading in their own voice on 2026-12-04. **Licence:** CC0 1.0 (public domain dedication), stated by the author for this file. <!-- RIGHTS-CONFIRMATION: author to confirm before the first push of this file. -->
+- **Author of the audio:** the project owner (GitHub `dmrvcodes`), who recorded the lesson reading in their own voice on 2026-12-04. **Licence:** CC0 1.0 (public domain dedication), stated by the author for this file. The author confirmed the CC0 release in the project chat on 2026-12-04 before the file was published.
 - **Author of the picture:** the Kiroween Accessibility Suite project (MIT). The picture is FFmpeg's generated `testsrc2` test pattern with a running time counter.
 - **What it contains:** about 90 seconds of the pattern, at 640×360 and 5 frames per second, with a spoken English lesson about how light behaves (the script is the one used in `docs/verification/2026-12-03-deepgram-local.md`, mirrors, water, lenses and a prism, written by the project). Only the owner's voice is in the audio: no music, no third-party speech or clip.
 - **How it was made:** `sh scripts/generate-media.sh --publish-narration <recording.m4a>` muxes the recording (mono AAC from a Mac, re-encoded to 32 kbps Opus) with the generated pattern. The recording itself is not in the repository.
