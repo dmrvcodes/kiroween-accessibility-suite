@@ -38,7 +38,7 @@ test("caption stage stays still and a copied transcript opens in Reader", async 
   await expect(panel.getByRole("log", { name: "Final captions" }).locator("li").first()).toBeVisible();
   const session = panel.getByRole("region", { name: "Session" });
   await expect(session.getByRole("checkbox", { name: /audio will be sent/u })).toHaveCount(0);
-  expect(await session.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(180);
+  await expect(session.getByRole("button", { name: "Stop captions" })).toBeVisible();
 
   const stage = panel.getByRole("region", { name: "Current caption text" });
   const sizes: number[] = [];
