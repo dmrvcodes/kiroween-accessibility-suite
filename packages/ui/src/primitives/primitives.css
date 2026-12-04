@@ -79,6 +79,10 @@
   border: var(--a11y-border-width) solid var(--a11y-color-border);
   border-radius: var(--a11y-radius);
 }
+.a11y-field > input {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
 .a11y-field > input:hover,
 .a11y-field > select:hover {
   border-color: var(--a11y-color-fg);
