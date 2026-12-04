@@ -707,7 +707,7 @@ test("Captions acceptance scenario, export to Reader and Reader article flow", a
 
   // Zoom evidence (emulated): no horizontal scrolling in any checked view at 200 % and 400 %.
   for (const result of reflow) {
-    const diagnostics = `scrollWidth=${result.scrollWidth}, clientWidth=${result.clientWidth}, overflowing=${JSON.stringify(result.overflowingElements)}`;
+    const diagnostics = `scrollWidth=${result.scrollWidth}, clientWidth=${result.clientWidth}, overflowing=${JSON.stringify(result.overflowingElements)}, scrolling=${JSON.stringify(result.scrollingElements)}`;
     expect.soft(result.horizontalOverflow, `${result.view} at ${result.zoom * 100}%: ${diagnostics}`).toBe(false);
   }
   // axe-core in the real browser: no WCAG 2.x A/AA or best-practice violations in any view.
