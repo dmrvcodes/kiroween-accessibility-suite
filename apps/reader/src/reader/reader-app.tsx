@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
+  APP_DISPLAY_NAMES,
   BOOKMARK_LABEL_MAX_LENGTH,
   resolveBookmark,
   type AccessibleDocument,
@@ -9,7 +10,7 @@ import {
   type SearchRange,
   type TransferBundleV1,
 } from "@accessibility/core";
-import { ErrorMessage, StatusMessage } from "@accessibility/ui";
+import { buttonClassName, ErrorMessage, StatusMessage } from "@accessibility/ui";
 import type { ExtractionMode } from "../extraction/contract";
 import { importFileErrorText, readBundleFile } from "../import/bundle-file";
 import type { DocumentChoice } from "../protocol/runtime-messages";
@@ -31,6 +32,16 @@ import { documentOutline, ReadingSurface } from "./reading-surface";
 import { ResumePoint, resumeLocationText } from "./resume-point";
 import { buildTableOfContents, TableOfContents, type TableOfContentsEntry } from "./table-of-contents";
 import { useReaderPreferences } from "./use-reader-preferences";
+import { ReaderMark } from "./reader-icons";
+
+/** A check mark next to "Saved in Reader." (decorative; the text carries the meaning). */
+function SavedIcon(): ReactElement {
+  return (
+    <svg className="a11y-badge__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 /** Title when no document is open (loading, opened directly or a failed handshake). */
 export const PLACEHOLDER_DOCUMENT_TITLE = "No document yet";
@@ -69,8 +80,6 @@ interface OpenDocument {
   /** The application that exported an imported document. */
   readonly sourceApp?: AppId;
 }
-
-const APP_NAMES: Readonly<Record<AppId, string>> = { captions: "Captions", reader: "Reader" };
 
 /** A valid file whose document is already saved, waiting for "Replace saved copy" or "Cancel import". */
 interface PendingReplace {
@@ -506,7 +515,7 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
     replaceLocation(imported.id);
     const target = resumeTarget === undefined ? undefined : imported.blocks.find((block) => block.id === resumeTarget.blockId);
     const parts = [
-      `Imported “${imported.title}” from ${APP_NAMES[bundle.sourceApp]} with ${blockCount(imported)} and ${bookmarkCount} ${bookmarkCount === 1 ? "bookmark" : "bookmarks"}. It is saved in Reader; your Reader preferences were kept.`,
+      `Imported “${imported.title}” from ${APP_DISPLAY_NAMES[bundle.sourceApp]} with ${blockCount(imported)} and ${bookmarkCount} ${bookmarkCount === 1 ? "bookmark" : "bookmarks"}. It is saved in Reader; your Reader preferences were kept.`,
       removedBookmarkIds.length === 0
         ? null
         : `${removedBookmarkIds.length} earlier ${removedBookmarkIds.length === 1 ? "bookmark was" : "bookmarks were"} removed because ${removedBookmarkIds.length === 1 ? "its part is" : "their parts are"} not in this transcript.`,
@@ -548,117 +557,149 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
       <a className="reader-skip-link" href={`#${MAIN_CONTENT_ID}`}>
         Skip to main content
       </a>
-      <header className="reader-header reader-column">
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          {...(titleBlockId === null
-            ? {}
-            : { id: blockElementId(titleBlockId), "data-block-id": titleBlockId, ...(position?.activeBlockId === titleBlockId ? { "aria-current": "true" as const } : {}) })}
-        >
-          Reader: {title}
-        </h1>
-        <StatusMessage>{status}</StatusMessage>
-        {/* One alert region for view, speech, storage and preference failures, so each is announced once. */}
-        <ErrorMessage message={[viewError, speechError, storageError, preferences.storageMessage].filter((text) => text !== null).join(" ") || null} />
-        <div className="reader-actions">
-          {doc !== null ? (
-            <>
-              <button
-                type="button"
-                aria-disabled={docSaved || saving ? "true" : undefined}
-                aria-describedby={docSaved ? SAVED_NOTE_ID : undefined}
-                onClick={() => void saveDocument()}
-              >
-                Save document
-              </button>
-              {docSaved ? (
-                <p id={SAVED_NOTE_ID} className="reader-actions__note">
-                  Saved in Reader.
-                </p>
+      {/* App bar: which app and document this is, the document actions and the status strip. */}
+      <header className="reader-appbar">
+        <div className="reader-appbar__inner">
+          <div className="reader-appbar__row">
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="reader-title"
+              {...(titleBlockId === null
+                ? {}
+                : { id: blockElementId(titleBlockId), "data-block-id": titleBlockId, ...(position?.activeBlockId === titleBlockId ? { "aria-current": "true" as const } : {}) })}
+            >
+              {/* "Reader:" stays one inline run, so the accessible name is exactly "Reader: <title>". */}
+              <span className="reader-title__app">
+                <ReaderMark />
+                <span>
+                  Reader<span className="reader-title__colon">:</span>
+                </span>
+              </span>{" "}
+              <span className="reader-title__doc">{title}</span>
+            </h1>
+            <div className="reader-actions">
+              {doc !== null ? (
+                <div className="reader-actions__save">
+                  <button
+                    type="button"
+                    className={buttonClassName("secondary", { size: "sm" })}
+                    aria-disabled={docSaved || saving ? "true" : undefined}
+                    aria-describedby={docSaved ? SAVED_NOTE_ID : undefined}
+                    onClick={() => void saveDocument()}
+                  >
+                    Save document
+                  </button>
+                  {docSaved ? (
+                    <p id={SAVED_NOTE_ID} className="a11y-badge a11y-badge--success reader-actions__note">
+                      <SavedIcon />
+                      Saved in Reader.
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
-            </>
-          ) : null}
-          <ImportControl
-            busy={importing}
-            replaceTitle={pendingReplace?.savedTitle ?? null}
-            onFile={(file) => void chooseImportFile(file)}
-            onReplace={() => {
-              if (pendingReplace !== null) void importBundle(pendingReplace.bundle);
-            }}
-            onCancel={cancelImport}
-            triggerRef={importButton}
-          />
-          {view.kind === "library" ? (
-            returnTo === null ? null : (
-              <button type="button" onClick={backToDocument}>
-                Back to: {returnTo.document.title}
-              </button>
-            )
-          ) : (
-            <button type="button" onClick={showLibrary}>
-              Saved documents
-            </button>
-          )}
+              <ImportControl
+                busy={importing}
+                replaceTitle={pendingReplace?.savedTitle ?? null}
+                onFile={(file) => void chooseImportFile(file)}
+                onReplace={() => {
+                  if (pendingReplace !== null) void importBundle(pendingReplace.bundle);
+                }}
+                onCancel={cancelImport}
+                triggerRef={importButton}
+              />
+              {view.kind === "library" ? (
+                returnTo === null ? null : (
+                  <button type="button" className={buttonClassName("quiet", { size: "sm" })} onClick={backToDocument}>
+                    Back to: {returnTo.document.title}
+                  </button>
+                )
+              ) : (
+                <button type="button" className={buttonClassName("quiet", { size: "sm" })} onClick={showLibrary}>
+                  Saved documents
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="reader-appbar__status">
+            <StatusMessage>{status}</StatusMessage>
+            {/* One alert region for view, speech, storage and preference failures, so each is announced once. */}
+            <ErrorMessage message={[viewError, speechError, storageError, preferences.storageMessage].filter((text) => text !== null).join(" ") || null} />
+          </div>
+          <PreferencesPanel key={preferences.revision} state={preferences} />
         </div>
-        <PreferencesPanel key={preferences.revision} state={preferences} />
       </header>
-      {doc !== null && position !== null ? (
-        <div className="reader-tools reader-column">
-          {resumeBlock === undefined ? null : <ResumePoint document={doc} block={resumeBlock} onContinue={continueFromResume} />}
-          <SpeechControls
-            speech={speech}
-            position={position}
-            preferences={preferences.preferences.speech}
-            onChangePreferences={preferences.changeSpeech}
-            announce={announce}
-          />
-          <BlockNavigation position={position} onStep={step} onUnavailable={announce} />
-          <BookmarksPanel
-            key={`bookmarks:${doc.id}`}
-            document={doc}
-            saved={docSaved}
-            position={position}
-            bookmarks={bookmarks}
-            onCreate={createBookmark}
-            onOpen={openBookmark}
-            onDelete={deleteBookmark}
-            onUnavailable={announce}
-          />
-          <DocumentSearch
-            key={doc.id}
-            document={doc}
-            search={search}
-            onSearch={(submitted) => {
-              setSearch(submitted);
-              announce(searchSummary(submitted));
-            }}
-            onOpenResult={openResult}
-          />
-          <TableOfContents entries={tableOfContents} onNavigate={openHeading} />
-        </div>
-      ) : null}
-      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="reader-main reader-column">
-        {view.kind === "placeholder" || view.kind === "saved-loading" ? <p>Reader shows the lesson you open here as a focused, adjustable reading view.</p> : null}
-        {view.kind === "choose" ? <ChoiceView choices={view.choices} onChoose={setChosen} /> : null}
-        {view.kind === "library" ? (
-          <LibraryView
-            documents={libraryList.status === "ready" ? libraryList.documents : null}
-            loading={libraryList.status === "loading"}
-            onOpen={(documentId) => void openSaved(documentId)}
-            onDelete={deleteSaved}
-            onListEmptied={() => heading.current?.focus()}
-          />
+      {/*
+        Document layout, in DOM and visual order: resume point, Read aloud player, document, tools.
+        On wide viewports the tools form a side column (style.css); nothing is positioned over the text.
+      */}
+      <div className={doc !== null && position !== null ? "reader-layout reader-layout--document" : "reader-layout"}>
+        {doc !== null && position !== null ? (
+          <>
+            {resumeBlock === undefined ? null : <ResumePoint document={doc} block={resumeBlock} onContinue={continueFromResume} />}
+            <SpeechControls
+              speech={speech}
+              position={position}
+              preferences={preferences.preferences.speech}
+              onChangePreferences={preferences.changeSpeech}
+              announce={announce}
+            >
+              <BlockNavigation position={position} onStep={step} onUnavailable={announce} />
+            </SpeechControls>
+          </>
         ) : null}
-        {view.kind === "document" ? (
-          <ReadingSurface
-            document={view.open.document}
-            originLabel={originLabel(view.open)}
-            activeBlockId={position?.activeBlockId ?? null}
-            highlights={highlights}
-          />
+        <main id={MAIN_CONTENT_ID} tabIndex={-1} className="reader-main">
+          {view.kind === "placeholder" || view.kind === "saved-loading" ? (
+            <div className="a11y-card reader-intro">
+              <p>Reader shows the lesson you open here as a focused, adjustable reading view.</p>
+            </div>
+          ) : null}
+          {view.kind === "choose" ? <ChoiceView choices={view.choices} onChoose={setChosen} /> : null}
+          {view.kind === "library" ? (
+            <LibraryView
+              documents={libraryList.status === "ready" ? libraryList.documents : null}
+              loading={libraryList.status === "loading"}
+              onOpen={(documentId) => void openSaved(documentId)}
+              onDelete={deleteSaved}
+              onListEmptied={() => heading.current?.focus()}
+            />
+          ) : null}
+          {view.kind === "document" ? (
+            <ReadingSurface
+              document={view.open.document}
+              originLabel={originLabel(view.open)}
+              activeBlockId={position?.activeBlockId ?? null}
+              highlights={highlights}
+            />
+          ) : null}
+        </main>
+        {doc !== null && position !== null ? (
+          <div className="reader-sidebar">
+            <TableOfContents entries={tableOfContents} onNavigate={openHeading} />
+            <DocumentSearch
+              key={doc.id}
+              document={doc}
+              search={search}
+              onSearch={(submitted) => {
+                setSearch(submitted);
+                announce(searchSummary(submitted));
+              }}
+              onOpenResult={openResult}
+            />
+            <BookmarksPanel
+              key={`bookmarks:${doc.id}`}
+              document={doc}
+              saved={docSaved}
+              position={position}
+              bookmarks={bookmarks}
+              onCreate={createBookmark}
+              onOpen={openBookmark}
+              onDelete={deleteBookmark}
+              onUnavailable={announce}
+            />
+          </div>
         ) : null}
-      </main>
+      </div>
     </div>
   );
 }
@@ -668,7 +709,7 @@ function originLabel({ origin, sourceApp }: OpenDocument): string | undefined {
     case "saved":
       return undefined;
     case "imported":
-      return `Imported from ${APP_NAMES[sourceApp ?? "captions"]}`;
+      return `Imported from ${APP_DISPLAY_NAMES[sourceApp ?? "captions"]}`;
     case "selection":
       return "Your selection";
     case "article":
@@ -678,15 +719,20 @@ function originLabel({ origin, sourceApp }: OpenDocument): string | undefined {
 
 function ChoiceView({ choices, onChoose }: { readonly choices: readonly DocumentChoice[]; readonly onChoose: (mode: ExtractionMode) => void }): ReactElement {
   return (
-    <>
+    <div className="a11y-card reader-intro">
       <p>You selected text on the page. Read only your selection, or the whole article?</p>
-      <div className="reader-choices">
+      <div className="a11y-toolbar reader-choices">
         {choices.map((choice) => (
-          <button key={choice.mode} type="button" onClick={() => onChoose(choice.mode)}>
+          <button
+            key={choice.mode}
+            type="button"
+            className={buttonClassName(choice.mode === "selection" ? "primary" : "secondary")}
+            onClick={() => onChoose(choice.mode)}
+          >
             {choice.mode === "selection" ? "Use selection" : "Use whole article"}
           </button>
         ))}
       </div>
-    </>
+    </div>
   );
 }

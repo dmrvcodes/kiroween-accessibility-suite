@@ -1,3 +1,5 @@
+export { APP_DISPLAY_NAMES, APP_IDS, isAppId } from "./apps/apps";
+export type { AppId } from "./apps/apps";
 export {
   copyDocument,
   createDocument,
@@ -94,7 +96,6 @@ export {
   validateTransferBundle,
 } from "./transfer/transfer-bundle";
 export type {
-  AppId,
   DocumentRepository,
   ExportTransferBundleInput,
   ImportResult,

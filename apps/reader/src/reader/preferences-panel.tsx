@@ -49,64 +49,66 @@ export function PreferencesPanel({ state }: PreferencesPanelProps): ReactElement
   };
 
   return (
-    <details className="reader-preferences">
+    <details className="a11y-disclosure reader-preferences">
       <summary>Reading preferences</summary>
-      <div className="reader-preferences__body">
+      <div className="a11y-disclosure__body reader-preferences__body">
         <p className="reader-preferences__note">Changes apply immediately and are saved on this device.</p>
-        <NumberField
-          label="Text size (%)"
-          description={`From ${TEXT_SIZE.min}% to ${TEXT_SIZE.max}%. Browser zoom still applies.`}
-          min={TEXT_SIZE.min}
-          max={TEXT_SIZE.max}
-          step={10}
-          inputMode="numeric"
-          value={drafts.textSize}
-          error={errors.textSize ?? null}
-          onChange={onNumber("textSize", (value) => state.changeVisual({ fontScale: value / 100 }).ok, TEXT_SIZE_ERROR)}
-        />
-        <NumberField
-          label="Line spacing"
-          description={`Multiple of the text size, from ${preferenceRanges.lineHeight.min} to ${preferenceRanges.lineHeight.max}.`}
-          min={preferenceRanges.lineHeight.min}
-          max={preferenceRanges.lineHeight.max}
-          step={0.1}
-          inputMode="decimal"
-          value={drafts.lineSpacing}
-          error={errors.lineSpacing ?? null}
-          onChange={onNumber("lineSpacing", (value) => state.changeVisual({ lineHeight: value }).ok, LINE_SPACING_ERROR)}
-        />
-        <NumberField
-          label="Maximum line length (characters)"
-          description={`From ${contentWidthRange.min} to ${contentWidthRange.max} characters. Narrower screens use the full width.`}
-          min={contentWidthRange.min}
-          max={contentWidthRange.max}
-          step={5}
-          inputMode="numeric"
-          value={drafts.contentWidth}
-          error={errors.contentWidth ?? null}
-          onChange={(event) => {
-            const raw = event.currentTarget.value;
-            setDrafts((previous) => ({ ...previous, contentWidth: raw }));
-            const result = state.changeContentWidth(raw.trim() === "" ? Number.NaN : Number(raw));
-            setError("contentWidth", result.ok ? null : result.message);
-          }}
-        />
-        <SelectField
-          label="Theme"
-          options={THEME_OPTIONS}
-          value={visual.theme}
-          error={errors.theme ?? null}
-          onChange={(event) => {
-            const result = state.changeVisual({ theme: event.currentTarget.value as Theme });
-            setError("theme", result.ok ? null : "Choose one of the listed themes.");
-          }}
-        />
-        <CheckboxField
-          label="Reduce motion"
-          description="Reader also reduces motion when your system asks for it."
-          checked={visual.reduceMotion}
-          onChange={(event) => state.changeVisual({ reduceMotion: event.currentTarget.checked })}
-        />
+        <div className="reader-preferences__grid">
+          <NumberField
+            label="Text size (%)"
+            description={`From ${TEXT_SIZE.min}% to ${TEXT_SIZE.max}%. Browser zoom still applies.`}
+            min={TEXT_SIZE.min}
+            max={TEXT_SIZE.max}
+            step={10}
+            inputMode="numeric"
+            value={drafts.textSize}
+            error={errors.textSize ?? null}
+            onChange={onNumber("textSize", (value) => state.changeVisual({ fontScale: value / 100 }).ok, TEXT_SIZE_ERROR)}
+          />
+          <NumberField
+            label="Line spacing"
+            description={`Multiple of the text size, from ${preferenceRanges.lineHeight.min} to ${preferenceRanges.lineHeight.max}.`}
+            min={preferenceRanges.lineHeight.min}
+            max={preferenceRanges.lineHeight.max}
+            step={0.1}
+            inputMode="decimal"
+            value={drafts.lineSpacing}
+            error={errors.lineSpacing ?? null}
+            onChange={onNumber("lineSpacing", (value) => state.changeVisual({ lineHeight: value }).ok, LINE_SPACING_ERROR)}
+          />
+          <NumberField
+            label="Maximum line length (characters)"
+            description={`From ${contentWidthRange.min} to ${contentWidthRange.max} characters. Narrower screens use the full width.`}
+            min={contentWidthRange.min}
+            max={contentWidthRange.max}
+            step={5}
+            inputMode="numeric"
+            value={drafts.contentWidth}
+            error={errors.contentWidth ?? null}
+            onChange={(event) => {
+              const raw = event.currentTarget.value;
+              setDrafts((previous) => ({ ...previous, contentWidth: raw }));
+              const result = state.changeContentWidth(raw.trim() === "" ? Number.NaN : Number(raw));
+              setError("contentWidth", result.ok ? null : result.message);
+            }}
+          />
+          <SelectField
+            label="Theme"
+            options={THEME_OPTIONS}
+            value={visual.theme}
+            error={errors.theme ?? null}
+            onChange={(event) => {
+              const result = state.changeVisual({ theme: event.currentTarget.value as Theme });
+              setError("theme", result.ok ? null : "Choose one of the listed themes.");
+            }}
+          />
+          <CheckboxField
+            label="Reduce motion"
+            description="Reader also reduces motion when your system asks for it."
+            checked={visual.reduceMotion}
+            onChange={(event) => state.changeVisual({ reduceMotion: event.currentTarget.checked })}
+          />
+        </div>
       </div>
     </details>
   );

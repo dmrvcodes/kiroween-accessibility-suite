@@ -4,6 +4,7 @@
  * result count in its status region and, on activation, moves position and focus to the block.
  */
 import { useId, useState, type FormEvent, type ReactElement } from "react";
+import { buttonClassName } from "@accessibility/ui";
 import { searchDocument, type AccessibleDocument, type BlockSearchHit, type DocumentSearchResult } from "@accessibility/core";
 import { blockElementId, formatMediaTime } from "./block-dom";
 import { sourceTime } from "./source-time";
@@ -46,13 +47,15 @@ export function DocumentSearch({ document: doc, search, onSearch, onOpenResult }
     onSearch(submitSearch(doc, query));
   };
   return (
-    <div role="search" className="reader-search" aria-labelledby="reader-search-heading">
+    <div role="search" className="reader-search reader-tool" aria-labelledby="reader-search-heading">
       <h2 id="reader-search-heading">Search this document</h2>
       <form onSubmit={submit}>
         <label htmlFor={inputId}>Search text</label>
         <div className="reader-search__row">
           <input id={inputId} type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
-          <button type="submit">Search</button>
+          <button type="submit" className={buttonClassName("secondary", { size: "sm" })}>
+            Search
+          </button>
         </div>
       </form>
       {search === null ? null : (

@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "wxt",
     "build": "wxt build",
+    "build:staging": "wxt build",
+    "build:judge": "wxt build",
+    "zip:staging": "wxt zip",
     "zip:judge": "wxt zip",
     "prepare": "wxt prepare",
     "typecheck": "wxt prepare && tsc --noEmit",

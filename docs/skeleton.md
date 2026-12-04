@@ -44,7 +44,8 @@ Solid arrows are package dependencies or network traffic; dotted arrows are user
 
 - [`packages/core/src/transfer/schemas.ts`](../packages/core/src/transfer/schemas.ts): `transferBundleSchema` with `format: "kiroween-accessibility-bundle"`, `schemaVersion: 1`, `exportedAt`, `sourceApp`, `document`, `bookmarks`, optional `preferences` and an optional `resumeTarget` (`{ blockId }`).
 - [`packages/core/src/transfer/transfer-bundle.ts`](../packages/core/src/transfer/transfer-bundle.ts): `createTransferBundle`, `serializeTransferBundle`, `deserializeTransferBundle` and `validateTransferBundle`. Exports are rebuilt from an allowlist, so unknown fields such as audio handles cannot leak into a file.
-- [`packages/core/src/transfer/types.ts`](../packages/core/src/transfer/types.ts): `TransferBundleV1`, `ResumeTarget` and `AppId`.
+- [`packages/core/src/transfer/types.ts`](../packages/core/src/transfer/types.ts): `TransferBundleV1`, `ResumeTarget` and the re-exported `AppId`.
+- [`packages/core/src/apps/apps.ts`](../packages/core/src/apps/apps.ts): the application registry `APP_IDS`, `AppId`, `APP_DISPLAY_NAMES` and `isAppId`.
 - Used by Captions to export ([`apps/captions/src/transcript/transcript-export.ts`](../apps/captions/src/transcript/transcript-export.ts)) and by Reader to validate an imported file ([`apps/reader/src/import/bundle-file.ts`](../apps/reader/src/import/bundle-file.ts)).
 
 ### Storage (`@accessibility/browser`)
@@ -76,13 +77,20 @@ Shared by the Captions extension and the speech gateway, in [`packages/core/src/
 
 ## Adding a third app
 
-These are the places in the code that name the current apps. Line numbers are as of commit `dd160af`.
+Apps are named in one place, the registry in [`packages/core/src/apps/apps.ts`](../packages/core/src/apps/apps.ts). Line numbers are as of branch `reader-ui-skeleton`.
 
-1. **App ID.** Add the ID to `AppId` in [`packages/core/src/transfer/types.ts`](../packages/core/src/transfer/types.ts) (line 17: `"reader" | "captions"`).
-2. **Bundle schema.** Add the same ID to `sourceApp: z.enum(["reader", "captions"])` in [`packages/core/src/transfer/schemas.ts`](../packages/core/src/transfer/schemas.ts) (line 16). This enum is not derived from `AppId`, so it must be changed by hand; without it, bundles from the new app fail validation.
-3. **Database name.** Add an entry to `applicationDatabaseNames` in [`packages/browser/src/storage/database.ts`](../packages/browser/src/storage/database.ts) (lines 8–11). The object `satisfies Record<AppId, string>`, so the compiler asks for it once `AppId` changes. The allowlist that `createApplicationDatabase` checks (`knownNames`, line 65) is derived from it; the error text on line 75 names the two current databases. The storage contract tests in `packages/browser/src/storage/repositories.contract.test.ts` run once per entry of `applicationDatabaseNames`.
-4. **Reader's app names.** Add a display name to `APP_NAMES` in [`apps/reader/src/reader/reader-app.tsx`](../apps/reader/src/reader/reader-app.tsx) (line 73, `Record<AppId, string>`), used in Reader's import messages. The compiler also asks for this one.
-5. **Workspace and scripts.** [`pnpm-workspace.yaml`](../pnpm-workspace.yaml) already includes `apps/*`. Root `pnpm typecheck` runs without `--if-present`, so the new app needs a `typecheck` script. The release scripts `build:staging`, `build:judge`, `package:staging` and `package:judge` in the root [`package.json`](../package.json) list each app by name.
-6. **Only if the app uses the speech gateway.** Give it a stable extension ID and add that ID to `SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS` in [`render.yaml`](../render.yaml); the gateway refuses other extension origins in production.
+1. **Register the app.** Add its ID to `APP_IDS` (line 8) and its display name to `APP_DISPLAY_NAMES` (lines 13–16; the compiler asks for it because the object is a `Record<AppId, string>`).
+2. **Give the app its scripts.** Create `apps/<name>` with a `typecheck` script (root `pnpm typecheck` runs without `--if-present`). For release builds add `build:staging`, `build:judge`, `zip:staging` and `zip:judge`; the root release scripts run them in every `apps/*` package that has them.
+3. **Only if the app uses the speech gateway.** Give it a stable extension ID and add that ID to `SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS` in [`render.yaml`](../render.yaml); the gateway refuses other extension origins in production.
 
-The app then uses `createApplicationStorage` for its own database, the core document and bundle functions for data, and `@accessibility/ui` for its controls.
+Everything else follows from the registry:
+
+- `AppId` is `(typeof APP_IDS)[number]` (apps.ts line 10) and is re-exported by [`packages/core/src/transfer/types.ts`](../packages/core/src/transfer/types.ts) (line 19), so `TransferBundleV1.sourceApp` includes the new ID.
+- The bundle schema validates `sourceApp: z.enum(APP_IDS)` in [`packages/core/src/transfer/schemas.ts`](../packages/core/src/transfer/schemas.ts) (line 18), so the new app's exports import into Reader.
+- [`packages/browser/src/storage/database.ts`](../packages/browser/src/storage/database.ts) maps every ID to `kiroween-<id>` (`applicationDatabaseNames`, lines 16–19). The allowlist and the error text of `createApplicationDatabase` (lines 71–73) are built from the same list, and the storage contract tests in `repositories.contract.test.ts` run once per entry.
+- Reader's import messages ("Imported from …") use `APP_DISPLAY_NAMES` ([`apps/reader/src/reader/reader-app.tsx`](../apps/reader/src/reader/reader-app.tsx)).
+- [`pnpm-workspace.yaml`](../pnpm-workspace.yaml) already includes `apps/*`; root `build`, `test` and `typecheck` use `pnpm -r`.
+
+[`packages/core/src/apps/apps.test.ts`](../packages/core/src/apps/apps.test.ts) checks at compile time that the schema's `sourceApp`, `TransferBundleV1["sourceApp"]` and the display-name keys all equal `AppId`, and checks at run time that every registered ID is accepted and any other value is rejected. [`packages/browser/src/storage/database.test.ts`](../packages/browser/src/storage/database.test.ts) checks that the database names cover exactly `APP_IDS`.
+
+The app then uses `createApplicationStorage(applicationDatabaseNames.<id>)` for its own database, the core document and bundle functions for data, and `@accessibility/ui` for its controls.

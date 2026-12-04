@@ -1,16 +1,22 @@
-import type { AccessibilityPreferences, AccessibleDocument, AppId, Bookmark } from "@accessibility/core";
+import { APP_IDS, type AccessibilityPreferences, type AccessibleDocument, type AppId, type Bookmark } from "@accessibility/core";
 import { Dexie, type Table } from "dexie";
 
-/**
- * IndexedDB database name for each application. Reader and Captions never share a database
- * (SF-8); documents move between them only through an explicit export/import.
- */
-export const applicationDatabaseNames = {
-  reader: "kiroween-reader",
-  captions: "kiroween-captions",
-} as const satisfies Record<AppId, string>;
+/** IndexedDB name of one application's database: `kiroween-<app ID>`. */
+export type ApplicationDatabaseName<Id extends AppId = AppId> = `kiroween-${Id}`;
 
-export type ApplicationDatabaseName = (typeof applicationDatabaseNames)[AppId];
+export function applicationDatabaseName<Id extends AppId>(appId: Id): ApplicationDatabaseName<Id> {
+  return `kiroween-${appId}`;
+}
+
+/**
+ * IndexedDB database name for each application, derived from the core registry `APP_IDS`.
+ * Applications never share a database (SF-8); documents move between them only through an
+ * explicit export/import.
+ */
+export const applicationDatabaseNames: { readonly [Id in AppId]: ApplicationDatabaseName<Id> } = Object.freeze(
+  // Object.fromEntries cannot express the per-key literal type; every APP_IDS entry is mapped.
+  Object.fromEntries(APP_IDS.map((id) => [id, applicationDatabaseName(id)])) as { readonly [Id in AppId]: ApplicationDatabaseName<Id> },
+);
 
 /** Stored document: an allowlisted copy of a valid `AccessibleDocument`, validated again on read. */
 export type DocumentRecord = AccessibleDocument;
@@ -62,7 +68,9 @@ export interface ApplicationDatabase {
   delete(): Promise<void>;
 }
 
-const knownNames: ReadonlySet<string> = new Set(Object.values(applicationDatabaseNames));
+const knownNames: readonly string[] = APP_IDS.map((id) => applicationDatabaseNames[id]);
+const knownNameSet: ReadonlySet<string> = new Set(knownNames);
+const UNKNOWN_NAME_MESSAGE = `An application-specific database name is required (${knownNames.join(" or ")})`;
 
 /**
  * Creates the database handle for one application. The name is required and must be one of
@@ -71,8 +79,8 @@ const knownNames: ReadonlySet<string> = new Set(Object.values(applicationDatabas
  * The database opens lazily on first use; open failures surface as repository errors.
  */
 export function createApplicationDatabase(name: ApplicationDatabaseName): ApplicationDatabase {
-  if (typeof name !== "string" || !knownNames.has(name)) {
-    throw new TypeError("An application-specific database name is required (kiroween-reader or kiroween-captions)");
+  if (typeof name !== "string" || !knownNameSet.has(name)) {
+    throw new TypeError(UNKNOWN_NAME_MESSAGE);
   }
   const dexie = new Dexie(name);
   dexie.version(1).stores({

@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { BOOKMARK_LABEL_MAX_LENGTH, resolveBookmark, type AccessibleDocument, type Bookmark } from "@accessibility/core";
-import { TextField } from "@accessibility/ui";
+import { buttonClassName, TextField } from "@accessibility/ui";
 import type { ReadingPosition } from "./reading-position";
 
 export const UNSAVED_BOOKMARK_MESSAGE = "Save this document first. Bookmarks are kept only for saved documents.";
@@ -90,8 +90,8 @@ export function BookmarksPanel({ document: doc, saved, position, bookmarks, onCr
   };
 
   return (
-    <section className="reader-bookmarks" aria-labelledby={HEADING_ID}>
-      <h2 id={HEADING_ID} ref={heading} tabIndex={-1}>
+    <section className="reader-bookmarks reader-tool" aria-labelledby={HEADING_ID}>
+      <h2 id={HEADING_ID} ref={heading} tabIndex={-1} className="reader-focus-heading">
         Bookmarks
       </h2>
       <form onSubmit={(event) => void submit(event)}>
@@ -106,7 +106,12 @@ export function BookmarksPanel({ document: doc, saved, position, bookmarks, onCr
             setLabelError(null);
           }}
         />
-        <button type="submit" aria-disabled={reason === null && !busy ? undefined : "true"} aria-describedby={reason === null ? undefined : REASON_ID}>
+        <button
+          type="submit"
+          className={buttonClassName("secondary", { size: "sm" })}
+          aria-disabled={reason === null && !busy ? undefined : "true"}
+          aria-describedby={reason === null ? undefined : REASON_ID}
+        >
           Bookmark current block
         </button>
         {reason === null ? null : (
@@ -116,9 +121,9 @@ export function BookmarksPanel({ document: doc, saved, position, bookmarks, onCr
         )}
       </form>
       {!saved ? null : bookmarks === null ? (
-        <p>Bookmarks could not be listed.</p>
+        <p className="a11y-empty">Bookmarks could not be listed.</p>
       ) : bookmarks.length === 0 ? (
-        <p>No bookmarks in this document yet.</p>
+        <p className="a11y-empty">No bookmarks in this document yet.</p>
       ) : (
         <ol className="reader-bookmarks__list" aria-label="Bookmarks in this document">
           {bookmarks.map((bookmark, index) => {
@@ -128,6 +133,7 @@ export function BookmarksPanel({ document: doc, saved, position, bookmarks, onCr
               <li key={bookmark.id}>
                 <button
                   type="button"
+                  className={buttonClassName("quiet", { size: "sm", className: "reader-bookmarks__open" })}
                   ref={(element) => {
                     if (element === null) openButtons.current.delete(bookmark.id);
                     else openButtons.current.set(bookmark.id, element);
@@ -139,7 +145,7 @@ export function BookmarksPanel({ document: doc, saved, position, bookmarks, onCr
                 <span className="reader-bookmarks__where">
                   {resolved.ok ? `Block ${resolved.value.blockIndex + 1} of ${doc.blocks.length}.` : "Source block unavailable."}
                 </span>{" "}
-                <button type="button" onClick={() => void remove(bookmark, index)}>
+                <button type="button" className={buttonClassName("quiet", { size: "sm" })} onClick={() => void remove(bookmark, index)}>
                   Delete<span className="visually-hidden"> bookmark: {name}</span>
                 </button>
               </li>

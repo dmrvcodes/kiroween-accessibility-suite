@@ -1,11 +1,18 @@
 /*
- * Reader page layout (R-3). Colours, sizes, spacing and the focus ring come from
- * @accessibility/ui tokens.css; the theme, font scale and line height are set on <html> by
- * useReaderPreferences, and so is --reader-content-width (in ch).
+ * Reader page layout (R-3, Task 10.a). Colours, type, spacing, buttons, cards, badges, callouts,
+ * disclosures and the focus ring come from @accessibility/ui tokens.css and primitives.css, the
+ * same visual language as the Captions side panel. The theme (light, dark "Kiroween night", high
+ * contrast), font scale and line height are set on <html> by useReaderPreferences, and so is
+ * --reader-content-width (in ch).
+ *
+ * Structure: an app bar (Reader name, document title, document actions, status strip, reading
+ * preferences), then the document layout in DOM and visual order: resume point, Read aloud
+ * player, document (main), tools. From 64em wide the tools move to a side column. Nothing is
+ * positioned over the text, so nothing covers it at any zoom or text size.
  *
  * Reflow: relative units only (rem, em, ch, %), no fixed widths, every column is at most 100% of
  * the viewport and long words or URLs wrap, so ordinary text needs no horizontal scrolling at
- * 400% zoom. tests/reader-style.test.ts guards against absolute units.
+ * 400% zoom. tests/reading-surface.test.tsx guards against absolute units.
  */
 * {
   box-sizing: border-box;
@@ -23,57 +30,13 @@ body {
   overflow-wrap: anywhere;
 }
 
-.reader-column {
-  margin-inline: auto;
-  padding-inline: var(--a11y-space-4);
-  width: 100%;
-  max-width: calc(var(--reader-content-width, 70ch) + 2 * var(--a11y-space-4));
-}
-
-.reader-header {
-  padding-block-start: var(--a11y-space-4);
-}
-
-.reader-main {
-  padding-block-end: var(--a11y-space-6);
-}
-
-.reader-main:focus {
-  outline: none;
-}
-
-.reader-main:focus-visible {
-  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
-  outline-offset: var(--a11y-focus-offset);
-}
-
-/* Skip link: off-screen until focused, then shown at the top of the page. */
-.reader-skip-link {
-  position: absolute;
-  inset-inline-start: var(--a11y-space-2);
-  inset-block-start: -100em;
-  padding: var(--a11y-space-2) var(--a11y-space-3);
-  color: var(--a11y-color-on-accent);
-  background: var(--a11y-color-accent);
-  border-radius: var(--a11y-radius);
-  z-index: 1;
-}
-
-.reader-skip-link:focus {
-  inset-block-start: var(--a11y-space-2);
-  outline: var(--a11y-focus-width) solid var(--a11y-color-fg);
-  outline-offset: var(--a11y-focus-offset);
-}
-
-h1 {
-  font-size: 1.75em;
-  line-height: 1.25;
-  margin: 0 0 var(--a11y-space-3);
-}
-
-h1:focus {
-  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
-  outline-offset: var(--a11y-focus-offset);
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: var(--a11y-line-height-tight);
 }
 
 p {
@@ -86,26 +49,206 @@ a {
   text-underline-offset: 0.15em;
 }
 
-/* Preferences disclosure. Controls stack and fill the column, so they reflow at any zoom. */
-.reader-preferences {
-  margin: 0 0 var(--a11y-space-4);
-  border: var(--a11y-border-width) solid var(--a11y-color-border);
+button {
+  font: inherit;
+  max-width: 100%;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link: off-screen until focused, then shown at the top of the page. */
+.reader-skip-link {
+  position: absolute;
+  inset-inline-start: var(--a11y-space-2);
+  inset-block-start: -100em;
+  padding: var(--a11y-space-2) var(--a11y-space-3);
+  color: var(--a11y-color-on-accent);
+  background: var(--a11y-color-accent);
   border-radius: var(--a11y-radius);
+  z-index: 3;
+}
+
+.reader-skip-link:focus {
+  inset-block-start: var(--a11y-space-2);
+  outline: var(--a11y-focus-width) solid var(--a11y-color-fg);
+  outline-offset: var(--a11y-focus-offset);
+}
+
+/* ------------------------------------------------------------------ app bar */
+.reader-appbar {
+  background: var(--a11y-color-surface);
+  border-block-end: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+  box-shadow: var(--a11y-shadow-sm);
+}
+
+.reader-appbar__inner,
+.reader-layout {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 82rem;
+  padding-inline: var(--a11y-space-4);
+}
+
+.reader-appbar__inner {
+  padding-block: var(--a11y-space-3);
+}
+
+.reader-appbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--a11y-space-3) var(--a11y-space-6);
+}
+
+/* Page heading "Reader: <document title>": the app name as a small label above the title. */
+.reader-title {
+  flex: 1 1 18em;
+  min-width: 0;
+  margin: 0;
+}
+
+.reader-title__app {
+  display: flex;
+  align-items: center;
+  gap: var(--a11y-space-2);
+  font-size: var(--a11y-font-size-sm);
+  font-weight: var(--a11y-font-weight-strong);
+  color: var(--a11y-color-muted);
+}
+
+/* Part of the heading text for assistive technology; visually the label reads "Reader". */
+.reader-title__colon {
+  opacity: 0;
+}
+
+.reader-mark {
+  flex: none;
+  width: 1.75em;
+  height: 1.75em;
+}
+
+.reader-title__doc {
+  display: block;
+  margin-block-start: var(--a11y-space-1);
+  font-size: var(--a11y-font-size-2xl);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+/*
+ * The heading receives focus from script when a view opens. Instead of a box around the whole
+ * heading (same rule as .a11y-focus-target in packages/ui), a thick focus-coloured underline
+ * under the text: visible, no layout shift. Also wins over the block focus outline when the
+ * heading is the document's title block.
+ */
+.reader-title:focus,
+.reader-title[data-block-id]:focus,
+.reader-focus-heading:focus {
+  outline: none;
+}
+
+.reader-title:focus-visible,
+.reader-title[data-block-id]:focus-visible,
+.reader-focus-heading:focus-visible {
+  outline: none;
+  text-decoration-line: underline;
+  text-decoration-color: var(--a11y-color-focus);
+  text-decoration-thickness: 0.18em;
+  text-underline-offset: 0.22em;
+}
+
+.reader-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--a11y-space-2) var(--a11y-space-3);
+  min-width: 0;
+}
+
+.reader-actions > * {
+  max-width: 100%;
+}
+
+.reader-actions__save,
+.reader-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-1) var(--a11y-space-2);
+  min-width: 0;
+}
+
+.reader-actions__note {
+  margin: 0;
+}
+
+.reader-import__hint {
+  flex-basis: 100%;
+  max-width: 22em;
+  margin: 0;
+  font-size: var(--a11y-font-size-xs);
+  color: var(--a11y-color-muted);
+}
+
+/* Status strip: the polite live region and the alert region, always mounted. */
+.reader-appbar__status {
+  margin-block-start: var(--a11y-space-2);
+}
+
+.reader-appbar__status .a11y-status {
+  margin: 0;
+  padding: var(--a11y-space-1) var(--a11y-space-3);
+  font-size: var(--a11y-font-size-sm);
+  border-inline-start-width: var(--a11y-border-width);
+}
+
+.reader-appbar__status .a11y-status:empty {
+  padding: 0;
+}
+
+.reader-appbar__status .a11y-alert__message {
+  margin-block: var(--a11y-space-2) 0;
+}
+
+/* Reading preferences: a compact disclosure in the app bar that opens to full width. */
+.reader-preferences {
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--a11y-space-2) 0 0;
+  box-shadow: none;
+}
+
+.reader-preferences[open] {
+  width: auto;
 }
 
 .reader-preferences > summary {
-  min-height: var(--a11y-target-size);
-  padding: var(--a11y-space-2) var(--a11y-space-3);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.reader-preferences__body {
-  padding: 0 var(--a11y-space-3) var(--a11y-space-3);
+  min-height: var(--a11y-target-size-sm);
+  padding: var(--a11y-space-1) var(--a11y-space-3);
+  font-weight: var(--a11y-font-weight-strong);
+  font-size: var(--a11y-font-size-sm);
 }
 
 .reader-preferences__note {
   color: var(--a11y-color-muted);
+}
+
+.reader-preferences__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr));
+  gap: 0 var(--a11y-space-6);
+  align-items: start;
 }
 
 .reader-preferences .a11y-field > input,
@@ -114,19 +257,93 @@ a {
   max-width: 20em;
 }
 
-/* Reading surface. */
+/* ------------------------------------------------------------------ document layout */
+.reader-layout {
+  padding-block: var(--a11y-space-4) var(--a11y-space-8);
+}
+
+.reader-layout > * {
+  min-width: 0;
+}
+
+.reader-main {
+  margin-block-end: var(--a11y-space-4);
+}
+
+.reader-main:focus {
+  outline: none;
+}
+
+.reader-main:focus-visible {
+  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
+  outline-offset: var(--a11y-focus-offset);
+}
+
+.reader-intro,
+.reader-library-empty {
+  max-width: calc(var(--reader-content-width, 70ch) + 2 * var(--a11y-space-6));
+}
+
+.reader-intro > :last-child {
+  margin-bottom: 0;
+}
+
+.reader-choices {
+  margin-block-start: var(--a11y-space-3);
+}
+
+/* Resume point: the prominent "Continue from …" action after an import. */
+.reader-resume {
+  border-inline-start: calc(var(--a11y-border-width) * 2) solid var(--a11y-color-accent);
+}
+
+.reader-eyebrow {
+  margin: 0 0 var(--a11y-space-2);
+  font-size: var(--a11y-font-size-sm);
+  font-weight: var(--a11y-font-weight-strong);
+  color: var(--a11y-color-muted);
+}
+
+.reader-resume p {
+  margin: 0 0 var(--a11y-space-3);
+}
+
+.reader-resume__action {
+  max-width: 100%;
+  text-align: start;
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ the document (hero) */
+.reader-document {
+  max-width: calc(var(--reader-content-width, 70ch) + 2 * var(--a11y-space-8));
+  padding: var(--a11y-space-6) var(--a11y-space-8);
+  background: var(--a11y-color-surface);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+  border-radius: var(--a11y-radius-lg);
+  box-shadow: var(--a11y-shadow-sm);
+}
+
+.reader-document > :first-child {
+  margin-block-start: 0;
+}
+
+.reader-document > :last-child {
+  margin-block-end: 0;
+}
+
 .reader-document h2,
 .reader-document h3,
 .reader-document h4,
 .reader-document h5,
-.reader-document h6,
-.reader-source h2 {
-  line-height: 1.3;
+.reader-document h6 {
   margin: 1.5em 0 0.5em;
+  font-weight: 700;
 }
 
-.reader-document h2,
-.reader-source h2 {
+.reader-document h2 {
   font-size: 1.5em;
 }
 
@@ -142,7 +359,7 @@ a {
 
 .reader-document p,
 .reader-document li {
-  margin-block: 0 0.75em;
+  margin-block: 0 0.9em;
 }
 
 .reader-document ul {
@@ -150,246 +367,420 @@ a {
   padding-inline-start: 1.5em;
 }
 
+.reader-document li::marker {
+  color: var(--a11y-color-muted);
+}
+
 .reader-document blockquote {
   margin: 0 0 1em;
-  padding-inline-start: var(--a11y-space-3);
-  border-inline-start: 0.25em solid currentColor;
+  padding: var(--a11y-space-3) var(--a11y-space-4);
+  background: var(--a11y-color-status-bg);
+  border-inline-start: 0.25em solid var(--a11y-color-accent);
+  border-radius: var(--a11y-radius);
+}
+
+.reader-document blockquote > p:last-child {
+  margin-block-end: 0;
 }
 
 .reader-links {
   font-size: 0.9em;
+  color: var(--a11y-color-muted);
 }
 
 /* Source time of caption and gap blocks; text, so it does not rely on colour. */
 .reader-time {
   display: block;
-  font-size: 0.9em;
-  font-weight: 600;
+  font-size: 0.85em;
+  font-weight: var(--a11y-font-weight-strong);
   color: var(--a11y-color-muted);
+}
+
+.reader-caption > .reader-time {
+  width: fit-content;
+  max-width: 100%;
+  margin-block-end: var(--a11y-space-1);
+  padding: 0 0.6em;
+  border: var(--a11y-hairline-width) solid var(--a11y-color-border);
+  border-radius: var(--a11y-radius-pill);
 }
 
 .reader-gap {
   padding: var(--a11y-space-2) var(--a11y-space-3);
-  border: var(--a11y-border-width) dashed var(--a11y-color-border);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-warning-bg);
+  border: var(--a11y-border-width) dashed var(--a11y-color-warning-fg);
   border-radius: var(--a11y-radius);
+}
+
+.reader-gap > strong {
+  color: var(--a11y-color-warning-fg);
 }
 
 .reader-gap__reason {
   display: block;
 }
 
+mark {
+  color: var(--a11y-color-on-accent);
+  background: var(--a11y-color-accent);
+  text-decoration: underline;
+  text-decoration-thickness: 0.1em;
+  border-radius: 0.15em;
+}
+
+/* Navigation focus targets (tabindex="-1"). */
+[data-block-id] {
+  scroll-margin-block: 2em;
+}
+
+[data-block-id]:focus {
+  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
+  outline-offset: var(--a11y-focus-offset);
+  border-radius: var(--a11y-radius-sm);
+}
+
+/* The active block: a bar at its inline start (shape, not only colour) and a soft tint. */
+[data-block-id][aria-current="true"] {
+  background: var(--a11y-color-accent-soft);
+  box-shadow: -0.6em 0 0 0 var(--a11y-color-accent);
+}
+
+@media (forced-colors: active) {
+  [data-block-id][aria-current="true"] {
+    border-inline-start: 0.25em solid CanvasText;
+  }
+}
+
+/* Source information, below the document. */
 .reader-source {
-  margin-block-start: var(--a11y-space-6);
-  padding-block-start: var(--a11y-space-2);
-  border-block-start: var(--a11y-border-width) solid var(--a11y-color-border);
+  max-width: calc(var(--reader-content-width, 70ch) + 2 * var(--a11y-space-8));
+  margin-block-start: var(--a11y-space-4);
+  padding: var(--a11y-space-3) var(--a11y-space-8);
+  font-size: var(--a11y-font-size-sm);
+  color: var(--a11y-color-muted);
+}
+
+.reader-source h2 {
+  margin: 0 0 var(--a11y-space-2);
+  font-size: var(--a11y-font-size-md);
+  color: var(--a11y-color-fg);
+}
+
+.reader-source dl {
+  margin: 0;
 }
 
 .reader-source dt {
-  font-weight: 600;
+  font-weight: var(--a11y-font-weight-strong);
+  color: var(--a11y-color-fg);
 }
 
 .reader-source dd {
   margin: 0 0 var(--a11y-space-2);
 }
 
-.reader-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--a11y-space-2);
+/* ------------------------------------------------------------------ tools (side column) */
+.reader-tool {
+  margin: 0 0 var(--a11y-space-4);
+  padding: var(--a11y-space-4);
+  background: var(--a11y-color-surface);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+  border-radius: var(--a11y-radius-lg);
+  box-shadow: var(--a11y-shadow-sm);
 }
 
-.reader-choices button {
-  font: inherit;
-  min-height: var(--a11y-target-size);
-  padding: var(--a11y-space-2) var(--a11y-space-3);
-}
-
-/* Navigation tools: block navigation, search and table of contents (Task 5). */
-.reader-tools > * {
-  margin-block-end: var(--a11y-space-4);
-}
-.reader-tools h2 {
-  font-size: 1.25em;
-  line-height: 1.3;
+.reader-tool h2 {
   margin: 0 0 var(--a11y-space-2);
+  font-size: var(--a11y-font-size-lg);
 }
-.reader-block-nav,
-.reader-speech__buttons,
-.reader-search__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--a11y-space-2);
+
+.reader-tool > :last-child {
+  margin-bottom: 0;
 }
-.reader-block-nav__position,
-.reader-speech__state {
-  margin: 0;
-}
-.reader-speech__state {
-  margin-block: var(--a11y-space-2);
-}
-.reader-speech__settings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--a11y-space-2) var(--a11y-space-4);
-}
-.reader-speech__settings > * {
-  flex: 1 1 14em;
-  min-width: 0;
-}
-.reader-speech select {
-  font: inherit;
-  max-width: 100%;
-}
-.reader-tools button,
-.reader-search input {
-  font: inherit;
-  min-height: var(--a11y-target-size);
-  padding: var(--a11y-space-2) var(--a11y-space-3);
-}
-.reader-search input {
-  flex: 1 1 12em;
-  min-width: 0;
-}
-/* aria-disabled buttons stay focusable; show the state by more than colour. */
-.reader-tools button[aria-disabled="true"] {
-  background: var(--a11y-color-disabled-bg);
-  border-style: dashed;
-  cursor: not-allowed;
-}
-.reader-search__results,
+
 .reader-toc ol {
   margin: 0;
-  padding-inline-start: 1.5em;
+  padding-inline-start: 1em;
+  list-style: none;
 }
-.reader-search__results li,
+
+.reader-toc > ol {
+  padding-inline-start: 0;
+}
+
+.reader-toc ol ol {
+  border-inline-start: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+}
+
 .reader-toc li {
   margin-block: var(--a11y-space-1);
 }
-mark {
-  color: var(--a11y-color-on-accent);
-  background: var(--a11y-color-accent);
-  text-decoration: underline;
-  text-decoration-thickness: 0.1em;
-}
-/* Navigation focus targets (tabindex="-1"). */
-[data-block-id] {
-  scroll-margin-block: 2em;
-}
-[data-block-id]:focus {
-  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
-  outline-offset: var(--a11y-focus-offset);
-}
-/* The active block: a bar at its inline start (shape, not only colour). */
-[data-block-id][aria-current="true"] {
-  box-shadow: -0.5em 0 0 0 var(--a11y-color-accent);
-}
-@media (forced-colors: active) {
-  [data-block-id][aria-current="true"] {
-    border-inline-start: 0.25em solid CanvasText;
-  }
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
+
+.reader-toc a {
+  display: inline-block;
+  padding-block: 0.125em;
+  text-decoration-thickness: var(--a11y-hairline-width);
 }
 
-/* Saved documents and bookmarks (Task 7). */
-.reader-actions,
-.reader-library__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--a11y-space-2);
-  margin-block: var(--a11y-space-3);
+.reader-search form > label {
+  display: block;
+  margin-block-end: var(--a11y-space-1);
+  font-weight: var(--a11y-font-weight-strong);
 }
-.reader-actions__note,
-.reader-library__question,
-.reader-bookmarks__reason {
-  margin: 0;
-}
-.reader-library__question {
-  flex-basis: 100%;
-  font-weight: 600;
-}
-.reader-actions button,
-.reader-library button {
-  font: inherit;
-  min-height: var(--a11y-target-size);
-  padding: var(--a11y-space-2) var(--a11y-space-3);
-}
-.reader-actions button[aria-disabled="true"] {
-  background: var(--a11y-color-disabled-bg);
-  border-style: dashed;
-  cursor: not-allowed;
-}
-.reader-library {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.reader-library__item {
-  padding-block: var(--a11y-space-3);
-  border-block-end: 0.0625em solid currentColor;
-}
-.reader-library__title {
-  font-size: 1.25em;
-  line-height: 1.3;
-  margin: 0 0 var(--a11y-space-1);
-}
-.reader-library__meta {
-  margin: 0;
-}
+
+.reader-search__row,
 .reader-bookmarks form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--a11y-space-2);
 }
-.reader-bookmarks form > .a11y-field {
-  flex: 1 1 16em;
+
+.reader-search input {
+  flex: 1 1 10em;
   min-width: 0;
-}
-.reader-bookmarks input {
+  min-height: var(--a11y-target-size-sm);
+  padding: var(--a11y-space-1) var(--a11y-space-2);
   font: inherit;
-  max-width: 100%;
-}
-.reader-bookmarks h2:focus {
-  outline: var(--a11y-focus-width) solid var(--a11y-color-focus);
-  outline-offset: var(--a11y-focus-offset);
-}
-.reader-bookmarks__list {
-  margin: var(--a11y-space-2) 0 0;
-  padding-inline-start: 1.5em;
-}
-.reader-bookmarks__list li {
-  margin-block: var(--a11y-space-1);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-surface);
+  border: var(--a11y-border-width) solid var(--a11y-color-border);
+  border-radius: var(--a11y-radius);
 }
 
-/* Captions transcript import and resume point (Task 8). */
-.reader-import {
+.reader-search__summary {
+  margin: var(--a11y-space-3) 0 var(--a11y-space-2);
+  font-weight: var(--a11y-font-weight-strong);
+}
+
+.reader-search__results,
+.reader-bookmarks__list {
+  margin: 0;
+  padding-inline-start: 1.5em;
+}
+
+.reader-search__results li,
+.reader-bookmarks__list li {
+  margin-block: var(--a11y-space-2);
+}
+
+.reader-bookmarks form > .a11y-field {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.reader-bookmarks input {
+  width: 100%;
+}
+
+.reader-bookmarks__reason {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--a11y-font-size-sm);
+  color: var(--a11y-color-muted);
+}
+
+.reader-bookmarks__list {
+  margin-block-start: var(--a11y-space-3);
+}
+
+.reader-bookmarks__open {
+  text-align: start;
+  white-space: normal;
+}
+
+.reader-bookmarks__where {
+  font-size: var(--a11y-font-size-sm);
+  color: var(--a11y-color-muted);
+}
+
+/* ------------------------------------------------------------------ Read aloud player */
+.reader-player {
+  margin: 0 0 var(--a11y-space-4);
+  padding: var(--a11y-space-3) var(--a11y-space-4);
+  background: var(--a11y-color-surface-raised);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+  border-radius: var(--a11y-radius-lg);
+  box-shadow: var(--a11y-shadow-md);
+}
+
+.reader-player__row,
+.reader-speech__buttons,
+.reader-block-nav,
+.reader-block-nav__buttons {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--a11y-space-2);
-  flex-basis: 100%;
 }
-.reader-import .reader-library__actions {
-  flex-basis: 100%;
-  margin-block: 0;
+
+.reader-player__row {
+  gap: var(--a11y-space-2) var(--a11y-space-4);
 }
-.reader-resume p {
+
+.reader-player__title {
+  margin: 0;
+  font-size: var(--a11y-font-size-md);
+}
+
+.reader-block-nav__position,
+.reader-speech__state {
+  margin: 0;
+  font-size: var(--a11y-font-size-sm);
+}
+
+.reader-block-nav__position {
+  color: var(--a11y-color-muted);
+}
+
+.reader-speech__state {
+  font-weight: var(--a11y-font-weight-medium);
+}
+
+.reader-speech__settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--a11y-space-4);
+  margin-block-start: var(--a11y-space-2);
+}
+
+.reader-speech__settings > .a11y-field {
+  flex: 1 1 18em;
+  min-width: 0;
+  margin: 0;
+}
+
+.reader-speech__settings > .a11y-field:first-child {
+  flex: 0 1 12em;
+}
+
+.reader-speech__settings > .a11y-field > label {
+  font-size: var(--a11y-font-size-sm);
+}
+
+.reader-speech__settings .a11y-field__description {
+  margin: 0 0 var(--a11y-space-1);
+  font-size: var(--a11y-font-size-xs);
+}
+
+.reader-speech select {
+  width: 100%;
+  min-height: var(--a11y-target-size-sm);
+}
+
+/* ------------------------------------------------------------------ saved documents */
+.reader-library__count {
+  color: var(--a11y-color-muted);
+}
+
+.reader-library {
+  display: grid;
+  gap: var(--a11y-space-3);
+  max-width: calc(var(--reader-content-width, 70ch) + 2 * var(--a11y-space-6));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reader-library__item {
+  margin: 0;
+}
+
+.reader-library__title {
+  margin: 0 0 var(--a11y-space-1);
+  font-size: var(--a11y-font-size-xl);
+}
+
+.reader-library__meta {
+  margin: 0;
+  font-size: var(--a11y-font-size-sm);
+  color: var(--a11y-color-muted);
+}
+
+.reader-library__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-2);
+  margin-block: var(--a11y-space-3) 0;
+}
+
+/* Inline confirmations (delete a saved document, replace on import). */
+.reader-confirm {
+  flex-basis: 100%;
+  margin: var(--a11y-space-2) 0 0;
+}
+
+.reader-confirm p,
+.reader-library__question {
+  flex-basis: 100%;
   margin: 0 0 var(--a11y-space-2);
+  font-weight: var(--a11y-font-weight-strong);
 }
-.reader-resume button {
-  max-width: 100%;
-  text-align: start;
-  overflow-wrap: anywhere;
+
+/* ------------------------------------------------------------------ narrow and zoomed */
+@media (max-width: 40em) {
+  .reader-appbar__inner,
+  .reader-layout {
+    padding-inline: var(--a11y-space-2);
+  }
+
+  .reader-document {
+    padding: var(--a11y-space-4) var(--a11y-space-3);
+  }
+
+  .reader-source {
+    padding-inline: var(--a11y-space-3);
+  }
+
+  .reader-player,
+  .reader-tool,
+  .reader-library__item,
+  .reader-resume {
+    padding: var(--a11y-space-3);
+  }
+
+  .reader-title__doc {
+    font-size: var(--a11y-font-size-xl);
+  }
+}
+
+/* ------------------------------------------------------------------ wide: side column */
+/*
+ * From 64em the tools move to a side column next to the document. The player stays in flow at the
+ * top of the document column. A sticky bar at the bottom of the window was tried: it partly covered
+ * controls under it (axe target-size in Chrome) and, with Reader's own text size up to 300%, it
+ * would cover most of the window, because a media query cannot see that preference.
+ */
+@media (min-width: 64em) {
+  .reader-layout--document {
+    display: grid;
+    grid-template-columns: minmax(0, calc(var(--reader-content-width, 70ch) + 2 * var(--a11y-space-8))) minmax(15rem, 21rem);
+    grid-template-areas:
+      "resume side"
+      "player side"
+      "main side";
+    grid-template-rows: auto auto 1fr;
+    justify-content: center;
+    align-items: start;
+    column-gap: var(--a11y-space-6);
+  }
+
+  .reader-layout--document > .reader-resume {
+    grid-area: resume;
+  }
+
+  .reader-layout--document > .reader-player {
+    grid-area: player;
+  }
+
+  .reader-layout--document > .reader-main {
+    grid-area: main;
+  }
+
+  .reader-layout--document > .reader-sidebar {
+    grid-area: side;
+  }
 }

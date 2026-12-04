@@ -162,13 +162,15 @@ interface TransferBundleV1 {
   readonly format: "kiroween-accessibility-bundle";
   readonly schemaVersion: 1;
   readonly exportedAt: string;
-  readonly sourceApp: "reader" | "captions";
+  readonly sourceApp: AppId; // "reader" | "captions", from the application registry
   readonly document: AccessibleDocument;
   readonly bookmarks: readonly Bookmark[];
   readonly preferences?: AccessibilityPreferences;
   readonly resumeTarget?: { readonly blockId: string }; // must reference an included block (SF-10)
 }
 ```
+
+Application registry (2026-12-04): `packages/core/src/apps/apps.ts` holds `APP_IDS = ["reader", "captions"]`, `AppId` and `APP_DISPLAY_NAMES`. The bundle schema uses `z.enum(APP_IDS)`, `@accessibility/browser` derives `applicationDatabaseNames` (`kiroween-<id>`) and the `createApplicationDatabase` allowlist and error text from it, and Reader's import messages use the display names. Behaviour and stored names are unchanged; adding an app means adding one registry entry (docs/skeleton.md "Adding a third app").
 
 Export serializes a newly constructed allowlisted object. Never serialize an IndexedDB record wholesale. Import checks bundle schema, unique block IDs, bookmark references, resume-target reference and time-range validity. The importer returns the validated `resumeTarget` without changing the document; Reader derives the block's time range from the document.
 
