@@ -8,6 +8,7 @@ import { CREDENTIAL_EXCHANGE_PATH } from "@accessibility/core/speech-protocol";
 import { createGatewayAccess } from "./auth/create-access";
 import { loadConfig } from "./config";
 import { createSpeechProvider } from "./providers/create-provider";
+import { createDeepgramTtsSynthesizer } from "./providers/deepgram/tts";
 import { systemScheduler } from "./sessions/scheduler";
 import { buildServer, HEALTH_PATH, STREAM_PATH } from "./server";
 
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
     credentials: access.credentials,
     scheduler: systemScheduler,
     logger: { level: config.production ? "info" : "debug" },
+    ttsSynthesizer: config.tts.enabled && config.deepgram !== null ? createDeepgramTtsSynthesizer(config.deepgram.apiKey) : null,
   });
 
   const stop = (signal: string): void => {

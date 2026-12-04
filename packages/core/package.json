@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./speech-protocol": "./src/speech-protocol/index.ts"
+    "./speech-protocol": "./src/speech-protocol/index.ts",
+    "./tts": "./src/tts.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

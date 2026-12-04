@@ -45,10 +45,17 @@ services:
         value: "false"
       - key: SPEECH_GATEWAY_PUBLIC_DEMO
         value: "true"
+      # Optional Reader cloud voices. A user must select a Deepgram voice before any text is sent.
+      - key: SPEECH_GATEWAY_TTS_ENABLED
+        value: "true"
+      - key: SPEECH_GATEWAY_TTS_MAX_TOTAL_CHARACTERS
+        value: "50000"
+      - key: SPEECH_GATEWAY_TTS_MAX_REQUESTS_PER_MINUTE
+        value: "20"
       - key: DEEPGRAM_API_KEY
         sync: false
       - key: SPEECH_GATEWAY_ALLOWED_EXTENSION_IDS
-        value: glhfgejoljbmglaffgpjhgkpgpmenimc
+        value: glhfgejoljbmglaffgpjhgkpgpmenimc,nlockgfgnhchhfbopdnnfnkfbfoolbnl
       # Two simultaneous judge streams; session duration and total audio quota remain bounded.
       - key: SPEECH_GATEWAY_MAX_CONCURRENT_STREAMS
         value: "2"

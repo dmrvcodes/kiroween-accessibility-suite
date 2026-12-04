@@ -93,6 +93,7 @@ export async function startGateway(options: HarnessOptions = {}): Promise<Harnes
     allowedExtensionIds: options.allowedExtensionIds ?? [],
     limits: { ...DEFAULT_LIMITS, ...options.limits },
     access: { ...DEFAULT_ACCESS, ...options.access },
+    tts: { enabled: false, maxRequestCharacters: 240, maxTotalCharacters: 50_000, maxRequestsPerMinute: 20 },
   };
   const scheduler = options.scheduler ?? new FakeScheduler();
   const access = options.access === undefined ? null : createGatewayAccess(config, () => scheduler.now());

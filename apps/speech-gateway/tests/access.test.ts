@@ -194,6 +194,7 @@ describe("access configuration", () => {
       allowedExtensionIds: [],
       limits: DEFAULT_LIMITS,
       access: { ...DEFAULT_ACCESS, mode: "dev-allow-all" },
+      tts: { enabled: false, maxRequestCharacters: 240, maxTotalCharacters: 50_000, maxRequestsPerMinute: 20 },
     };
     expect(() => createGatewayAccess(production, () => 0)).toThrow(/development-only/);
     expect(() => createGatewayAccess({ ...production, access: DEFAULT_ACCESS }, () => 0)).toThrow(/credential secret/);

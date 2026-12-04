@@ -25,7 +25,8 @@ export function rateLabel(rate: number): string {
 }
 
 export function voiceLabel(voice: SpeechVoice): string {
-  return `${voice.name} (${voice.lang}, ${voice.localService ? "on this device" : "network voice"})`;
+  const source = voice.localService ? "on this device" : voice.voiceURI.startsWith("kiroween:cloud:") ? "Deepgram cloud voice" : "network voice";
+  return `${voice.name} (${voice.lang}, ${source})`;
 }
 
 export function speechFailureText(failure: SpeechFailure): string {
@@ -47,7 +48,9 @@ export function voiceDescription(resolution: VoiceResolution): string {
     case "automatic":
       return resolution.voice.localService
         ? "This voice runs on this device."
-        : "This is a network voice: the text being read is sent to an online speech service.";
+        : resolution.voice.voiceURI.startsWith("kiroween:cloud:")
+          ? "Cloud voice: each spoken text fragment goes through our gateway to Deepgram. Only select it if you want online processing."
+          : "This is a network voice: the text being read is sent to an online speech service.";
     case "fallback":
       return fallbackMessage(resolution.missing.name, resolution.voice.name);
     case "needs-choice":
@@ -158,7 +161,7 @@ export function SpeechControls({ speech, position, preferences, onChangePreferen
               const chosen = speech.voices.find((candidate) => candidate.voiceURI === event.currentTarget.value);
               if (chosen === undefined) return;
               if (onChangePreferences({ voice: voicePreferenceOf(chosen) })) {
-                announce(`Voice changed to ${chosen.name}.${chosen.localService ? "" : " This network voice sends the text being read to an online speech service."}`);
+                announce(`Voice changed to ${chosen.name}.${chosen.localService ? "" : chosen.voiceURI.startsWith("kiroween:cloud:") ? " Spoken text will go through our gateway to Deepgram." : " This network voice sends the text being read to an online speech service."}`);
               }
             }}
           />
