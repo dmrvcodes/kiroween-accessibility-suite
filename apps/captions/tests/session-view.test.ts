@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canStart, mergeSnapshot, statusText, stoppableSessionId, terminalNotice } from "../src/captions/session-view";
+import { canStart, mergeSnapshot, phaseBadge, statusText, stoppableSessionId, terminalNotice } from "../src/captions/session-view";
 import { FAILURE_CODES } from "../src/protocol/common";
 import type { SessionSnapshot } from "../src/protocol/runtime-messages";
 import type { CaptionFailureCode } from "../src/session/session-state";
@@ -86,5 +86,35 @@ describe("session view (C-1, C-6)", () => {
     expect(mergeSnapshot(failed, fresh)).toBe(failed);
     const active: SessionSnapshot = { state: { phase: "requesting", sessionId: "t", tabId: 1 }, transcript: { sessionId: "t", interim: [], entries: [], omittedEntryCount: 0 } };
     expect(mergeSnapshot(failed, active)).toBe(active);
+  });
+
+  it("names every phase in the header badge with text, and marks a failure as an error (Task 15.d)", () => {
+    const error = { kind: "error", failure: { code: "socket_failed", diagnostic: "" } } as const;
+    const labels = [
+      phaseBadge(null),
+      phaseBadge({ phase: "stopped", reason: null }),
+      phaseBadge({ phase: "stopped", reason: { kind: "tab_closed" } }),
+      phaseBadge({ phase: "stopped", reason: error }),
+      phaseBadge({ phase: "requesting", sessionId: "s", tabId: 1 }),
+      phaseBadge({ phase: "requesting", sessionId: "s", tabId: 1, waking: true }),
+      phaseBadge({ phase: "connecting", sessionId: "s", tabId: 1 }),
+      phaseBadge({ phase: "streaming", sessionId: "s", tabId: 1 }),
+      phaseBadge({ phase: "reconnecting", sessionId: "s", tabId: 1 }),
+      phaseBadge({ phase: "stopping", sessionId: "s", tabId: 1, reason: { kind: "user_stop" } }),
+      phaseBadge({ phase: "failed", sessionId: "s", tabId: 1, reason: error }),
+    ].map((badge) => `${badge.label}/${badge.tone}`);
+    expect(labels).toEqual([
+      "Connecting/progress",
+      "Off/neutral",
+      "Off/neutral",
+      "Stopped — error/danger",
+      "Starting/progress",
+      "Waking service/progress",
+      "Starting/progress",
+      "Live/live",
+      "Reconnecting/warning",
+      "Stopping/progress",
+      "Stopped — error/danger",
+    ]);
   });
 });

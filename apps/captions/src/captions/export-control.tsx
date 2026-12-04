@@ -6,7 +6,7 @@
  * - Activation never moves focus. Progress and success are polite status text; a failure is
  *   announced through an always-mounted `role="alert"` next to the button.
  */
-import { ErrorMessage, StatusMessage } from "@accessibility/ui";
+import { buttonClassName, ErrorMessage, StatusMessage, type ButtonVariant } from "@accessibility/ui";
 import type { ReactElement } from "react";
 import type { ExportNotice } from "./export-requests";
 
@@ -18,15 +18,18 @@ export interface ExportControlProps {
   readonly onExport: () => void;
   /** The latest export notice for this control's section, if any. */
   readonly notice: Pick<ExportNotice, "severity" | "text"> | null;
+  /** Button emphasis; quiet by default. */
+  readonly variant?: ButtonVariant;
 }
 
-export function ExportControl({ id, label, disabledReason, onExport, notice }: ExportControlProps): ReactElement {
+export function ExportControl({ id, label, disabledReason, onExport, notice, variant = "quiet" }: ExportControlProps): ReactElement {
   const disabled = disabledReason !== null;
   return (
     <div className="export">
       <div className="controls">
         <button
           type="button"
+          className={buttonClassName(variant, { size: "sm" })}
           aria-disabled={disabled}
           aria-describedby={disabled ? `${id}-hint` : undefined}
           onClick={() => {

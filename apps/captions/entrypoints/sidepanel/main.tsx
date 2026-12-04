@@ -17,6 +17,7 @@ import { createCaptionPreferencesStore } from "../../src/captions/preferences-st
 import { getSelectedTabId, PanelConnection } from "../../src/captions/panel-connection";
 import type { AccessView } from "../../src/access/access-state";
 import { mergeSnapshot } from "../../src/captions/session-view";
+import { watchPanelTheme } from "../../src/captions/panel-theme";
 import type { SessionSnapshot } from "../../src/protocol/runtime-messages";
 import {
   beginRequest,
@@ -155,6 +156,14 @@ function Root(): ReactElement {
     />
   );
 }
+
+// The panel follows the system appearance (light, dark "Kiroween night" or high contrast); the
+// attribute is on <html> so the whole page, including its background, uses the theme tokens.
+// The subscription lives as long as the panel page.
+watchPanelTheme(
+  (query) => window.matchMedia(query),
+  (theme) => document.documentElement.setAttribute("data-theme", theme),
+);
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("Side panel root element is missing.");

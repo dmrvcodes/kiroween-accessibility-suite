@@ -103,6 +103,37 @@ describe("Captions side panel (C-1, C-6, C-11)", () => {
     await expectNoAxeViolations();
   });
 
+  it("leads with the session and the caption stage, and keeps secondary sections closed (Task 15.d)", async () => {
+    const { rerenderWith } = await renderApp();
+    const header = screen.getByRole("banner");
+    expect(within(header).getByRole("heading", { level: 1, name: "Captions" })).toBeTruthy();
+    expect(within(header).getByText("Off").textContent).toBe("Session: Off");
+    expect(screen.getByText("Captions will appear here after you choose Start captions.")).toBeTruthy();
+    // The disclosure is visible before the first Start, next to the consent checkbox.
+    const session = screen.getByRole("region", { name: "Session" });
+    expect(within(session).getByRole("heading", { name: "Before you start" })).toBeTruthy();
+    expect(within(session).getByText(/does not save a raw recording/u)).toBeTruthy();
+    // Stopped: Start is the dominant (primary) action; Stop is unavailable and secondary.
+    const start = screen.getByRole("button", { name: "Start captions" });
+    const stop = screen.getByRole("button", { name: "Stop captions" });
+    expect(start.className).toContain("a11y-button--primary");
+    expect(stop.className).toContain("a11y-button--secondary");
+    expect(stop.getAttribute("aria-disabled")).toBe("true");
+    for (const name of ["Saved transcripts", "Caption display"]) {
+      const region = screen.getByRole("region", { name });
+      const details = region.querySelector("details");
+      expect(details?.open).toBe(false);
+      expect(details?.querySelector("summary h2")?.textContent).toBe(name);
+    }
+
+    rerenderWith({ snapshot: streaming([]) });
+    expect(within(header).getByText("Live").textContent).toBe("Session: Live");
+    expect(screen.getByText("Listening…")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop captions" }).className).toContain("a11y-button--danger");
+    expect(screen.getByRole("button", { name: "Start captions" }).getAttribute("aria-disabled")).toBe("true");
+    await expectNoAxeViolations();
+  });
+
   it("keeps the existing Start rules: access first, then consent, then start", async () => {
     const onStart = vi.fn(() => Promise.resolve());
     const { rerenderWith } = await renderApp({ access: { status: "none", reason: null }, onStart });

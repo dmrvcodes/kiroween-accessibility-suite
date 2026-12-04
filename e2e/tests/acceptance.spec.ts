@@ -45,6 +45,15 @@ async function finalTexts(panel: Page): Promise<string[]> {
   return panel.getByRole("log", { name: "Final captions" }).locator("li").allTextContents();
 }
 
+/** Opens a closed side-panel disclosure (e.g. "Saved transcripts") with Tab and Enter, as a keyboard user would. */
+async function openDisclosure(panel: Page, name: string): Promise<void> {
+  const summary = panel.getByRole("region", { name }).locator("summary");
+  if (await summary.evaluate((element) => (element.parentElement as HTMLDetailsElement).open)) return;
+  await tabTo(panel, summary, `${name} (disclosure)`, { max: 300 });
+  await panel.keyboard.press("Enter");
+  await expect.poll(() => summary.evaluate((element) => (element.parentElement as HTMLDetailsElement).open)).toBe(true);
+}
+
 async function serviceWorkerEval<T>(suite: Suite, expression: string): Promise<T> {
   return suite.captionsWorker.evaluate(expression) as Promise<T>;
 }
@@ -426,6 +435,8 @@ test("Captions acceptance scenario, export to Reader and Reader article flow", a
 
   await test.step("saved transcript: open, search, go to result, bookmark", async () => {
     const library = panel.getByRole("region", { name: "Saved transcripts" });
+    // Saved transcripts is a disclosure that starts closed (Task 15.d).
+    await openDisclosure(panel, "Saved transcripts");
     const open = library.getByRole("button", { name: /Open transcript/u }).first();
     await tabTo(panel, open, "Open transcript", { max: 300 });
     await panel.keyboard.press("Enter");
@@ -514,6 +525,7 @@ test("Captions acceptance scenario, export to Reader and Reader article flow", a
     await suite.triggerAction(suite.captionsId, demo);
     panel = await suite.sidePanel();
     const library = panel.getByRole("region", { name: "Saved transcripts" });
+    await openDisclosure(panel, "Saved transcripts");
     const open = library.getByRole("button", { name: /Open transcript/u }).first();
     await expect(open).toBeVisible();
     await tabTo(panel, open, "Open transcript (after restart)", { max: 300 });

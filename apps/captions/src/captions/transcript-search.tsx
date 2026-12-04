@@ -12,7 +12,7 @@
  * - `renderAction` adds a control next to a result (source navigation, Task 12); it is a sibling
  *   of the result button, never nested in it.
  */
-import { CheckboxField, StatusMessage, TextField } from "@accessibility/ui";
+import { buttonClassName, CheckboxField, StatusMessage, TextField } from "@accessibility/ui";
 import { searchDocument, type AccessibleDocument, type BlockSearchHit, type SearchExcerpt } from "@accessibility/core";
 import { useId, useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { blockRange, RangeLabel, rangeLabels } from "./recovery-view";
@@ -70,14 +70,16 @@ export function TranscriptSearch({ document, onActivate, renderAction }: Transcr
           checked={includeGaps}
           onChange={(event) => setIncludeGaps(event.currentTarget.checked)}
         />
-        <button type="submit">Search</button>
+        <button type="submit" className={buttonClassName("secondary")}>
+          Search
+        </button>
       </form>
       <StatusMessage>{result === null ? "" : resultText(result.hits.length, result.truncated, submitted?.text ?? "")}</StatusMessage>
       {result === null || result.hits.length === 0 ? null : (
         <ol className="search-results" aria-label="Search results">
           {result.hits.map((hit) => (
             <li key={hit.blockId}>
-              <button type="button" className="result" onClick={() => onActivate(hit.blockId)}>
+              <button type="button" className={buttonClassName("secondary", { block: true, className: "result" })} onClick={() => onActivate(hit.blockId)}>
                 <HitRange hit={hit} document={document} />
                 {hit.kind === "gap" ? <strong>Gap: </strong> : null}
                 <Excerpt excerpt={hit.excerpt} />

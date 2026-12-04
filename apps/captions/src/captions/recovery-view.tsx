@@ -14,7 +14,7 @@
  *   the video to the first caption in the window with a confirmed media time. With no such
  *   caption it is disabled and explains why. It does not leave the view or move focus.
  */
-import { StatusMessage } from "@accessibility/ui";
+import { buttonClassName, StatusMessage } from "@accessibility/ui";
 import type { DocumentBlock } from "@accessibility/core";
 import { useId, type ReactElement, type ReactNode, type Ref } from "react";
 import { formatCaptureTime, type TimeRange } from "../transcript/transcript-reducer";
@@ -91,23 +91,31 @@ export function RecoveryView({
   // Keep the visual counter's length fixed so new finals cannot reflow the frozen recovery list.
   const visibleNewerCount = newerCount > 99 ? "99+" : String(newerCount);
   return (
-    <section aria-labelledby={`${ids}-heading`} className="recovery">
-      <h3 id={`${ids}-heading`} ref={headingRef} tabIndex={-1}>
-        Missed moment: <RangeLabel visible={span.visible} spoken={span.spoken} />
-      </h3>
-      <p>
+    <section aria-labelledby={`${ids}-heading`} className="recovery review-card">
+      <div className="review-card__header">
+        <h3 id={`${ids}-heading`} ref={headingRef} tabIndex={-1} className="a11y-focus-target">
+          Missed moment: <RangeLabel visible={span.visible} spoken={span.spoken} />
+        </h3>
+        <p className="a11y-badge a11y-badge--info review-card__badge">
+          <ReviewIcon />
+          Review mode
+        </p>
+      </div>
+      <p className="review-card__lede">
         Finalized captions and gaps from the 45 seconds before you chose Recover missed moment. This list stays as it
         was when you opened it. Live captions continue in Current caption above.
       </p>
-      <StatusMessage className="recovery-count">
-        <span aria-hidden="true" className="recovery-count__visible">
-          Newer captions: <span className="recovery-count__value">{visibleNewerCount}</span>
-        </span>
-        <span className="visually-hidden">{countText}</span>
-      </StatusMessage>
-      <button type="button" onClick={onReturn}>
-        Return to live captions
-      </button>
+      <div className="review-card__bar">
+        <StatusMessage className="recovery-count">
+          <span aria-hidden="true" className="recovery-count__visible">
+            Newer captions: <span className="recovery-count__value">{visibleNewerCount}</span>
+          </span>
+          <span className="visually-hidden">{countText}</span>
+        </StatusMessage>
+        <button type="button" className={buttonClassName("primary", { className: "review-card__return" })} onClick={onReturn}>
+          Return to live captions
+        </button>
+      </div>
       {navigation === null ? null : (
         <RecoveryNavigation recovery={recovery} navigation={navigation} id={`${ids}-source`} status={navigationStatus} />
       )}
@@ -186,6 +194,21 @@ export function blockRange(block: DocumentBlock): { readonly visible: string; re
   if (startSeconds === undefined || endSeconds === undefined) return null;
   const labels = rangeLabels({ startSeconds, endSeconds });
   return sourceType === "media" ? { visible: `Video ${labels.visible}`, spoken: `video ${labels.spoken}` } : labels;
+}
+
+function ReviewIcon(): ReactElement {
+  return (
+    <svg className="a11y-badge__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        d="M2.6 8a5.4 5.4 0 1 0 1.6-3.8M2.6 2.4v3.2h3.2M8 5.2V8l2 1.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function RangeLabel({ visible, spoken }: { readonly visible: string; readonly spoken: string }): ReactElement {

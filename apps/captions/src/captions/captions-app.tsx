@@ -3,10 +3,18 @@
  * session controls, live captions, missed-moment recovery, saved transcripts with search and
  * bookmarks, and caption display preferences.
  *
+ * Layout (Task 15.d), top to bottom: a compact header (h1, decorative mark, phase badge in text),
+ * caption access (non-judge builds), the Session card (status, the audio disclosure, consent,
+ * Start/Stop), the Live captions card (Recover missed moment, the large current-caption stage,
+ * export, final captions or the recovery review), then Saved transcripts and Caption display as
+ * native disclosures that start closed. DOM order is reading and tab order; nothing is
+ * reordered with CSS.
+ *
  * Focus decisions
  * - On open, focus goes to the `h1` (tabindex -1, no scroll), so a screen reader that enters the
  *   panel hears the application name and the next Tab reaches the first control. Nothing else
- *   moves focus unless the user acts.
+ *   moves focus unless the user acts. Script-focused headings use `.a11y-focus-target` (an accent
+ *   underline instead of a box outline).
  * - Start without access or consent moves focus to the field that needs action.
  * - A successful Unlock captions moves focus to the consent checkbox. A failed one leaves focus
  *   and the typed access code where they are, so the user can retry at once. While a sleeping
@@ -28,7 +36,7 @@
  * - Final captions and gaps are announced once through `role="log"`. Provisional text is not
  *   announced unless the user turns on "Announce provisional captions".
  */
-import { StatusMessage, TextField } from "@accessibility/ui";
+import { buttonClassName, StatusMessage, TextField } from "@accessibility/ui";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactElement } from "react";
 import type { AccessView } from "../access/access-state";
 import { reportError } from "../diagnostics";
@@ -38,7 +46,9 @@ import { CaptionPreferencesPanel } from "./caption-preferences";
 import { LiveCaption } from "./live-caption";
 import { captionSurfaceStyle, DEFAULT_CAPTION_PREFERENCES, type CaptionPreferences } from "./preferences-model";
 import type { CaptionPreferencesStore } from "./preferences-store";
+import { CaptionsMark, PhaseIcon } from "./panel-icons";
 import { RecoveryView, type RecoverySelection } from "./recovery-view";
+import { phaseBadge, stoppableSessionId } from "./session-view";
 import { countNewerCaptions, openRecovery, type RecoverySnapshot } from "./recovery-window";
 import { SessionControls } from "./session-controls";
 import { TranscriptView } from "./transcript-view";
@@ -289,48 +299,69 @@ export function CaptionsApp({
 
   const surfaceStyle = captionSurfaceStyle(preferences) as unknown as CSSProperties;
 
+  const badge = phaseBadge(state);
+  // While a session can be stopped, introductory text gives way so the captions stay in view.
+  const sessionRunning = state !== null && stoppableSessionId(state) !== null;
+  const disclosure = (
+    <div className="a11y-callout disclosure">
+      <h3 id={`${ids}-about`}>Before you start</h3>
+      <p>Open the tab you want to caption, then choose Start captions. Its sound keeps playing.</p>
+      <p>
+        {CAPTIONS_SPEECH_PROVIDER === "deepgram"
+          ? "With your consent, this tab’s audio goes through the project’s caption service to Deepgram for speech recognition. The project does not save a raw recording. Stop ends capture."
+          : "With your consent, this tab’s audio goes to the project’s caption service. This build shows sample captions and does not recognize speech. The project does not save a raw recording. Stop ends capture."}
+      </p>
+    </div>
+  );
+
   return (
-    <main data-reduce-motion={preferences.reduceMotion ? "true" : "false"} style={surfaceStyle}>
-      <header className="captions-hero">
-        <span className="captions-hero__label">Your tab, in words</span>
-        <h1 ref={titleRef} tabIndex={-1}>Captions</h1>
-        <p>Follow along with live captions. When you miss a moment, come back to it here.</p>
-      </header>
-      <section className="captions-intro" aria-labelledby={`${ids}-about`}>
-        <h2 id={`${ids}-about`}>Ready when you are</h2>
-        <p>Open the tab you want to caption, then choose Start captions below. Its sound will keep playing.</p>
-        <p>
-          {CAPTIONS_SPEECH_PROVIDER === "deepgram"
-            ? "With your consent, this tab’s audio goes through the caption service to Deepgram. The project does not save a raw recording. Stop ends capture."
-            : "This demo shows sample captions. It does not recognize speech. Stop ends capture."}
-        </p>
-      </section>
-      {CAPTIONS_PUBLIC_DEMO ? null : <section aria-labelledby={`${ids}-access`}>
-        <h2 id={`${ids}-access`}>Caption access</h2>
-        <StatusMessage>{accessStatusText(access, now, formatTime)}</StatusMessage>
-        {accessReady ? null : (
-          <form onSubmit={handleAccessSubmit} noValidate>
-            <TextField
-              ref={accessCodeRef}
-              id={`${ids}-access-code`}
-              label="Access code"
-              description="From your invitation. Captions exchanges it for temporary access and does not save the code."
-              value={accessCode}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              error={accessError}
-              onChange={(event) => {
-                setAccessCode(event.currentTarget.value);
-                setAccessPrompt(null);
-              }}
-            />
-            <button type="submit" aria-disabled={exchanging}>
-              Unlock captions
-            </button>
-          </form>
+    <main data-reduce-motion={preferences.reduceMotion ? "true" : "false"} style={surfaceStyle} className="captions-app">
+      <header className="captions-header">
+        <div className="captions-header__title">
+          <CaptionsMark />
+          <h1 ref={titleRef} tabIndex={-1} className="a11y-focus-target">
+            Captions
+          </h1>
+          <p className={`a11y-badge phase-badge phase-badge--${badge.tone}`}>
+            <PhaseIcon tone={badge.tone} />
+            <span className="visually-hidden">Session: </span>
+            {badge.label}
+          </p>
+        </div>
+        {sessionRunning ? null : (
+          <p className="captions-header__tagline">Follow along with live captions. Missed something? Recover it without losing your place.</p>
         )}
-      </section>}
+      </header>
+      {CAPTIONS_PUBLIC_DEMO ? null : (
+        <section aria-labelledby={`${ids}-access`} className={accessReady ? "a11y-card access-card access-card--ready" : "a11y-card access-card"}>
+          <h2 id={`${ids}-access`} className="card-eyebrow">
+            Caption access
+          </h2>
+          <StatusMessage>{accessStatusText(access, now, formatTime)}</StatusMessage>
+          {accessReady ? null : (
+            <form onSubmit={handleAccessSubmit} noValidate className="access-form">
+              <TextField
+                ref={accessCodeRef}
+                id={`${ids}-access-code`}
+                label="Access code"
+                description="From your invitation. Captions exchanges it for temporary access and does not save the code."
+                value={accessCode}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                error={accessError}
+                onChange={(event) => {
+                  setAccessCode(event.currentTarget.value);
+                  setAccessPrompt(null);
+                }}
+              />
+              <button type="submit" aria-disabled={exchanging} className={buttonClassName("primary")}>
+                Unlock captions
+              </button>
+            </form>
+          )}
+        </section>
+      )}
       {CAPTIONS_PUBLIC_DEMO && access?.status === "exchanging" ? (
         <StatusMessage>Connecting to the caption service…</StatusMessage>
       ) : null}
@@ -348,32 +379,38 @@ export function CaptionsApp({
         onAccessMissing={() => focusAccessField("Enter your access code and choose Unlock captions before starting.")}
         onStart={onStart}
         onStop={onStop}
+        disclosure={disclosure}
       />
-      <section aria-labelledby={`${ids}-captions`}>
-        <h2 id={`${ids}-captions`}>Live captions</h2>
+      <section aria-labelledby={`${ids}-captions`} className="a11y-card live-card">
+        <div className="a11y-section-header">
+          <h2 id={`${ids}-captions`}>Live captions</h2>
+          {recovery === null ? (
+            <button
+              ref={recoverButtonRef}
+              type="button"
+              className={buttonClassName("secondary", { size: "sm", className: "recover-button" })}
+              aria-disabled={!recoverAllowed}
+              aria-describedby={recoverAllowed ? undefined : `${ids}-recover-hint`}
+              onClick={handleRecover}
+            >
+              <RewindIcon />
+              Recover missed moment
+            </button>
+          ) : null}
+        </div>
+        {recovery === null && !recoverAllowed ? (
+          <p id={`${ids}-recover-hint`} className="hint recover-hint">
+            Available while captions are active and at least one caption is final.
+          </p>
+        ) : null}
         <LiveCaption
           interim={transcript?.interim ?? []}
           finalizedCount={finalizedCount}
           announce={preferences.announceProvisional}
+          listening={active}
         />
         {recovery === null ? (
           <>
-            <div className="controls">
-              <button
-                ref={recoverButtonRef}
-                type="button"
-                aria-disabled={!recoverAllowed}
-                aria-describedby={recoverAllowed ? undefined : `${ids}-recover-hint`}
-                onClick={handleRecover}
-              >
-                Recover missed moment
-              </button>
-            </div>
-            {recoverAllowed ? null : (
-              <p id={`${ids}-recover-hint`} className="hint">
-                Available while captions are active and at least one caption is final.
-              </p>
-            )}
             {onExport === undefined ? null : (
               <ExportControl
                 id={`${ids}-export-live`}
@@ -411,6 +448,7 @@ export function CaptionsApp({
                 <ExportControl
                   id={`${ids}-export-recovery`}
                   label="Export selected moment to Reader"
+                  variant="secondary"
                   disabledReason={selection === null ? "Choose a caption in this window first." : null}
                   onExport={() => {
                     const selectedSession = selection?.sessionId ?? recovery.sessionId;
@@ -454,6 +492,14 @@ export function CaptionsApp({
       />
       <CaptionPreferencesPanel preferences={preferences} onChange={changePreferences} error={preferencesError} />
     </main>
+  );
+}
+
+function RewindIcon(): ReactElement {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M7.5 3.5 2 8l5.5 4.5zM14 3.5 8.5 8l5.5 4.5z" fill="currentColor" />
+    </svg>
   );
 }
 

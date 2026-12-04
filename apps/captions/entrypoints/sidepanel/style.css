@@ -1,10 +1,16 @@
 /*
- * Captions side panel layout. Colours, spacing, focus ring and reduced-motion handling come from
- * @accessibility/ui tokens.css (light theme); status, alert and field styles from primitives.css.
- * Relative units throughout so text reflows at 200–400% zoom. No animation is used.
+ * Captions side panel layout (Task 15.d). Colours, type, spacing, buttons, cards, badges,
+ * disclosures and the focus ring come from @accessibility/ui tokens.css and primitives.css; the
+ * theme follows the system (light, dark "Kiroween night", high contrast) through `data-theme` on
+ * <html>. Caption surfaces use the user's caption colour pair instead (see below).
+ * Relative units throughout so text reflows at 200–400% zoom; nothing is reordered with CSS and
+ * no animation is used (the few ≤ 150 ms colour transitions are off under reduced motion).
  */
 * {
   box-sizing: border-box;
+}
+html {
+  background: var(--a11y-color-bg);
 }
 body {
   margin: 0;
@@ -15,67 +21,46 @@ body {
   overflow-wrap: anywhere;
 }
 main {
-  padding: var(--a11y-space-4);
+  margin: 0 auto;
+  padding: var(--a11y-space-3) var(--a11y-space-3) var(--a11y-space-6);
   max-width: 40rem;
 }
-h1 {
-  font-size: 1.5rem;
+h1,
+h2,
+h3,
+h4 {
+  line-height: var(--a11y-line-height-tight);
+}
+h2 {
+  font-size: var(--a11y-font-size-xl);
   margin: 0 0 var(--a11y-space-3);
 }
-/* A card inside the padded main, not a full-bleed band: negative margins overflowed the
-   viewport at 200% and 400% zoom (WCAG 1.4.10). */
-.captions-hero {
-  margin: 0 0 var(--a11y-space-4);
-  padding: var(--a11y-space-4);
-  background: #14253a;
-  color: #fff;
-  border-radius: var(--a11y-radius);
-  border-bottom: 0.25rem solid #8be0c4;
-  overflow-wrap: anywhere;
-}
-.captions-hero h1 { margin: var(--a11y-space-2) 0; color: inherit; }
-.captions-hero p { margin: 0; }
-.captions-hero__label { font-size: var(--a11y-font-size-sm); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.captions-intro { padding: var(--a11y-space-3); border: var(--a11y-border-width) solid var(--a11y-color-border); border-radius: var(--a11y-radius); }
-.captions-intro h2 { margin-top: 0; }
-h2 {
-  font-size: 1.2rem;
-  margin: var(--a11y-space-5) 0 var(--a11y-space-2);
-}
 h3 {
-  font-size: 1rem;
-  margin: var(--a11y-space-4) 0 var(--a11y-space-1);
+  font-size: var(--a11y-font-size-md);
+  margin: var(--a11y-space-4) 0 var(--a11y-space-2);
+}
+h4 {
+  font-size: var(--a11y-font-size-md);
+  margin: var(--a11y-space-4) 0 var(--a11y-space-2);
 }
 p {
   margin: 0 0 var(--a11y-space-2);
 }
+button {
+  font: inherit;
+  max-width: 100%;
+}
 .controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--a11y-space-2);
   margin: var(--a11y-space-3) 0;
 }
-button {
-  font: inherit;
-  padding: var(--a11y-space-2) var(--a11y-space-4);
-  min-height: var(--a11y-target-size);
-  border: var(--a11y-border-width) solid var(--a11y-color-accent);
-  border-radius: var(--a11y-radius);
-  background: var(--a11y-color-accent);
-  color: var(--a11y-color-on-accent);
-  cursor: pointer;
-  max-width: 100%;
-}
-button[aria-disabled="true"] {
-  background: var(--a11y-color-disabled-bg);
-  color: var(--a11y-color-muted);
-  border-color: var(--a11y-color-muted);
-  border-style: dashed;
-  cursor: not-allowed;
-}
 .info {
   padding: var(--a11y-space-2) var(--a11y-space-3);
-  border: var(--a11y-border-width) solid var(--a11y-color-muted);
+  background: var(--a11y-color-surface-raised);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-border);
   border-radius: var(--a11y-radius);
 }
 .empty {
@@ -97,56 +82,277 @@ button[aria-disabled="true"] {
   color: var(--a11y-color-muted);
   font-size: var(--a11y-font-size-sm);
 }
+
+/* ------------------------------------------------------------------ header */
+.captions-header {
+  padding: var(--a11y-space-2) var(--a11y-space-1) var(--a11y-space-4);
+}
+.captions-header__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-2) var(--a11y-space-3);
+}
+.captions-mark {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.captions-header h1 {
+  margin: 0;
+  font-size: var(--a11y-font-size-2xl);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+/* Pushed to the end of the title row; wraps under the title in a narrow panel. */
+.phase-badge {
+  margin-inline-start: auto;
+}
+.phase-badge--live {
+  color: var(--a11y-color-success-fg);
+  background: var(--a11y-color-success-bg);
+  border-color: var(--a11y-color-success-fg);
+}
+.phase-badge--warning {
+  color: var(--a11y-color-warning-fg);
+  background: var(--a11y-color-warning-bg);
+  border-color: var(--a11y-color-warning-fg);
+}
+.phase-badge--danger {
+  color: var(--a11y-color-error-fg);
+  background: var(--a11y-color-error-bg);
+  border-color: var(--a11y-color-error-fg);
+}
+.phase-badge--progress {
+  background: var(--a11y-color-status-bg);
+  border-color: var(--a11y-color-accent);
+}
+.captions-header__tagline {
+  margin: var(--a11y-space-2) 0 0;
+  color: var(--a11y-color-muted);
+}
+
+/* ------------------------------------------------------------------ cards */
+/* A small label-style heading for cards whose content explains itself (Session, Caption access). */
+.card-eyebrow {
+  margin: 0 0 var(--a11y-space-3);
+  font-size: var(--a11y-font-size-sm);
+  font-weight: var(--a11y-font-weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--a11y-color-muted);
+}
+.access-form .a11y-field {
+  margin-top: 0;
+}
+/* Once access is ready the card is one line of status: heading and text side by side when they fit. */
+.access-card--ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--a11y-space-1) var(--a11y-space-3);
+  padding-block: var(--a11y-space-3);
+}
+.access-card--ready > .card-eyebrow {
+  margin: 0;
+}
+.access-card--ready > .a11y-status {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--a11y-color-muted);
+}
+.disclosure h3 {
+  margin: 0 0 var(--a11y-space-1);
+}
+.session-form {
+  margin-top: var(--a11y-space-3);
+}
+.consent {
+  margin-top: 0;
+}
+.session-actions {
+  margin-bottom: 0;
+}
+/* The available action takes the room; the unavailable one stays at its own size. */
+.session-actions > .a11y-button--lg {
+  flex: 1 1 12rem;
+}
+.session-actions > .a11y-button:not(.a11y-button--lg) {
+  flex: 0 1 auto;
+}
+
+/* ------------------------------------------------------------------ live captions */
+.live-card .a11y-section-header {
+  margin-bottom: var(--a11y-space-2);
+}
+.recover-hint {
+  margin: 0 0 var(--a11y-space-3);
+}
 /*
  * Caption surfaces use the user's caption colour pair and size (--caption-* set on <main> from
- * preferences-model.ts). Every pair is ≥ 4.5:1; the focus ring and boundaries use the caption
- * foreground, so they keep that contrast on the caption background.
+ * preferences-model.ts). Every pair is ≥ 4.5:1. Inside a surface the theme tokens are remapped to
+ * that pair, so text, hints, buttons, fields, boundaries and the focus ring all keep that contrast
+ * on the caption background.
  */
 .caption-surface {
+  --a11y-color-fg: var(--caption-fg);
+  --a11y-color-muted: var(--caption-fg);
+  --a11y-color-accent: var(--caption-fg);
+  --a11y-color-on-accent: var(--caption-bg);
+  --a11y-color-accent-hover: var(--caption-fg);
+  --a11y-color-accent-soft: var(--caption-bg);
+  --a11y-color-surface: var(--caption-bg);
+  --a11y-color-border: var(--caption-fg);
+  --a11y-color-disabled-bg: var(--caption-bg);
+  --a11y-color-focus: var(--caption-fg);
   color: var(--caption-fg, var(--a11y-color-fg));
   background: var(--caption-bg, var(--a11y-color-bg));
   color-scheme: var(--caption-scheme, light);
   accent-color: var(--caption-fg, var(--a11y-color-accent));
-  --a11y-color-focus: var(--caption-fg, var(--a11y-color-focus));
-  border: var(--a11y-border-width) solid var(--caption-fg, var(--a11y-color-border));
-  border-radius: var(--a11y-radius);
-  padding: var(--a11y-space-2) var(--a11y-space-3);
-  margin: var(--a11y-space-2) 0;
+  border: var(--a11y-hairline-width) solid var(--caption-fg, var(--a11y-color-border));
+  border-radius: var(--a11y-radius-lg);
+  padding: var(--a11y-space-3) var(--a11y-space-4);
+  margin: var(--a11y-space-3) 0;
 }
-.caption-surface h3 {
+.caption-surface h3,
+.caption-surface h4 {
   margin-top: 0;
 }
 .caption-surface .empty,
-.caption-surface .info {
+.caption-surface .info,
+.caption-surface .hint {
   color: inherit;
   border-color: currentColor;
 }
+/* Unavailable buttons on a caption surface: no border (enabled ones have one) and their reason as text. */
+.caption-surface .a11y-button[aria-disabled="true"] {
+  border-color: transparent;
+}
+.caption-stage__label,
+.caption-log__label {
+  margin: 0 0 var(--a11y-space-2);
+  font-size: var(--a11y-font-size-sm);
+  font-weight: var(--a11y-font-weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* The visual centre of the panel: room for two lines of large caption text. */
+.caption-stage {
+  min-height: 8rem;
+  padding: var(--a11y-space-4);
+  border-width: var(--a11y-border-width);
+}
+.caption-stage__empty {
+  margin: 0;
+  font-size: calc(var(--a11y-font-size-md) * var(--caption-scale, 1));
+}
+/*
+ * Provisional text: italic, a dashed rule and a visible "Provisional:" label — not color alone.
+ * It keeps the caption foreground so it meets the same contrast as final text. The dashed rule
+ * is intentional here: it marks text that may still change.
+ */
+.interim {
+  margin: 0;
+  font-style: italic;
+  font-size: calc(var(--a11y-font-size-xl) * var(--caption-scale, 1));
+  line-height: 1.4;
+  border-left: calc(var(--a11y-border-width) * 2) dashed currentColor;
+  padding-left: var(--a11y-space-3);
+}
+.interim + .interim {
+  margin-top: var(--a11y-space-2);
+}
+.interim .tag {
+  font-style: normal;
+  font-weight: var(--a11y-font-weight-strong);
+  font-size: var(--a11y-font-size-sm);
+  letter-spacing: 0.02em;
+}
+.export {
+  margin: var(--a11y-space-2) 0;
+}
+.export .controls {
+  margin: 0;
+}
 .finals {
   margin: 0;
-  padding-left: var(--a11y-space-6);
+  padding: 0;
+  list-style: none;
 }
 .finals li {
-  margin-bottom: var(--a11y-space-1);
+  padding: var(--a11y-space-2) 0;
   font-size: calc(var(--a11y-font-size-lg) * var(--caption-scale, 1));
+}
+.finals li + li {
+  /* Decorative divider; each caption is its own list item either way. */
+  border-top: var(--a11y-hairline-width) solid color-mix(in srgb, currentColor 25%, transparent);
 }
 /* Known missing audio: a visible "Gap:" label and a solid rule — not color alone. */
 .finals li.gap {
   border-left: calc(var(--a11y-border-width) * 2) solid currentColor;
-  padding-left: var(--a11y-space-2);
+  padding-left: var(--a11y-space-3);
 }
-/*
- * Provisional text: italic, a dashed rule and a visible "Provisional:" label — not color alone.
- * It keeps the caption foreground so it meets the same contrast as final text.
- */
-.interim {
-  font-style: italic;
-  font-size: calc(var(--a11y-font-size-lg) * var(--caption-scale, 1));
-  border-left: calc(var(--a11y-border-width) * 2) dashed currentColor;
-  padding-left: var(--a11y-space-2);
+/* "Go to m:ss in video" sits under its caption, at the panel's normal text size. */
+.source-navigation .a11y-button {
+  /* A lighter boundary next to every caption; still the caption foreground (≥ 4.5:1). */
+  border-width: var(--a11y-hairline-width);
 }
-.interim .tag {
+.source-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-1) var(--a11y-space-2);
+  margin-top: var(--a11y-space-1);
+  font-size: var(--a11y-font-size-sm);
   font-style: normal;
-  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ recovery review */
+.review-card {
+  margin: var(--a11y-space-3) 0 0;
+  padding: var(--a11y-space-4);
+  color: var(--a11y-color-fg);
+  background: var(--a11y-color-accent-soft);
+  border: var(--a11y-border-width) solid var(--a11y-color-accent);
+  border-radius: var(--a11y-radius-lg);
+}
+.review-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-2);
+  margin-bottom: var(--a11y-space-2);
+}
+.review-card__header h3 {
+  margin: 0;
+  font-size: var(--a11y-font-size-lg);
+}
+.review-card__lede {
+  color: var(--a11y-color-muted);
+}
+.review-card__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--a11y-space-2) var(--a11y-space-3);
+  margin: var(--a11y-space-3) 0;
+}
+.review-card__return {
+  flex: 1 1 12rem;
+}
+/* The newer-caption count as a pill; the live region itself is unchanged. */
+.recovery-count {
+  margin: 0;
+  padding: var(--a11y-space-1) var(--a11y-space-3);
+  font-weight: var(--a11y-font-weight-strong);
+  background: var(--a11y-color-surface);
+  border: var(--a11y-hairline-width) solid var(--a11y-color-border);
+  border-radius: var(--a11y-radius-pill);
+}
+.recovery .controls {
+  margin: var(--a11y-space-2) 0;
 }
 .recovery fieldset {
   border: 0;
@@ -158,6 +364,7 @@ button[aria-disabled="true"] {
 .recovery legend {
   padding: 0;
   margin-bottom: var(--a11y-space-2);
+  font-weight: var(--a11y-font-weight-strong);
 }
 .recovery-count__visible {
   display: block;
@@ -188,9 +395,13 @@ button[aria-disabled="true"] {
 }
 .range {
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--a11y-font-weight-strong);
 }
-/* Saved transcripts, search and bookmarks (Task 11). */
+
+/* ------------------------------------------------------------------ saved transcripts, preferences */
+.library .a11y-badge {
+  margin-inline-start: auto;
+}
 .sessions,
 .bookmarks,
 .search-results {
@@ -200,11 +411,11 @@ button[aria-disabled="true"] {
 }
 .sessions li,
 .bookmarks li {
-  border-top: var(--a11y-border-width) solid var(--a11y-color-border);
-  padding: var(--a11y-space-2) 0;
+  border-top: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+  padding: var(--a11y-space-3) 0;
 }
 .session-title {
-  font-weight: 600;
+  font-weight: var(--a11y-font-weight-strong);
   overflow-wrap: break-word;
   margin-bottom: 0;
 }
@@ -216,22 +427,29 @@ button[aria-disabled="true"] {
 }
 .error-text::before {
   content: "Problem: ";
-  font-weight: 600;
+  font-weight: var(--a11y-font-weight-strong);
+}
+.opened {
+  margin-top: var(--a11y-space-4);
+  padding-top: var(--a11y-space-3);
+  border-top: var(--a11y-hairline-width) solid var(--a11y-color-hairline);
+}
+.opened > h3 {
+  margin-top: 0;
+  font-size: var(--a11y-font-size-lg);
 }
 .search form {
   margin-bottom: var(--a11y-space-2);
 }
 .search-results li {
-  margin-bottom: var(--a11y-space-1);
+  margin-bottom: var(--a11y-space-2);
 }
 /* Result buttons read as text with a visible outline; excerpts keep ordinary word boundaries. */
 button.result {
   display: block;
   width: 100%;
   text-align: start;
-  background: var(--a11y-color-bg);
-  color: var(--a11y-color-fg);
-  border-color: var(--a11y-color-border);
+  font-weight: normal;
 }
 mark {
   /* Highlight plus an underline, so the match is not shown by colour alone. */
@@ -243,11 +461,8 @@ mark {
 .document-entries li {
   overflow-wrap: break-word;
 }
-/* Entries receive focus from search results and bookmarks; keep the ring visible. */
-.document-entries li:focus,
-.library h2:focus,
-.opened h3:focus,
-.opened h4:focus {
+/* Entries receive focus from search results and bookmarks; keep the full ring on them. */
+.document-entries li:focus {
   outline: var(--a11y-focus-width, 3px) solid var(--a11y-color-focus);
   outline-offset: 2px;
 }
@@ -263,13 +478,34 @@ mark {
 .bookmarks .controls {
   margin: var(--a11y-space-1) 0 0;
 }
+.preferences .hint {
+  margin-bottom: 0;
+}
+
 /* Very narrow panel (high zoom): keep more of the width for text. */
 @media (max-width: 20rem) {
   main {
     padding: var(--a11y-space-2);
   }
-  .finals {
-    padding-inline-start: 0.5em;
+  .a11y-card {
+    padding: var(--a11y-space-3);
+  }
+  .review-card {
+    padding: var(--a11y-space-2);
+  }
+  /* No pill box at this width: the fixed-width count slot needs the room. */
+  .recovery-count {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .caption-surface,
+  .caption-stage {
+    padding: var(--a11y-space-2) var(--a11y-space-3);
+  }
+  .a11y-disclosure > summary,
+  .a11y-disclosure__body {
+    padding-inline: var(--a11y-space-3);
   }
   button {
     padding-inline: var(--a11y-space-2);

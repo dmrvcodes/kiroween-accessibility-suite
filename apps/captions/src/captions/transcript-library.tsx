@@ -22,7 +22,7 @@
  * bookmark moves focus to that entry. Adding a bookmark opens an inline label form with focus in
  * its field; Cancel returns focus to the Bookmark button, Save moves it to the entry.
  */
-import { StatusMessage, TextField } from "@accessibility/ui";
+import { buttonClassName, StatusMessage, TextField } from "@accessibility/ui";
 import type { AccessibleDocument, Bookmark, DocumentBlock } from "@accessibility/core";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { formatCaptureTime } from "../transcript/transcript-reducer";
@@ -85,7 +85,10 @@ export function TranscriptLibrary(props: TranscriptLibraryProps): ReactElement {
   const { archive, openDocumentId, opened, notice, onOpen, onClose, onAddBookmark, onRemoveBookmark, reducedMotion } = props;
   const sourceNavigation = props.sourceNavigation ?? null;
   const ids = useId();
-  const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
+  // Fallback focus target when the Open button is gone: the disclosure's summary (focusable).
+  // The heading inside the summary has no tabindex: a focusable element nested in a summary is
+  // nested interactive content.
+  const summaryRef = useRef<HTMLElement>(null);
   const transcriptHeadingRef = useRef<HTMLHeadingElement>(null);
   const bookmarksHeadingRef = useRef<HTMLHeadingElement>(null);
   const labelFieldRef = useRef<HTMLInputElement>(null);
@@ -109,7 +112,7 @@ export function TranscriptLibrary(props: TranscriptLibraryProps): ReactElement {
         element = transcriptHeadingRef.current;
         break;
       case "open-button":
-        element = openButtons.current.get(target.documentId) ?? sectionHeadingRef.current;
+        element = openButtons.current.get(target.documentId) ?? summaryRef.current;
         break;
       case "entry":
         element = entries.current.get(target.blockId);
@@ -193,70 +196,78 @@ export function TranscriptLibrary(props: TranscriptLibraryProps): ReactElement {
 
   return (
     <section aria-labelledby={`${ids}-heading`} className="library">
-      <h2 id={`${ids}-heading`} ref={sectionHeadingRef} tabIndex={-1}>
-        Saved transcripts
-      </h2>
-      <p className="hint">
-        Finalized captions and gaps are saved on this computer as they arrive. Provisional text and audio are never saved.
-      </p>
-      <StatusMessage className="save-issue">{archiveStatus}</StatusMessage>
-      {archive === null ? (
-        <p className="empty">Loading saved transcripts…</p>
-      ) : sessions.length === 0 ? (
-        <p className="empty">No saved transcripts yet.</p>
-      ) : (
-        <ul className="sessions">
-          {sessions.map((session) => (
-            <li key={session.documentId}>
-              <p id={`${ids}-${session.documentId}-title`} className="session-title">
-                {session.title}
-              </p>
-              <p className="hint">{sessionDetails(session)}</p>
-              <button
-                type="button"
-                ref={(element) => {
-                  if (element === null) openButtons.current.delete(session.documentId);
-                  else openButtons.current.set(session.documentId, element);
-                }}
-                aria-describedby={`${ids}-${session.documentId}-title`}
-                onClick={() => open(session.documentId)}
-              >
-                Open transcript
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {archive !== null && archive.omittedSessionCount > 0 ? (
-        <p className="info">{`${String(archive.omittedSessionCount)} older transcripts are saved but not listed.`}</p>
-      ) : null}
-      <StatusMessage>{notice?.severity === "info" ? notice.text : ""}</StatusMessage>
-      {notice?.severity === "error" ? <p className="info error-text">{notice.text}</p> : null}
-      {openDocumentId !== null && shown === null ? <p className="empty">Loading transcript…</p> : null}
-      {shown === null ? null : (
-        <OpenedTranscriptView
-          transcript={shown}
-          headingRef={transcriptHeadingRef}
-          bookmarksHeadingRef={bookmarksHeadingRef}
-          labelFieldRef={labelFieldRef}
-          entries={entries.current}
-          bookmarkButtons={bookmarkButtons.current}
-          editing={editing}
-          label={label}
-          onLabelChange={setLabel}
-          onClose={close}
-          onRefresh={() => onOpen(shown.document.id)}
-          onFocusEntry={focusEntry}
-          onStartBookmark={startBookmark}
-          onCancelBookmark={cancelBookmark}
-          onSaveBookmark={saveBookmark}
-          onRemoveFromEntry={removeFromEntry}
-          onRemoveFromList={removeFromList}
-          navigation={sourceNavigation?.documentId === shown.document.id ? sourceNavigation : null}
-          onExport={props.onExport === undefined ? null : () => props.onExport?.(shown.document.id)}
-          exportNotice={props.exportNotice ?? null}
-        />
-      )}
+      <details className="a11y-disclosure">
+        <summary ref={summaryRef}>
+          <h2 id={`${ids}-heading`}>Saved transcripts</h2>
+          {archive === null || sessions.length === 0 ? null : (
+            <span className="a11y-badge">{sessions.length === 1 ? "1 saved" : `${String(sessions.length)} saved`}</span>
+          )}
+        </summary>
+        <div className="a11y-disclosure__body">
+          <p className="hint">
+            Finalized captions and gaps are saved on this computer as they arrive. Provisional text and audio are never saved.
+          </p>
+          <StatusMessage className="save-issue">{archiveStatus}</StatusMessage>
+          {archive === null ? (
+            <p className="empty">Loading saved transcripts…</p>
+          ) : sessions.length === 0 ? (
+            <p className="empty">No saved transcripts yet.</p>
+          ) : (
+            <ul className="sessions">
+              {sessions.map((session) => (
+                <li key={session.documentId}>
+                  <p id={`${ids}-${session.documentId}-title`} className="session-title">
+                    {session.title}
+                  </p>
+                  <p className="hint">{sessionDetails(session)}</p>
+                  <button
+                    type="button"
+                    className={buttonClassName("secondary", { size: "sm" })}
+                    ref={(element) => {
+                      if (element === null) openButtons.current.delete(session.documentId);
+                      else openButtons.current.set(session.documentId, element);
+                    }}
+                    aria-describedby={`${ids}-${session.documentId}-title`}
+                    onClick={() => open(session.documentId)}
+                  >
+                    Open transcript
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {archive !== null && archive.omittedSessionCount > 0 ? (
+            <p className="info">{`${String(archive.omittedSessionCount)} older transcripts are saved but not listed.`}</p>
+          ) : null}
+          <StatusMessage>{notice?.severity === "info" ? notice.text : ""}</StatusMessage>
+          {notice?.severity === "error" ? <p className="info error-text">{notice.text}</p> : null}
+          {openDocumentId !== null && shown === null ? <p className="empty">Loading transcript…</p> : null}
+          {shown === null ? null : (
+            <OpenedTranscriptView
+              transcript={shown}
+              headingRef={transcriptHeadingRef}
+              bookmarksHeadingRef={bookmarksHeadingRef}
+              labelFieldRef={labelFieldRef}
+              entries={entries.current}
+              bookmarkButtons={bookmarkButtons.current}
+              editing={editing}
+              label={label}
+              onLabelChange={setLabel}
+              onClose={close}
+              onRefresh={() => onOpen(shown.document.id)}
+              onFocusEntry={focusEntry}
+              onStartBookmark={startBookmark}
+              onCancelBookmark={cancelBookmark}
+              onSaveBookmark={saveBookmark}
+              onRemoveFromEntry={removeFromEntry}
+              onRemoveFromList={removeFromList}
+              navigation={sourceNavigation?.documentId === shown.document.id ? sourceNavigation : null}
+              onExport={props.onExport === undefined ? null : () => props.onExport?.(shown.document.id)}
+              exportNotice={props.exportNotice ?? null}
+            />
+          )}
+        </div>
+      </details>
     </section>
   );
 }
@@ -305,16 +316,16 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
 
   return (
     <section aria-labelledby={`${ids}-heading`} className="opened">
-      <h3 id={`${ids}-heading`} ref={props.headingRef} tabIndex={-1}>
+      <h3 id={`${ids}-heading`} ref={props.headingRef} tabIndex={-1} className="a11y-focus-target">
         Transcript: {document.title}
       </h3>
       <p className={status === "interrupted" ? "info" : undefined}>{statusDescription(document, status)}</p>
       <div className="controls">
-        <button type="button" onClick={props.onClose}>
+        <button type="button" className={buttonClassName("secondary", { size: "sm" })} onClick={props.onClose}>
           Close transcript
         </button>
         {status === "active" ? (
-          <button type="button" onClick={props.onRefresh}>
+          <button type="button" className={buttonClassName("secondary", { size: "sm" })} onClick={props.onRefresh}>
             Update transcript
           </button>
         ) : null}
@@ -337,7 +348,7 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
           return block === undefined ? null : navigationFor(block, "result");
         }}
       />
-      <h4 id={`${ids}-bookmarks`} ref={props.bookmarksHeadingRef} tabIndex={-1}>
+      <h4 id={`${ids}-bookmarks`} ref={props.bookmarksHeadingRef} tabIndex={-1} className="a11y-focus-target">
         Bookmarks
       </h4>
       {bookmarks.length === 0 ? (
@@ -356,10 +367,10 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
                 )}
                 <span>{bookmark.label ?? block?.text ?? "Caption"}</span>
                 <span className="controls">
-                  <button type="button" onClick={() => props.onFocusEntry(bookmark.blockId)}>
+                  <button type="button" className={buttonClassName("quiet", { size: "sm" })} onClick={() => props.onFocusEntry(bookmark.blockId)}>
                     Go to caption
                   </button>
-                  <button type="button" onClick={() => props.onRemoveFromList(bookmark)}>
+                  <button type="button" className={buttonClassName("quiet", { size: "sm" })} onClick={() => props.onRemoveFromList(bookmark)}>
                     Remove bookmark
                   </button>
                 </span>
@@ -407,6 +418,7 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
                     {bookmark.label === undefined ? "" : `: ${bookmark.label}`}{" "}
                     <button
                       type="button"
+                      className={buttonClassName("quiet", { size: "sm" })}
                       ref={(element) => {
                         if (element === null) props.bookmarkButtons.delete(block.id);
                         else props.bookmarkButtons.set(block.id, element);
@@ -430,8 +442,10 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
                       onChange={(event) => props.onLabelChange(event.currentTarget.value)}
                     />
                     <span className="controls">
-                      <button type="submit">Save bookmark</button>
-                      <button type="button" onClick={() => props.onCancelBookmark(block.id)}>
+                      <button type="submit" className={buttonClassName("primary", { size: "sm" })}>
+                        Save bookmark
+                      </button>
+                      <button type="button" className={buttonClassName("secondary", { size: "sm" })} onClick={() => props.onCancelBookmark(block.id)}>
                         Cancel
                       </button>
                     </span>
@@ -440,6 +454,7 @@ function OpenedTranscriptView(props: OpenedTranscriptViewProps): ReactElement {
                   <span className="controls">
                     <button
                       type="button"
+                      className={buttonClassName("quiet", { size: "sm" })}
                       ref={(element) => {
                         if (element === null) props.bookmarkButtons.delete(block.id);
                         else props.bookmarkButtons.set(block.id, element);

@@ -87,6 +87,34 @@ export function terminalNotice(reason: TerminalReason | null, publicDemo = false
   }
 }
 
+export type PhaseTone = "neutral" | "progress" | "live" | "warning" | "danger";
+
+/** Short header badge for the session phase (C-6). The tone picks colour and icon shape; the label is the meaning. */
+export interface PhaseBadge {
+  readonly label: string;
+  readonly tone: PhaseTone;
+}
+
+export function phaseBadge(state: SessionState | null): PhaseBadge {
+  if (state === null) return { label: "Connecting", tone: "progress" };
+  switch (state.phase) {
+    case "stopped":
+      return state.reason?.kind === "error" ? { label: "Stopped — error", tone: "danger" } : { label: "Off", tone: "neutral" };
+    case "requesting":
+      return state.waking === true ? { label: "Waking service", tone: "progress" } : { label: "Starting", tone: "progress" };
+    case "connecting":
+      return { label: "Starting", tone: "progress" };
+    case "streaming":
+      return { label: "Live", tone: "live" };
+    case "reconnecting":
+      return { label: "Reconnecting", tone: "warning" };
+    case "stopping":
+      return { label: "Stopping", tone: "progress" };
+    case "failed":
+      return { label: "Stopped — error", tone: "danger" };
+  }
+}
+
 export function canStart(state: SessionState): boolean {
   return state.phase === "stopped";
 }

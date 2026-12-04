@@ -9,6 +9,7 @@
  *   why. Activating it does nothing.
  * - Media time is shown as `m:ss` (floored) and spoken in the same words.
  */
+import { buttonClassName } from "@accessibility/ui";
 import type { ReactElement } from "react";
 import type { MediaStatus } from "../media/media-session";
 import type { MediaMapping, UnmappedReason } from "../media/time-mapping";
@@ -90,6 +91,7 @@ export function SourceNavigationButton({ state, id, onNavigate, enabledLabel }: 
     <span className="source-navigation">
       <button
         type="button"
+        className={buttonClassName("quiet", { size: "sm" })}
         aria-disabled={!state.enabled}
         aria-describedby={state.enabled ? undefined : explanationId}
         onClick={() => {

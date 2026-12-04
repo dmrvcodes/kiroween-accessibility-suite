@@ -34,9 +34,11 @@ import { describe, expect, it } from "vitest";
  * | on-danger on danger             | danger button                  | 4.5 |  6.57 |  8.09 |  8.65 |
  * | on-danger on danger-hover       | danger button hover            | 4.5 |  8.72 | 10.14 | 21.00 |
  * | muted on disabled-bg            | unavailable button             | 4.5 |  6.73 |  8.48 | 16.82 |
+ * | muted on accent-soft            | text on a tinted review card   | 4.5 |  6.64 |  8.10 | 16.82 |
  * | border on bg                    | control boundary               | 3   |  4.90 |  6.55 | 21.00 |
  * | border on surface               | control boundary on a card     | 3   |  5.34 |  6.07 | 21.00 |
  * | border on surface-raised        | control boundary, raised       | 3   |  5.34 |  5.45 | 21.00 |
+ * | border on accent-soft           | control boundary, tinted card  | 3   |  4.54 |  4.96 | 21.00 |
  * | accent on status-bg             | status bar, callout edge       | 3   |  6.24 |  6.65 | 19.55 |
  * | accent on surface               | primary fill against its card  | 3   |  7.04 |  7.63 | 19.55 |
  * | danger on surface               | danger fill against its card   | 3   |  6.57 |  7.78 |  8.65 |
@@ -75,9 +77,11 @@ const pairs: readonly { readonly fg: string; readonly bg: string; readonly min: 
   { fg: "on-danger", bg: "danger", min: 4.5 },
   { fg: "on-danger", bg: "danger-hover", min: 4.5 },
   { fg: "muted", bg: "disabled-bg", min: 4.5 },
+  { fg: "muted", bg: "accent-soft", min: 4.5 },
   { fg: "border", bg: "bg", min: 3 },
   { fg: "border", bg: "surface", min: 3 },
   { fg: "border", bg: "surface-raised", min: 3 },
+  { fg: "border", bg: "accent-soft", min: 3 },
   { fg: "accent", bg: "status-bg", min: 3 },
   { fg: "danger", bg: "surface", min: 3 },
   { fg: "focus", bg: "bg", min: 3 },

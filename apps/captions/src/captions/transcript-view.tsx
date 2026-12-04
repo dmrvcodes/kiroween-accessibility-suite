@@ -26,9 +26,11 @@ export interface TranscriptViewProps {
 export function TranscriptView({ entries, omittedEntryCount, navigation = null }: TranscriptViewProps): ReactElement {
   const headingId = useId();
   return (
-    <div className="caption-surface">
-      <h3 id={headingId}>Final captions</h3>
-      {entries.length === 0 ? <p className="empty">No final captions yet.</p> : null}
+    <div className="caption-surface caption-log">
+      <h3 id={headingId} className="caption-log__label">
+        Final captions
+      </h3>
+      {entries.length === 0 ? <p className="empty">No final captions yet. Each finished caption is kept here, in order.</p> : null}
       {omittedEntryCount === 0 ? null : (
         <p className="info">
           {omittedEntryCount === 1

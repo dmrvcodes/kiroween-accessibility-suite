@@ -34,3 +34,15 @@ describe("side panel reflow styles (C-11, 400% zoom)", () => {
     expect(rule(".recovery fieldset")).toMatch(/min-inline-size:\s*0/u);
   });
 });
+
+describe("side panel visual states (Task 15.d)", () => {
+  it("draws a dashed rule only for provisional text, never for unavailable buttons", () => {
+    expect(rule(".interim")).toMatch(/dashed/u);
+    const dashed = [...css.matchAll(/([^{}]+)\{([^}]*dashed[^}]*)\}/gu)].map((match) => (match[1] ?? "").trim());
+    expect(dashed).toEqual([".interim"]);
+  });
+
+  it("does not make the header sticky, so it cannot cover focused content", () => {
+    expect(css).not.toMatch(/position:\s*(sticky|fixed)/u);
+  });
+});
