@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { APP_IDS } from "../apps/apps";
 import { bookmarkSchema } from "../bookmarks/bookmark.schema";
 import { documentSchema, identifierSchema, utcTimestampSchema } from "../documents/document.schema";
 import { accessibilityPreferencesSchema } from "../preferences/preferences.schema";
@@ -13,7 +14,8 @@ export const transferBundleSchema = z
     format: z.literal("kiroween-accessibility-bundle"),
     schemaVersion: z.literal(1),
     exportedAt: utcTimestampSchema,
-    sourceApp: z.enum(["reader", "captions"]),
+    // Derived from the application registry, so a new app's bundles validate without an edit here.
+    sourceApp: z.enum(APP_IDS),
     document: documentSchema,
     bookmarks: z.array(bookmarkSchema),
     preferences: accessibilityPreferencesSchema.optional(),

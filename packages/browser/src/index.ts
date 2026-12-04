@@ -2,7 +2,7 @@ import type { DocumentRepository } from "./storage/dexie-document-repository";
 
 export { createApplicationStorage } from "./storage/application-storage";
 export type { ApplicationStorage } from "./storage/application-storage";
-export { applicationDatabaseNames, createApplicationDatabase } from "./storage/database";
+export { applicationDatabaseName, applicationDatabaseNames, createApplicationDatabase } from "./storage/database";
 export type { ApplicationDatabase, ApplicationDatabaseName } from "./storage/database";
 export { createDexieBookmarkRepository } from "./storage/dexie-bookmark-repository";
 export type { BookmarkRepository } from "./storage/dexie-bookmark-repository";

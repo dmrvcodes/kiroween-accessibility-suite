@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
+  APP_DISPLAY_NAMES,
   BOOKMARK_LABEL_MAX_LENGTH,
   resolveBookmark,
   type AccessibleDocument,
@@ -69,8 +70,6 @@ interface OpenDocument {
   /** The application that exported an imported document. */
   readonly sourceApp?: AppId;
 }
-
-const APP_NAMES: Readonly<Record<AppId, string>> = { captions: "Captions", reader: "Reader" };
 
 /** A valid file whose document is already saved, waiting for "Replace saved copy" or "Cancel import". */
 interface PendingReplace {
@@ -506,7 +505,7 @@ export function ReaderApp({ state, preferenceStore, library, speechPort = null }
     replaceLocation(imported.id);
     const target = resumeTarget === undefined ? undefined : imported.blocks.find((block) => block.id === resumeTarget.blockId);
     const parts = [
-      `Imported “${imported.title}” from ${APP_NAMES[bundle.sourceApp]} with ${blockCount(imported)} and ${bookmarkCount} ${bookmarkCount === 1 ? "bookmark" : "bookmarks"}. It is saved in Reader; your Reader preferences were kept.`,
+      `Imported “${imported.title}” from ${APP_DISPLAY_NAMES[bundle.sourceApp]} with ${blockCount(imported)} and ${bookmarkCount} ${bookmarkCount === 1 ? "bookmark" : "bookmarks"}. It is saved in Reader; your Reader preferences were kept.`,
       removedBookmarkIds.length === 0
         ? null
         : `${removedBookmarkIds.length} earlier ${removedBookmarkIds.length === 1 ? "bookmark was" : "bookmarks were"} removed because ${removedBookmarkIds.length === 1 ? "its part is" : "their parts are"} not in this transcript.`,
@@ -668,7 +667,7 @@ function originLabel({ origin, sourceApp }: OpenDocument): string | undefined {
     case "saved":
       return undefined;
     case "imported":
-      return `Imported from ${APP_NAMES[sourceApp ?? "captions"]}`;
+      return `Imported from ${APP_DISPLAY_NAMES[sourceApp ?? "captions"]}`;
     case "selection":
       return "Your selection";
     case "article":

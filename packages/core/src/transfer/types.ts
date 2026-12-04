@@ -1,3 +1,4 @@
+import type { AppId } from "../apps/apps";
 import type { Bookmark } from "../bookmarks/bookmark";
 import type { AccessibleDocument } from "../documents/document";
 import type { DomainError, Result } from "../documents/document.errors";
@@ -14,7 +15,8 @@ export type {
 export type { Bookmark } from "../bookmarks/bookmark";
 export type { AccessibilityPreferences } from "../preferences/preferences";
 
-export type AppId = "reader" | "captions";
+/** Derived from the application registry (`apps/apps.ts`). */
+export type { AppId } from "../apps/apps";
 
 export interface ResumeTarget {
   readonly blockId: string;
