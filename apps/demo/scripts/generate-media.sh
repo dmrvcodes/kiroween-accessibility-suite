@@ -4,6 +4,7 @@
 #   sh scripts/generate-media.sh                    # committed media: public/media/lesson.webm
 #   sh scripts/generate-media.sh --local-narration  # private narrated copy (never committed)
 #   sh scripts/generate-media.sh --narration /path/to/recording.wav # private test copy (never committed)
+#   sh scripts/generate-media.sh --publish-narration /path/to/recording.m4a # publishable narrated copy
 #
 # Committed media (see CONTENT-RIGHTS.md): every frame and sample is synthesized by FFmpeg's
 # built-in lavfi sources from the formulas below. No recording, voice, image, font or third-party
@@ -60,6 +61,20 @@ encode() {
 }
 
 TONE="0.2*sin(2*PI*(220+15*sin(2*PI*0.5*t))*t)*lt(mod(t\,4)\,2.5)"
+if [ "${1:-}" = "--publish-narration" ]; then
+  # Publishable copy: the same project-generated test pattern with a recording whose author
+  # released it for redistribution (see CONTENT-RIGHTS.md). Video length follows the audio.
+  if [ "$#" -ne 2 ]; then
+    echo "Usage: sh scripts/generate-media.sh --publish-narration /path/to/recording" >&2
+    exit 1
+  fi
+  command -v ffprobe >/dev/null 2>&1 || { echo "ffprobe is required." >&2; exit 1; }
+  DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$2" | awk '{ printf "%d", $1 + 1 }')
+  encode file "$2" "$OUT_DIR/lesson-narrated.webm"
+  echo "Wrote $OUT_DIR/lesson-narrated.webm ($(wc -c <"$OUT_DIR/lesson-narrated.webm" | tr -d ' ') bytes)"
+  exit 0
+fi
+
 if [ "${1:-}" = "--narration" ]; then
   if [ "$#" -ne 2 ]; then
     echo "Usage: sh scripts/generate-media.sh --narration /path/to/recording" >&2
@@ -95,7 +110,7 @@ Thank you for listening to this lesson."
 fi
 
 if [ "$#" -ne 0 ]; then
-  echo "Usage: sh scripts/generate-media.sh [--local-narration | --narration /path/to/recording]" >&2
+  echo "Usage: sh scripts/generate-media.sh [--local-narration | --narration /path | --publish-narration /path]" >&2
   exit 2
 fi
 

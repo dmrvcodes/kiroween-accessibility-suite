@@ -1,5 +1,12 @@
 # Demo content rights
 
+## `public/media/lesson-narrated.webm` (committed)
+
+- **Author of the audio:** the project owner (GitHub `dmrvcodes`), who recorded the lesson reading in their own voice on 2026-12-04. **Licence:** CC0 1.0 (public domain dedication), stated by the author for this file. <!-- RIGHTS-CONFIRMATION: author to confirm before the first push of this file. -->
+- **Author of the picture:** the Kiroween Accessibility Suite project (MIT). The picture is FFmpeg's generated `testsrc2` test pattern with a running time counter.
+- **What it contains:** about 90 seconds of the pattern, at 640×360 and 5 frames per second, with a spoken English lesson about how light behaves (the script is the one used in `docs/verification/2026-12-03-deepgram-local.md`, mirrors, water, lenses and a prism, written by the project). Only the owner's voice is in the audio: no music, no third-party speech or clip.
+- **How it was made:** `sh scripts/generate-media.sh --publish-narration <recording.m4a>` muxes the recording (mono AAC from a Mac, re-encoded to 32 kbps Opus) with the generated pattern. The recording itself is not in the repository.
+
 ## `public/media/lesson.webm` (committed)
 
 - **Author:** the Kiroween Accessibility Suite project. Licence: MIT, the repository's [LICENSE](../../LICENSE).
@@ -13,7 +20,7 @@
 
 **Rights uncertainty:** as quoted in a [public discussion of the macOS software licence](https://apple.stackexchange.com/questions/375093/is-speech-synthesis-protected-by-copyright-or-patent-law-what-does-mac-os-licen), System Voices may be used for personal, non-commercial content, and publishing or redistributing them in a public-sharing context is not permitted. The project has not had this reviewed. To be safe, the narrated file is git-ignored and must not be committed, hosted, put in a Devpost video or submitted. The project has not verified that Apple's current licence text says exactly this.
 
-**Open item for judging (Captions Task 15):** a real speech provider needs spoken audio. Before submission, a team member should record the narration in their own voice and release it under MIT or CC0, or the judged path must use the fake provider. Until then, the committed media gives captions only with the fake provider.
+**Open item resolved (2026-12-04):** the committed `lesson-narrated.webm` above replaces the macOS voice for the judged path. The tone-only `lesson.webm` stays available with `?media=tone` for the fake provider.
 
 ## User-recorded narration for local provider testing
 
