@@ -333,6 +333,10 @@ button {
   font-size: var(--a11y-font-size-sm);
   font-style: normal;
 }
+.source-navigation .hint {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
 
 /* ------------------------------------------------------------------ recovery review */
 .review-card {
